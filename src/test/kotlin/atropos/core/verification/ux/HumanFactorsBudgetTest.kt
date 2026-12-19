@@ -1,6 +1,12 @@
 package atropos.core.verification.ux
 
 import atropos.core.verification.charter.Charter
+import java.nio.file.Files
+import java.nio.file.Paths
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @Charter(
     id = "CH-ux-budgets-01",
@@ -11,4 +17,36 @@ import atropos.core.verification.charter.Charter
     reviewBy = "2027-06-19"
 )
 class HumanFactorsBudgetTest {
+    @Test
+    fun `contrast follows the WCAG formula at the AA boundary`() {
+        assertEquals(21.0, HumanFactorsBudget.contrastRatio(0x000000, 0xFFFFFF), 1e-9)
+        assertTrue(HumanFactorsBudget.contrastRatio(0x767676, 0xFFFFFF) >= HumanFactorsBudget.CONTRAST_AA)
+        assertFalse(HumanFactorsBudget.contrastRatio(0x777777, 0xFFFFFF) >= HumanFactorsBudget.CONTRAST_AA)
+        assertEquals(0x0F131D, HumanFactorsBudget.parseColor("0xFF0F131D"))
+        assertEquals(0x17211D, HumanFactorsBudget.parseColor("#17211d"))
+    }
+
+    @Test
+    fun `a screen missing one answer is reported`() {
+        assertEquals(emptyList(), HumanFactorsBudget.missingAnswers("Objective Doing Why Progress Next Evidence"))
+        assertEquals(listOf("evidence"), HumanFactorsBudget.missingAnswers("Objective Doing Why Progress Next"))
+    }
+
+    @Test
+    fun `a small clickable on android is flagged`() {
+        val root = Files.createTempDirectory("ux")
+        val dir = root.resolve(SurfaceMeasurements.ANDROID)
+        Files.createDirectories(dir)
+        Files.writeString(dir.resolve("Screen.kt"), "Box(Modifier.clickable { }.size(24.dp))\nBox(Modifier.size(8.dp))\n")
+        val touch = SurfaceMeasurements(root).android().single { it.budget == "touch-target" }
+        assertFalse(touch.withinBudget)
+        assertTrue("24dp" in touch.measured)
+    }
+
+    @Test
+    fun `every surface of this repository is measured`() {
+        val measured = SurfaceMeasurements(Paths.get("").toAbsolutePath()).measureAll()
+        assertEquals(setOf("cli", "web", "android"), measured.map { it.surface }.toSet())
+        assertTrue(measured.single { it.surface == "cli" && it.budget == "six-answers" }.withinBudget)
+    }
 }
