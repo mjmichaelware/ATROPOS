@@ -211,35 +211,10 @@ class AuditorService(
         return results
     }
 
-    /** SD12-TT-07: a check below 90% sensitivity or specificity is refused the right to judge. */
-    fun judgeCheck(quality: atropos.core.verification.CheckQuality): AuditFinding {
-        val finding = AuditFinding(
-            check = "check-quality",
-            severity = if (quality.mayJudge) AuditSeverity.PASS else AuditSeverity.FAILURE,
-            message = "${quality.checkId}: sensitivity ${quality.sensitivity ?: "unmeasured"}, specificity ${quality.specificity ?: "unmeasured"}" +
-                if (quality.mayJudge) "" else "; not allowed to judge code"
-        )
-        atropos.core.governance.records.GovernanceRecords.sink.emit("CHECK_QUALITY", mapOf(
-            "check" to quality.checkId, "sensitivity" to quality.sensitivity,
-            "specificity" to quality.specificity, "may_judge" to quality.mayJudge))
-        findings += finding
-        return finding
-    }
+    /** Adds findings produced by the SD12 audits in AuditorAudits.kt to this auditor's report. */
+    internal val auditRoot: Path get() = normalizedRepoRoot
 
-    /** SD12-TT-04: the purpose tree must obey its span rules and own every production file. */
-    fun auditTree(): List<AuditFinding> {
-        val results = TreeAudit.audit(normalizedRepoRoot)
-        findings += results
-        return results
-    }
-
-    /** SD12-TT-03: verdict for every existing test, shipped to the data center. */
-    fun triageTests(): List<atropos.core.verification.triage.TriageDecision> =
-        atropos.core.verification.triage.TestTriageRunner(normalizedRepoRoot).run()
-
-    /** SD12-TT-02: every test in the repository must carry a usable charter. */
-    fun auditCharters(): List<AuditFinding> {
-        val results = CharterAudit.audit(normalizedRepoRoot)
+    internal fun record(results: List<AuditFinding>): List<AuditFinding> {
         findings += results
         return results
     }

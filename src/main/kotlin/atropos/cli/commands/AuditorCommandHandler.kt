@@ -2,6 +2,9 @@
 package atropos.cli.commands
 
 import atropos.core.auditor.AuditorService
+import atropos.core.auditor.auditCharters
+import atropos.core.auditor.auditTree
+import atropos.core.auditor.triageTests
 import atropos.core.territory.TerritoryService
 import atropos.core.verification.SignOff
 

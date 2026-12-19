@@ -52,9 +52,10 @@ class MutationInjectionEngine {
             .map { it.groupValues[1].ifEmpty { it.groupValues[2] } }
             .filter { it.length > 2 && it !in STOP_WORDS }.toSet()
         val lines = source.lines()
+        val inSubject = subjectLines(lines, subjects)
         val mutants = mutableListOf<Mutant>()
         lines.forEachIndexed { index, line ->
-            if (line.trimStart().startsWith("//") || subjects.none { line.contains(it) }) return@forEachIndexed
+            if (line.trimStart().startsWith("//") || index !in inSubject) return@forEachIndexed
             for ((from, to) in OPERATORS) {
                 if (line.contains(from)) {
                     val mutated = lines.toMutableList().also { it[index] = line.replaceFirst(from, to) }
@@ -87,6 +88,23 @@ class MutationInjectionEngine {
         }
         variants += Mutant("trailing blank lines", lines.size, source + "\n\n")
         return variants.distinctBy { it.source }.filter { it.source != source }
+    }
+
+    /** Lines that mention a subject, plus the whole body of any function or class named as one. */
+    private fun subjectLines(lines: List<String>, subjects: Set<String>): Set<Int> {
+        val result = mutableSetOf<Int>()
+        var depth = 0
+        var inside = false
+        lines.forEachIndexed { index, line ->
+            val declares = subjects.any { Regex("""\b(fun|class|object|val|var)\s+${Regex.escape(it)}\b""").containsMatchIn(line) }
+            if (!inside && declares) { inside = true; depth = 0 }
+            if (inside || subjects.any { line.contains(it) }) result += index
+            if (inside) {
+                depth += line.count { it == '{' } - line.count { it == '}' }
+                if (depth <= 0 && (line.contains('}') || !line.contains('{'))) inside = false
+            }
+        }
+        return result
     }
 
     private fun balanced(expr: String): Boolean = expr.isNotEmpty() && expr.last() !in "{(,=" &&
