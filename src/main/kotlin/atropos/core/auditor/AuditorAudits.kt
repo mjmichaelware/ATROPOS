@@ -8,6 +8,11 @@ import atropos.core.verification.claims.ClaimLink
 import atropos.core.verification.claims.ClaimLinkProposer
 import atropos.core.verification.claims.ClaimRegistry
 import atropos.core.verification.tree.AtomAuthorityIndex
+import atropos.core.verification.oversight.Babysitter
+import atropos.core.verification.oversight.BabysitterAssignment
+import atropos.core.verification.oversight.OversightLedger
+import atropos.core.verification.oversight.Rotation
+import atropos.core.verification.oversight.SharedResources
 import atropos.core.verification.tree.AuthorityHit
 import atropos.core.verification.tree.DrillCatalog
 import atropos.core.verification.tree.DrillRunner
@@ -93,4 +98,16 @@ fun AuditorService.auditParents(drills: DrillCatalog = DrillCatalog.DEFAULT): Li
         gaps + drillFinding
     }
     return record(findings)
+}
+
+/** SD12-TT-09: draws two overseers for a changed node from distant branches it shares resources with. */
+fun AuditorService.assignBabysitters(nodeId: String, commitSha: String, ledger: OversightLedger,
+                                     authorOf: (String) -> String? = { null }): List<Babysitter> {
+    val tree = VerificationTree.load(auditRoot) ?: return emptyList()
+    val guards = CharterRegistry.load(auditRoot).charters
+    val resources = SharedResources(tree, auditRoot) { node -> guards.filter { node in it.guards }.flatMap { it.guards }.toSet() }
+    val drawn = BabysitterAssignment(resources::between, resources::branchOf, authorOf, ledger.recent())
+        .draw(nodeId, resources.capabilityIds(), commitSha)
+    ledger.recordRotation(Rotation(commitSha, drawn.map { nodeId to it.overseer }.toSet()))
+    return drawn
 }
