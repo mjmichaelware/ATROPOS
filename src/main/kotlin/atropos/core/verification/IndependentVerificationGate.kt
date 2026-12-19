@@ -65,4 +65,21 @@ class IndependentVerificationGate(
         result.detail.isBlank() -> name
         else -> "$name: ${result.detail}"
     }
+
+    companion object {
+        /**
+         * SD12-TT-11. Why [signOff] cannot count as an independent approval; empty when it can.
+         * Used by AuditorService.blockPromotion for every promotion that carries a sign-off.
+         */
+        fun signOffViolations(signOff: SignOff, monitor: ApprovalRateMonitor = ApprovalRateMonitor.shared): List<String> = buildList {
+            if (signOff.approver.isBlank() || signOff.approverRole.isBlank()) add("approver and approver role must be named")
+            if (signOff.approver.equals(signOff.author, ignoreCase = true)) add("approver ${signOff.approver} is the author")
+            if (signOff.approverRole.equals(signOff.authorRole, ignoreCase = true)) add("approver role ${signOff.approverRole} is the author's role")
+            if (signOff.watchedBuild) add("approver watched the subject being built")
+            if (signOff.approved && signOff.risksNamed.none { it.isNotBlank() } && !signOff.noRiskChecklistComplete) {
+                add("approval names no risk and the no-risk checklist is incomplete")
+            }
+            if (monitor.isRubberStamping(signOff.approver)) add("approver ${signOff.approver} approves nearly everything and must be re-audited")
+        }
+    }
 }

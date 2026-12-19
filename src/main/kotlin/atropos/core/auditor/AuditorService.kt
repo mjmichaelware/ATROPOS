@@ -3,7 +3,10 @@ package atropos.core.auditor
 import atropos.core.AtroposRepoRootLocator
 import atropos.core.security.RedactionFilter
 import atropos.core.territory.TerritoryAssignment
+import atropos.core.verification.ApprovalRateMonitor
 import atropos.core.verification.DeterministicVerifier
+import atropos.core.verification.IndependentVerificationGate
+import atropos.core.verification.SignOff
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -275,7 +278,7 @@ class AuditorService(
         return AuditReport(findings = findings.toList(), passed = passed, warnings = warnings, failures = failures)
     }
 
-    fun blockPromotion(report: AuditReport = report(), claimedBy: String? = null, auditedBy: String? = "auditor"): AuditorPromotionDecision {
+    fun blockPromotion(report: AuditReport = report(), claimedBy: String? = null, auditedBy: String? = "auditor", signOff: SignOff? = null): AuditorPromotionDecision {
         val blocking = report.findings.filter {
             it.severity == AuditSeverity.FAILURE || it.severity == AuditSeverity.CRITICAL
         }.toMutableList()
@@ -302,6 +305,13 @@ class AuditorService(
                 message = "promotion cannot be audited by the same actor that claimed the work",
                 evidence = "claimedBy=$claimedBy auditedBy=$auditedBy"
             )
+        }
+        if (signOff != null) {
+            for (violation in IndependentVerificationGate.signOffViolations(signOff)) {
+                blocking += AuditFinding(check = "sign-off-independence", severity = AuditSeverity.CRITICAL,
+                    message = "sign-off for ${signOff.subject} is not independent", evidence = violation)
+            }
+            ApprovalRateMonitor.shared.record(signOff)
         }
         return AuditorPromotionDecision(
             allowed = blocking.isEmpty(),
