@@ -211,6 +211,21 @@ class AuditorService(
         return results
     }
 
+    /** SD12-TT-07: a check below 90% sensitivity or specificity is refused the right to judge. */
+    fun judgeCheck(quality: atropos.core.verification.CheckQuality): AuditFinding {
+        val finding = AuditFinding(
+            check = "check-quality",
+            severity = if (quality.mayJudge) AuditSeverity.PASS else AuditSeverity.FAILURE,
+            message = "${quality.checkId}: sensitivity ${quality.sensitivity ?: "unmeasured"}, specificity ${quality.specificity ?: "unmeasured"}" +
+                if (quality.mayJudge) "" else "; not allowed to judge code"
+        )
+        atropos.core.governance.records.GovernanceRecords.sink.emit("CHECK_QUALITY", mapOf(
+            "check" to quality.checkId, "sensitivity" to quality.sensitivity,
+            "specificity" to quality.specificity, "may_judge" to quality.mayJudge))
+        findings += finding
+        return finding
+    }
+
     /** SD12-TT-04: the purpose tree must obey its span rules and own every production file. */
     fun auditTree(): List<AuditFinding> {
         val results = TreeAudit.audit(normalizedRepoRoot)

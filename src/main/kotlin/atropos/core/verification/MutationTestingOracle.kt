@@ -166,49 +166,93 @@ class MutationTestingOracle(
         )
     }
 
+    /**
+     * Whole-file mutants, each differing from [source] on exactly one line. Writing a lone mutated
+     * line over the file (the previous behaviour) made every mutant fail to compile and count as
+     * killed, inflating the score; SD12-TT-07 forbids counting such mutants as caught.
+     */
     private fun generateMutations(source: String): List<String> {
+        val lines = source.lines()
         val mutations = mutableListOf<String>()
-        val lines = source.lineSequence().toList()
-
+        fun emit(index: Int, mutatedLine: String) {
+            if (mutatedLine != lines[index]) mutations += lines.toMutableList().also { it[index] = mutatedLine }.joinToString("\n")
+        }
         for (i in lines.indices) {
             val line = lines[i]
             val trimmed = line.trim()
-
-            if (trimmed.contains(">") && !trimmed.contains(">=") && !trimmed.contains("->")) {
-                mutations.add(line.replace(">", "<="))
-            }
-            if (trimmed.contains("<") && !trimmed.contains("<=") && !trimmed.contains("<-")) {
-                mutations.add(line.replace("<", ">="))
-            }
-            if (trimmed.contains("&&")) {
-                mutations.add(line.replace("&&", "||"))
-            }
-            if (trimmed.contains("||")) {
-                mutations.add(line.replace("||", "&&"))
-            }
-            if (trimmed.contains("==")) {
-                mutations.add(line.replace("==", "!="))
-            }
-            if (trimmed.contains("!=")) {
-                mutations.add(line.replace("!=", "=="))
-            }
-            if (trimmed.contains(" + ") && !trimmed.contains("++")) {
-                mutations.add(line.replace(" + ", " - "))
-            }
-            if (trimmed.contains(" - ") && !trimmed.contains("--")) {
-                mutations.add(line.replace(" - ", " + "))
-            }
-            if (trimmed.contains(" * ")) {
-                mutations.add(line.replace(" * ", " / "))
-            }
-            if (trimmed.matches(Regex(".*\\breturn\\s+(true|false|0|1|null)\\b.*"))) {
-                mutations.add(line.replace("true", "false").replace("false", "true").replace("0", "1").replace("1", "0").replace("null", "0"))
-            }
-            if (trimmed.contains(".") && trimmed.contains("(") && !trimmed.trim().startsWith("//")) {
-                mutations.add(line.replaceFirst(Regex("\\w+\\("), ""))
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("import ")) continue
+            if (trimmed.contains(" > ")) emit(i, line.replaceFirst(" > ", " <= "))
+            if (trimmed.contains(" < ")) emit(i, line.replaceFirst(" < ", " >= "))
+            if (trimmed.contains("&&")) emit(i, line.replaceFirst("&&", "||"))
+            if (trimmed.contains("||")) emit(i, line.replaceFirst("||", "&&"))
+            if (trimmed.contains("==") && !trimmed.contains("===")) emit(i, line.replaceFirst("==", "!="))
+            if (trimmed.contains("!=") && !trimmed.contains("!==")) emit(i, line.replaceFirst("!=", "=="))
+            if (trimmed.contains(" + ")) emit(i, line.replaceFirst(" + ", " - "))
+            if (trimmed.contains(" - ")) emit(i, line.replaceFirst(" - ", " + "))
+            if (trimmed.contains(" * ")) emit(i, line.replaceFirst(" * ", " / "))
+            Regex("""\breturn\s+(true|false)\b""").find(line)?.let { m ->
+                emit(i, line.replaceRange(m.groups[1]!!.range, if (m.groupValues[1] == "true") "false" else "true"))
             }
         }
-
-        return if (mutations.size > 10) mutations.shuffled(random).take(10) else mutations
+        val unique = mutations.distinct()
+        return if (unique.size > 10) unique.shuffled(random).take(10) else unique
     }
+
+    /**
+     * SD12-TT-07. Writes each behaviour-preserving variant of [sourceFiles] in place, runs
+     * [testRunner], restores the original, and returns the share of variants the tests accept.
+     * Null when no variant could be produced.
+     */
+    fun evaluateSpecificity(worktree: Path, testRunner: () -> Boolean, sourceFiles: List<Path>,
+                            engine: MutationInjectionEngine = MutationInjectionEngine()): Double? {
+        var judged = 0
+        var accepted = 0
+        for (file in sourceFiles) {
+            val target = if (file.isAbsolute) file else worktree.resolve(file)
+            if (!Files.isRegularFile(target)) continue
+            val original = Files.readString(target)
+            for (variant in engine.correctVariants(original)) {
+                try {
+                    Files.writeString(target, variant.source)
+                    judged++
+                    if (runCatching { testRunner() }.getOrDefault(false)) accepted++
+                } finally {
+                    Files.writeString(target, original)
+                }
+            }
+        }
+        return if (judged == 0) null else accepted.toDouble() / judged
+    }
+
+    /**
+     * SD12-TT-07. Share of deliberately broken versions the check rejects. A mutant that does not
+     * compile is excluded, never counted as caught. Returns null when no compiling mutant exists.
+     */
+    fun scoreSensitivity(mutants: List<Mutant>, check: (String) -> CheckOutcome): Double? {
+        val judged = mutants.map { check(it.source) }.filter { it != CheckOutcome.DID_NOT_COMPILE }
+        return if (judged.isEmpty()) null else judged.count { it == CheckOutcome.REJECTED }.toDouble() / judged.size
+    }
+
+    /** SD12-TT-07. Share of correct alternative versions the check accepts. */
+    fun scoreSpecificity(variants: List<Mutant>, check: (String) -> CheckOutcome): Double? {
+        val judged = variants.map { check(it.source) }.filter { it != CheckOutcome.DID_NOT_COMPILE }
+        return if (judged.isEmpty()) null else judged.count { it == CheckOutcome.ACCEPTED }.toDouble() / judged.size
+    }
+
+    /** Both scores for one check; it may judge code only when both reach [JUDGING_THRESHOLD]. */
+    fun quality(checkId: String, mutants: List<Mutant>, variants: List<Mutant>, check: (String) -> CheckOutcome): CheckQuality =
+        CheckQuality(checkId, scoreSensitivity(mutants, check), scoreSpecificity(variants, check))
+
+    companion object {
+        const val JUDGING_THRESHOLD = 0.90
+    }
+}
+
+enum class CheckOutcome { ACCEPTED, REJECTED, DID_NOT_COMPILE }
+
+/** SD12-TT-07. Measured quality of one check. An unmeasured score never qualifies. */
+data class CheckQuality(val checkId: String, val sensitivity: Double?, val specificity: Double?) {
+    val mayJudge: Boolean
+        get() = (sensitivity ?: 0.0) >= MutationTestingOracle.JUDGING_THRESHOLD &&
+            (specificity ?: 0.0) >= MutationTestingOracle.JUDGING_THRESHOLD
 }

@@ -121,18 +121,27 @@ class VerifiedCompletionGate(
         val report = evaluateNodeInternal(node)
         if (!report.canComplete) return report
         val oracle = MutationTestingOracle()
-        val score = runCatching {
-            val candidateFiles = (node.territory + node.expectedOutputs).map { repoRoot.resolve(it) }
-            oracle.evaluateMutationScore(
-                worktree = repoRoot,
-                testRunner = { evaluateNodeInternal(node).canComplete },
-                sourceFiles = candidateFiles
-            )
-        }.getOrDefault(1.0)
-        return if (score >= 0.85) {
-            report
+        val candidateFiles = (node.territory + node.expectedOutputs).map { repoRoot.resolve(it) }
+        val runner = { evaluateNodeInternal(node).canComplete }
+        // Fail closed: an oracle that throws (baseline red, or score below its bar) is a refusal,
+        // never a pass. Defaulting to 1.0 here previously turned every refusal into a green.
+        val sensitivity = runCatching { oracle.evaluateMutationScore(worktree = repoRoot, testRunner = runner, sourceFiles = candidateFiles) }
+        if (sensitivity.isFailure) {
+            return report.copy(canComplete = false,
+                message = "Node completion blocked: mutation check refused (${sensitivity.exceptionOrNull()?.message})")
+        }
+        val score = sensitivity.getOrThrow()
+        if (score < 0.85) {
+            return report.copy(canComplete = false, message = "Node completion blocked: mutation score $score < 0.85")
+        }
+        // SD12-TT-07: the same checks must accept behaviour-preserving rewrites of the code.
+        val specificity = runCatching { oracle.evaluateSpecificity(repoRoot, runner, candidateFiles) }.getOrElse { 0.0 }
+        runCatching { auditorFactory().judgeCheck(CheckQuality("node:${node.id}", score, specificity)) }
+        return if (specificity != null && specificity < MutationTestingOracle.JUDGING_THRESHOLD) {
+            report.copy(canComplete = false,
+                message = "Node completion blocked: checks reject correct rewrites (specificity $specificity < ${MutationTestingOracle.JUDGING_THRESHOLD})")
         } else {
-            report.copy(canComplete = false, message = "Node completion blocked: mutation score $score < 0.85")
+            report
         }
     }
 
