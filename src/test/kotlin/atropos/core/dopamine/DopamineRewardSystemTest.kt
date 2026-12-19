@@ -12,7 +12,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import atropos.core.verification.charter.Charter
 
+@Charter(
+    id = "CH-dopamine-reward-path-01",
+    guards = ["SD12-AF-09"],
+    statement = "If the dopamine layer computes, logs or tunes on a reward, then the value must be the bounded ratio the calculator defines, the row must land in the single autonomy reward store, and tuning must read only a bounded recent window; the integration helpers kept in this file must refuse shell syntax rather than interpret it.",
+    hit = "The calculator returns 20.0 for (1, 1000, 0.05), the async row appears in the canonical TSV with its REWARD type, the tuner moves parameters only from the bounded window, and piped shell syntax is refused.",
+    miss = "A reward is computed unbounded, written to a second store, tuned on unbounded history, or shell syntax in a piped stream is executed.",
+    reviewBy = "2027-03-19"
+)
 class DopamineRewardSystemTest {
 
     @Test
