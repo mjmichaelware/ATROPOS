@@ -40,7 +40,7 @@ def check(report, base: str, head: str, files: list[tuple[str, str]]) -> None:
             report.error("purpose-tree", TREE, f"{node['id']} has more than {MAX_CHILDREN} children")
         if len(_flatten(node)) - 1 > MAX_OVERSIGHT:
             report.error("purpose-tree", TREE, f"{node['id']} oversees more than {MAX_OVERSIGHT} nodes")
-        if not node.get("statement", "").lstrip().lower().startswith("if "):
+        if not node.get("statement", "").lstrip().lower().startswith(("if ", "given ")):
             report.error("purpose-tree", TREE, f"{node['id']} charter is not an if-then sentence")
     _duties(report, nodes)
     owners = [(p, n["id"]) for n in nodes for p in n.get("owns", [])]

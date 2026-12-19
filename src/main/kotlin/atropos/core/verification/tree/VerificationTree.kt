@@ -42,7 +42,7 @@ class VerificationTree(val root: PurposeNode, val scope: List<String>, val raw: 
             if (node.children.size > MAX_CHILDREN) add("${node.id} has ${node.children.size} children (max $MAX_CHILDREN)")
             val under = node.flatten().size - 1
             if (under > MAX_OVERSIGHT) add("${node.id} oversees $under nodes (max $MAX_OVERSIGHT)")
-            if (!node.statement.trimStart().startsWith("If ", ignoreCase = true)) add("${node.id} charter is not an if-then sentence")
+            if (CONDITIONAL_OPENERS.none { node.statement.trimStart().startsWith(it, ignoreCase = true) }) add("${node.id} charter is not an if-then sentence")
             if (FILE_NAME.containsMatchIn(node.title)) add("${node.id} is named after a file, not a purpose")
             for (child in node.children) if (child.level.ordinal < node.level.ordinal) add("${child.id} sits above its parent's level")
         }
@@ -87,6 +87,9 @@ class VerificationTree(val root: PurposeNode, val scope: List<String>, val raw: 
         .digest(raw.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
     companion object {
+        /** A charter is conditional: "If …, then …", or the owner's "Given …, … must …". */
+        val CONDITIONAL_OPENERS = listOf("If ", "Given ")
+
         const val MAX_CHILDREN = 5
         const val MAX_OVERSIGHT = 150
         const val DEFAULT_PATH = ".atropos/verification-tree.json"
