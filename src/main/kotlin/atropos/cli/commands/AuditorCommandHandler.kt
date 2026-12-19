@@ -27,6 +27,7 @@ class AuditorCommandHandler(
         if (args.firstOrNull() == "run") {
             auditor.auditTerritories(territoryService.getAll())
             auditor.auditCharters()
+            auditor.auditTree()
         }
         return "Auditor: ${auditor.report().summary}"
     }

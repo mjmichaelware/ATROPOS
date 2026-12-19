@@ -1,0 +1,383 @@
+{
+  "schemaVersion": 1,
+  "scope": [
+    "src/main/kotlin/**/*.kt",
+    "core/src/commonMain/**/*.kt"
+  ],
+  "root": {
+    "id": "V",
+    "level": "VISION",
+    "title": "Build verified software from plain-language intent",
+    "statement": "If a person states what they want, then ATROPOS must deliver working, verified software and prove every claim it makes about that work.",
+    "owns": [],
+    "children": [
+      {
+        "id": "P1",
+        "level": "PILLAR",
+        "title": "Understand intent and knowledge",
+        "statement": "If a request arrives, then ATROPOS must turn it into a plan grounded in the right knowledge before acting.",
+        "owns": [],
+        "children": [
+          {
+            "id": "P1.C1",
+            "level": "CAPABILITY",
+            "title": "Read the request",
+            "statement": "If a person writes a request, then its intent, risk and confidence must be extracted without inventing what was not said.",
+            "owns": [
+              "src/main/kotlin/atropos/core/intent/**",
+              "src/main/kotlin/atropos/core/nl/**",
+              "src/main/kotlin/atropos/core/parser/**",
+              "src/main/kotlin/atropos/core/thinking/**",
+              "src/main/kotlin/atropos/core/confidence/**",
+              "src/main/kotlin/atropos/core/interrupt/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P1.C2",
+            "level": "CAPABILITY",
+            "title": "Plan the work",
+            "statement": "If intent is known, then it must become an acyclic plan of verifiable nodes.",
+            "owns": [
+              "src/main/kotlin/atropos/core/planning/**",
+              "src/main/kotlin/atropos/core/dag/**",
+              "src/main/kotlin/atropos/core/specgraph/**",
+              "src/main/kotlin/atropos/core/orchestration/**",
+              "src/main/kotlin/atropos/core/composition/**",
+              "src/main/kotlin/atropos/core/synthesis/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P1.C3",
+            "level": "CAPABILITY",
+            "title": "Find knowledge",
+            "statement": "If the plan needs knowledge, then it must come from authoritative, addressed sources with provenance.",
+            "owns": [
+              "src/main/kotlin/atropos/dloi/**",
+              "src/main/kotlin/atropos/core/research/**",
+              "src/main/kotlin/atropos/core/knowledge/**",
+              "src/main/kotlin/atropos/core/ingest/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P1.C4",
+            "level": "CAPABILITY",
+            "title": "Understand code",
+            "statement": "If code is read, then its structure and symbols must be recovered exactly, not guessed.",
+            "owns": [
+              "src/main/kotlin/atropos/ast/**",
+              "src/main/kotlin/atropos/core/ast/**",
+              "src/main/kotlin/atropos/core/neurosymbolic/**"
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "P2",
+        "level": "PILLAR",
+        "title": "Act on the world",
+        "statement": "If a plan is approved, then ATROPOS must carry it out through bounded, reversible actions.",
+        "owns": [],
+        "children": [
+          {
+            "id": "P2.C1",
+            "level": "CAPABILITY",
+            "title": "Call models",
+            "statement": "If a model is needed, then the free-first route must pick a provider within quota and fail soft.",
+            "owns": [
+              "src/main/kotlin/atropos/core/provider/**",
+              "src/main/kotlin/atropos/core/paid/**",
+              "src/main/kotlin/atropos/core/auth/**",
+              "src/main/kotlin/atropos/core/Provider.kt",
+              "src/main/kotlin/atropos/core/ProviderHttpClient.kt",
+              "src/main/kotlin/atropos/core/ProviderImplementations.kt",
+              "src/main/kotlin/atropos/core/ProviderState.kt",
+              "src/main/kotlin/atropos/core/Routing.kt",
+              "src/main/kotlin/atropos/core/PlainTextRestClientExecutor.kt",
+              "src/main/kotlin/atropos/core/LocalOllamaHardwareIntegration.kt"
+            ],
+            "children": []
+          },
+          {
+            "id": "P2.C2",
+            "level": "CAPABILITY",
+            "title": "Build software",
+            "statement": "If an application is requested, then agents must produce it file by file inside their territory.",
+            "owns": [
+              "src/main/kotlin/atropos/core/agent/**",
+              "src/main/kotlin/atropos/core/factory/**",
+              "src/main/kotlin/atropos/core/toolchain/**",
+              "src/main/kotlin/atropos/core/artifact/**",
+              "src/main/kotlin/atropos/core/project/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P2.C3",
+            "level": "CAPABILITY",
+            "title": "Change repositories safely",
+            "statement": "If a repository is changed, then the change must be isolated, recoverable and recorded.",
+            "owns": [
+              "src/main/kotlin/atropos/core/worktree/**",
+              "src/main/kotlin/atropos/core/github/**",
+              "src/main/kotlin/atropos/core/repair/**",
+              "src/main/kotlin/atropos/core/actuation/**",
+              "src/main/kotlin/atropos/core/execution/**",
+              "src/main/kotlin/atropos/core/queue/**",
+              "src/main/kotlin/atropos/core/checkpoint/**",
+              "src/main/kotlin/atropos/core/recovery/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P2.C4",
+            "level": "CAPABILITY",
+            "title": "Run as a hierarchy",
+            "statement": "If work runs without a person watching, then it must run inside the role hierarchy with no self-approval.",
+            "owns": [
+              "src/main/kotlin/atropos/core/autonomous/**",
+              "src/main/kotlin/atropos/core/autonomy/**",
+              "src/main/kotlin/atropos/core/director/**",
+              "src/main/kotlin/atropos/core/hierarchy/**",
+              "src/main/kotlin/atropos/core/hr/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P2.C5",
+            "level": "CAPABILITY",
+            "title": "Integrate and ship",
+            "statement": "If ATROPOS meets another platform or ships itself, then the boundary must be explicit and versioned.",
+            "owns": [
+              "src/main/kotlin/atropos/core/integration/**",
+              "src/main/kotlin/atropos/core/mcp/**",
+              "src/main/kotlin/atropos/mcp/**",
+              "src/main/kotlin/atropos/core/platform/**",
+              "src/main/kotlin/atropos/core/cloud/**",
+              "src/main/kotlin/atropos/core/endpoint/**",
+              "src/main/kotlin/atropos/core/adapter/**",
+              "src/main/kotlin/atropos/core/release/**",
+              "src/main/kotlin/atropos/core/ops/**",
+              "src/main/kotlin/atropos/bootstrap/**",
+              "src/main/kotlin/atropos/core/StandaloneJarReleaseEngine.kt",
+              "src/main/kotlin/atropos/core/SelfUpdate.kt",
+              "src/main/kotlin/atropos/core/SelfUpdateText.kt"
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "P3",
+        "level": "PILLAR",
+        "title": "Verify and govern",
+        "statement": "If anything claims to be done, then an independent check must prove it, and no rule may change without governance.",
+        "owns": [],
+        "children": [
+          {
+            "id": "P3.C1",
+            "level": "CAPABILITY",
+            "title": "Verify work",
+            "statement": "If work is claimed complete, then a check that was red before must now be green.",
+            "owns": [
+              "src/main/kotlin/atropos/core/verification/**",
+              "src/main/kotlin/atropos/core/verifier/**",
+              "src/main/kotlin/atropos/core/evaluation/**",
+              "src/main/kotlin/atropos/core/acceptance/**",
+              "src/main/kotlin/atropos/core/certificate/**",
+              "src/main/kotlin/atropos/core/benchmark/**",
+              "src/main/kotlin/atropos/core/testing/**",
+              "src/main/kotlin/atropos/tests/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P3.C2",
+            "level": "CAPABILITY",
+            "title": "Audit and enforce boundaries",
+            "statement": "If an actor works, then its territory, policy and contracts must be enforced by a different role.",
+            "owns": [
+              "src/main/kotlin/atropos/core/auditor/**",
+              "src/main/kotlin/atropos/core/territory/**",
+              "src/main/kotlin/atropos/core/policy/**",
+              "src/main/kotlin/atropos/core/contract/**",
+              "src/main/kotlin/atropos/core/approval/**",
+              "src/main/kotlin/atropos/core/custodian/**",
+              "src/main/kotlin/atropos/core/doctor/**",
+              "src/main/kotlin/atropos/core/EngineDomainViolationException.kt"
+            ],
+            "children": []
+          },
+          {
+            "id": "P3.C3",
+            "level": "CAPABILITY",
+            "title": "Protect secrets",
+            "statement": "If a secret exists, then it must never leave its vault in any output, log or record.",
+            "owns": [
+              "src/main/kotlin/atropos/core/security/**",
+              "src/main/kotlin/atropos/core/sentry/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P3.C4",
+            "level": "CAPABILITY",
+            "title": "Govern self-improvement",
+            "statement": "If ATROPOS proposes to change itself, then the change must pass evidence, proposal, audit and amendment.",
+            "owns": [
+              "src/main/kotlin/atropos/core/phase20/**",
+              "src/main/kotlin/atropos/core/governance/**",
+              "src/main/kotlin/atropos/core/supremacy/**"
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "P4",
+        "level": "PILLAR",
+        "title": "Remember and learn",
+        "statement": "If something happens, then ATROPOS must keep what matters, ship records out of the product, and learn from outcomes.",
+        "owns": [],
+        "children": [
+          {
+            "id": "P4.C1",
+            "level": "CAPABILITY",
+            "title": "Store durably",
+            "statement": "If data is written, then it must survive a crash and read back byte-identical.",
+            "owns": [
+              "src/main/kotlin/atropos/core/storage/**",
+              "src/main/kotlin/atropos/core/journal/**",
+              "src/main/kotlin/atropos/core/evidence/**",
+              "src/main/kotlin/atropos/core/json/**",
+              "src/main/kotlin/atropos/data/**",
+              "src/main/kotlin/atropos/datacenter/storage/**",
+              "core/src/commonMain/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P4.C2",
+            "level": "CAPABILITY",
+            "title": "Remember context",
+            "statement": "If context is needed again, then it must be recalled from bounded short-term memory.",
+            "owns": [
+              "src/main/kotlin/atropos/core/memory/**",
+              "src/main/kotlin/atropos/core/scavenge/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P4.C3",
+            "level": "CAPABILITY",
+            "title": "Observe",
+            "statement": "If the engine runs, then its health and timing must be observable without leaking content.",
+            "owns": [
+              "src/main/kotlin/atropos/core/telemetry/**",
+              "src/main/kotlin/atropos/core/observability/**",
+              "src/main/kotlin/atropos/core/monitor/**",
+              "src/main/kotlin/atropos/core/time/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P4.C4",
+            "level": "CAPABILITY",
+            "title": "Learn from reward",
+            "statement": "If an outcome is known, then the reward must be bounded, deterministic and never reward silence negatively.",
+            "owns": [
+              "src/main/kotlin/atropos/dopamine/**",
+              "src/main/kotlin/atropos/core/dopamine/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P4.C5",
+            "level": "CAPABILITY",
+            "title": "Run the data center",
+            "statement": "If records are harvested or shipped, then consent, audit and the private dataset must govern them.",
+            "owns": [
+              "src/main/kotlin/atropos/datacenter/atoms/**",
+              "src/main/kotlin/atropos/datacenter/harvester/**",
+              "src/main/kotlin/atropos/datacenter/managers/**",
+              "src/main/kotlin/atropos/datacenter/shipper/**",
+              "src/main/kotlin/atropos/datacenter/fingerprint/**",
+              "src/main/kotlin/atropos/datacenter/director/**",
+              "src/main/kotlin/atropos/datacenter/billing/**",
+              "src/main/kotlin/atropos/datacenter/auditor/**"
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "P5",
+        "level": "PILLAR",
+        "title": "Present to people",
+        "statement": "If a person looks at ATROPOS, then the six answers must be visible on every surface and match the engine's truth.",
+        "owns": [],
+        "children": [
+          {
+            "id": "P5.C1",
+            "level": "CAPABILITY",
+            "title": "Terminal interface",
+            "statement": "If the CLI runs, then every command must route, render and fail visibly at any terminal width.",
+            "owns": [
+              "src/main/kotlin/atropos/cli/**",
+              "src/main/kotlin/atropos/Main.kt"
+            ],
+            "children": []
+          },
+          {
+            "id": "P5.C2",
+            "level": "CAPABILITY",
+            "title": "Bridges to web, desktop and devices",
+            "statement": "If another surface connects, then it must see the same state through one bridge.",
+            "owns": [
+              "src/main/kotlin/atropos/bridge/**",
+              "src/main/kotlin/atropos/desktop/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P5.C3",
+            "level": "CAPABILITY",
+            "title": "Presentation helpers",
+            "statement": "If output is shown, then it must be rendered consistently and accessibly.",
+            "owns": [
+              "src/main/kotlin/atropos/core/welcome/**",
+              "src/main/kotlin/atropos/core/vis/**",
+              "src/main/kotlin/atropos/core/visual/**",
+              "src/main/kotlin/atropos/core/preview/**",
+              "src/main/kotlin/atropos/core/output/**",
+              "src/main/kotlin/atropos/core/multimodal/**",
+              "src/main/kotlin/atropos/core/parity/**",
+              "src/main/kotlin/atropos/core/assets/**"
+            ],
+            "children": []
+          },
+          {
+            "id": "P5.C4",
+            "level": "CAPABILITY",
+            "title": "Locate and configure",
+            "statement": "If ATROPOS starts, then it must find its installation, workspace and configuration deterministically.",
+            "owns": [
+              "src/main/kotlin/atropos/core/config/**",
+              "src/main/kotlin/atropos/core/Config.kt",
+              "src/main/kotlin/atropos/core/util/**",
+              "src/main/kotlin/atropos/core/AtroposInstallationLocator.kt",
+              "src/main/kotlin/atropos/core/AtroposRepoRootLocator.kt",
+              "src/main/kotlin/atropos/core/BuildStamp.kt",
+              "src/main/kotlin/atropos/core/RecursiveParentRepoLocator.kt",
+              "src/main/kotlin/atropos/core/TargetWorkspaceLocator.kt"
+            ],
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

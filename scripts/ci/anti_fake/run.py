@@ -15,11 +15,12 @@ import ledger_claims
 import loc_limits
 import orphan_files
 import placeholders
+import purpose_tree
 import test_frameworks
 from diff_range import changed_files, git, resolve_base
 from report import Report
 
-CHECKS = (charters, charter_expiry, charter_census, loc_limits, comment_only_atoms, placeholders, ledger_claims, orphan_files, test_frameworks)
+CHECKS = (charters, charter_expiry, charter_census, loc_limits, comment_only_atoms, placeholders, ledger_claims, orphan_files, test_frameworks, purpose_tree)
 
 
 def main() -> int:

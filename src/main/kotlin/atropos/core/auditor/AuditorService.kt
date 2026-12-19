@@ -211,6 +211,13 @@ class AuditorService(
         return results
     }
 
+    /** SD12-TT-04: the purpose tree must obey its span rules and own every production file. */
+    fun auditTree(): List<AuditFinding> {
+        val results = TreeAudit.audit(normalizedRepoRoot)
+        findings += results
+        return results
+    }
+
     /** SD12-TT-03: verdict for every existing test, shipped to the data center. */
     fun triageTests(): List<atropos.core.verification.triage.TriageDecision> =
         atropos.core.verification.triage.TestTriageRunner(normalizedRepoRoot).run()
