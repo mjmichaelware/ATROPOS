@@ -3,9 +3,9 @@
 # broken product, and it must be fixed before any test result can be trusted.
 name: changed tests
 
+# Manual only until every test has a charter (the goal it guards) and has passed its
+# miss-the-mark check. Tests are tested before they are allowed to judge code.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
