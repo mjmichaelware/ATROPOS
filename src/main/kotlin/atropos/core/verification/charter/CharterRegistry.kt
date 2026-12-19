@@ -35,7 +35,10 @@ data class CharterCensus(val charters: List<ChartedTest>, val uncharted: List<Un
 object CharterRegistry {
     val DEFAULT_TEST_ROOTS = listOf("src/test/kotlin", "core/src/commonTest/kotlin", "core/src/jvmTest/kotlin")
 
-    private val CHARTER = Regex("""@Charter\s*\((.*?)\)\s*(?=(?:@\w+[^\n]*\s*)*(?:(?:internal|private|public|open|abstract)\s+)*(?:class|object|fun)\b)""", RegexOption.DOT_MATCHES_ALL)
+    /** The annotation's own name, so renaming [Charter] cannot silently break the parser. */
+    val ANNOTATION_NAME: String = Charter::class.simpleName ?: "Charter"
+
+    private val CHARTER = Regex("""@$ANNOTATION_NAME\s*\((.*?)\)\s*(?=(?:@\w+[^\n]*\s*)*(?:(?:internal|private|public|open|abstract)\s+)*(?:class|object|fun)\b)""", RegexOption.DOT_MATCHES_ALL)
     private val DECL = Regex("""(?:class|object)\s+(\w+)|fun\s+(`[^`]+`|\w+)""")
     private val TEST_FUN = Regex("""@Test\b[\s\S]*?fun\s+(`[^`]+`|\w+)""")
     private val STRING_ARG = Regex("""(\w+)\s*=\s*"((?:[^"\\]|\\.)*)"""")
