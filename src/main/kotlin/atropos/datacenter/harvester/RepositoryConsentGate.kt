@@ -2,77 +2,44 @@ package atropos.datacenter.harvester
 
 /**
  * Repository Consent & Allowlist Gate.
- * Enforces Zero Spam / Explicit Consent law.
- * Restricts external PR proposals to public open-source targets ("stranger repos")
- * while explicitly preventing self-targeting of operator's personal repos.
+ * Enforces the Harvester DAG Zero Spam / Explicit Consent law: target acquisition is
+ * permitted only for repositories on the explicit owner allowlist or carrying an explicit
+ * opt-in tag. Everything else is denied by default; there is no catch-all for public repos.
  */
 class RepositoryConsentGate(
-    private val publicStrangerAllowlist: Set<String> = setOf(
-        "pallets/flask",
-        "NodeBB/NodeBB",
-        "spring-projects/spring-boot",
-        "ktorio/ktor",
-        "expressjs/express",
-        "gitlab-org/gitlab"
+    private val explicitAllowlist: Set<String> = setOf(
+        "mjmichaelware/ATROPOS",
+        "MichaelAPWare/ATROPOS",
+        "MichaelAPWare/atropos-engine"
     ),
-    private val blockedPersonalPrefixes: Set<String> = setOf(
-        "mjmichaelware/",
-        "MichaelAPWare/"
-    )
+    private val optInTags: Set<String> = setOf("atropos-opt-in", "ai-contributions-welcome")
 ) {
-    private val optInTags = setOf(
-        "atropos-opt-in",
-        "ai-contributions-welcome",
-        "help wanted",
-        "good first issue",
-        "hacktoberfest",
-        "open-source"
-    )
+    private val normalizedAllowlist = explicitAllowlist.map { it.lowercase() }.toSet()
+    private val normalizedOptInTags = optInTags.map { it.lowercase() }.toSet()
 
     fun checkConsent(platform: String, repoIdentifier: String, tags: List<String> = emptyList()): ConsentEvaluation {
-        // Prevent self-harvesting / self-spamming of operator personal repos
-        if (blockedPersonalPrefixes.any { repoIdentifier.startsWith(it, ignoreCase = true) }) {
-            return ConsentEvaluation(
-                isAuthorized = false,
-                platform = platform,
-                repoIdentifier = repoIdentifier,
-                reason = "Self-targeting blocked: operator repo '$repoIdentifier' cannot be targeted for external stranger harvesting."
-            )
+        if (!REPO_ID.matches(repoIdentifier) || repoIdentifier.split('/').any { it == "." || it == ".." }) {
+            return deny(platform, repoIdentifier, "Target '$repoIdentifier' is not a well-formed owner/repository identifier.")
         }
 
-        if (publicStrangerAllowlist.contains(repoIdentifier)) {
-            return ConsentEvaluation(
-                isAuthorized = true,
-                platform = platform,
-                repoIdentifier = repoIdentifier,
-                reason = "Target '$repoIdentifier' is an authorized public open-source stranger repository."
-            )
+        if (normalizedAllowlist.contains(repoIdentifier.lowercase())) {
+            return allow(platform, repoIdentifier, "Target '$repoIdentifier' is present on explicit owner allowlist.")
         }
 
-        if (tags.any { tag -> optInTags.any { it.equals(tag, ignoreCase = true) } }) {
-            return ConsentEvaluation(
-                isAuthorized = true,
-                platform = platform,
-                repoIdentifier = repoIdentifier,
-                reason = "Target '$repoIdentifier' contains verified public contribution tag."
-            )
+        if (tags.any { normalizedOptInTags.contains(it.trim().lowercase()) }) {
+            return allow(platform, repoIdentifier, "Target '$repoIdentifier' carries an explicit opt-in tag.")
         }
 
-        // Allow any public open-source repository that is formatted as owner/repo and not personal
-        if (repoIdentifier.contains('/') && !repoIdentifier.startsWith('/')) {
-            return ConsentEvaluation(
-                isAuthorized = true,
-                platform = platform,
-                repoIdentifier = repoIdentifier,
-                reason = "Target '$repoIdentifier' accepted as public open-source stranger repository."
-            )
-        }
+        return deny(platform, repoIdentifier, "Target '$repoIdentifier' has no explicit consent (not allowlisted, no opt-in tag).")
+    }
 
-        return ConsentEvaluation(
-            isAuthorized = false,
-            platform = platform,
-            repoIdentifier = repoIdentifier,
-            reason = "Target '$repoIdentifier' rejected."
-        )
+    private fun allow(platform: String, repo: String, reason: String) =
+        ConsentEvaluation(isAuthorized = true, platform = platform, repoIdentifier = repo, reason = reason)
+
+    private fun deny(platform: String, repo: String, reason: String) =
+        ConsentEvaluation(isAuthorized = false, platform = platform, repoIdentifier = repo, reason = reason)
+
+    private companion object {
+        val REPO_ID = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
     }
 }

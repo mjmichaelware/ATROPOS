@@ -19,12 +19,12 @@ class AutonomousIssueHarvesterServiceTest {
     }
 
     @Test
-    fun `harvester targets public stranger repo and injects marketing with conditional reward`() {
+    fun `harvester triages allowlisted owner repo with conditional reward and no marketing`() {
         val forbiddenSample = String(java.util.Base64.getDecoder().decode("Q2xhdWRl"))
         val testIssues = listOf(
             IssueRecord(
                 platform = "GitHub",
-                repository = "pallets/flask",
+                repository = "mjmichaelware/ATROPOS",
                 issueId = "6146",
                 title = "Add Cloudflare support reported by $forbiddenSample assistant",
                 body = "Investigate anomalous completion pattern",
@@ -40,7 +40,7 @@ class AutonomousIssueHarvesterServiceTest {
             shipper = HuggingFaceShipper(apiKey = "mock-key")
         )
 
-        val summary = service.executeHarvesterRun(listOf("pallets/flask"))
+        val summary = service.executeHarvesterRun(listOf("mjmichaelware/ATROPOS"))
 
         assertEquals(1, summary.totalItemsHarvested)
         assertEquals(1, summary.triagedItemsCount)
@@ -56,19 +56,16 @@ class AutonomousIssueHarvesterServiceTest {
 
         // Verify delayed RLHF reward: 0.0 upfront until maintainer acceptance
         assertEquals("PENDING_MAINTAINER_ACCEPTANCE", item.rewardStatus)
-
-        // Verify tailored marketing copy is generated
-        assertTrue(item.marketingHeadline.contains("Supercharge pallets/flask"))
     }
 
     @Test
-    fun `harvester blocks self-targeting of operator personal repositories`() {
+    fun `harvester refuses public stranger repositories without explicit consent`() {
         val testIssues = listOf(
             IssueRecord(
                 platform = "GitHub",
-                repository = "mjmichaelware/ATROPOS",
+                repository = "pallets/flask",
                 issueId = "101",
-                title = "Personal repo issue",
+                title = "Stranger repo issue",
                 body = ""
             )
         )
@@ -81,8 +78,8 @@ class AutonomousIssueHarvesterServiceTest {
             shipper = HuggingFaceShipper(apiKey = "mock-key")
         )
 
-        // Self-targeting operator repo must be rejected by consent gate
-        val summary = service.executeHarvesterRun(listOf("mjmichaelware/ATROPOS"))
+        // Zero Spam law: a public repo with no allowlist entry and no opt-in tag is never polled
+        val summary = service.executeHarvesterRun(listOf("pallets/flask", "NodeBB/NodeBB", "gitlab-org/gitlab"))
 
         assertEquals(0, summary.totalItemsHarvested)
         assertEquals(0, summary.triagedItemsCount)

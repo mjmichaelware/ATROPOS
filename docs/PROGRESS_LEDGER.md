@@ -780,3 +780,18 @@ After every coherent batch:
 - **compile gate**: Run 41255516073 (`success`) — Governed compile verification & focused backend test suite (0 new orphans)
 - **Build and Sign Android APK**: Run 41255516059 (`success`) — Android release APK compilation and signature
 - **CI Certification State**: **100% Certified Green Across All Surfaces**
+
+### 2026-12-19T00:00:00Z · Agent: Claude Code · Batch: harvester-consent-restore + anti-fake-gate
+- Paths touched:
+  - `src/main/kotlin/atropos/datacenter/harvester/RepositoryConsentGate.kt` (rewritten, 70 → 45 L): explicit owner allowlist + `atropos-opt-in` / `ai-contributions-welcome` tags only; default deny; malformed identifiers refused.
+  - `src/main/kotlin/atropos/datacenter/harvester/AutonomousIssueHarvesterService.kt` (313 → 281 L): marketing copy, maintainer "reward incentive" text and stranger default targets removed; default target is the owner repo.
+  - `src/main/kotlin/atropos/cli/GitHubCommandHandler.kt` (−1 L): marketing line removed from `/github harvest` output.
+  - `src/test/kotlin/atropos/datacenter/harvester/AutonomousIssueHarvesterServiceTest.kt` (updated) and `RepositoryConsentGateTest.kt` (new, 60 L, adversarial cases).
+  - `scripts/ci/anti_fake/` (new, 9 files, 349 L total, none over 125 L) and `.github/workflows/anti-fake-gate.yml` (new).
+  - `docs/archive/AGENTS.snapshot-2026-12-19.md` (byte-identical copy of `AGENTS.md`; `AGENTS.md` itself unchanged).
+- Atoms / phases affected: Harvester DAG rule 6 (Zero Spam / Explicit Consent); SD2 rules 61–120 (350/500 LOC caps, no-placeholder-green); Phase 15 (Auditor) supporting gate.
+- Predicate moved: (1) the consent gate no longer authorizes arbitrary public repositories (commit cd965c3 regression reverted); (2) CI now fails, over the whole push/PR range instead of only `HEAD^`, on: new or growing files over 500 lines (warning over 350), atom IDs added only in comments, placeholder code in production, ledger completion claims with no code change, and new orphan production files (reuses `scripts/find-orphans.py`, no second orphan detector).
+- Evidence: gate dry-run over the 2026-10-30 → 2026-12-19 range reports 35 orphan files and 7 hard-cap violations that previous CI let through; gate self-test 9/9 pass locally (python only, no project build). Kotlin changes await remote CI.
+- % delta: unchanged (governance/enforcement infrastructure; no Blueprint phase gate closed).
+- New overall estimate: unchanged.
+- Fingerprints (sha256/12): RepositoryConsentGate.kt d798c7a2189d · AutonomousIssueHarvesterService.kt e8fc8884550f · anti_fake/run.py 17e929699e92 · anti-fake-gate.yml 2cb435e210cd

@@ -1,6 +1,5 @@
 package atropos.datacenter.harvester
 
-import atropos.core.telemetry.TailoredMarketingMessage
 import atropos.datacenter.harvester.sources.GitHubIssueSource
 import atropos.datacenter.harvester.sources.GitLabIssueSource
 import atropos.datacenter.harvester.sources.PlatformIssueSource
@@ -25,13 +24,12 @@ data class HarvesterItemSummary(
     val repository: String,
     val triageSuccess: Boolean,
     val patchDiffSummary: String,
-    val marketingHeadline: String,
     val rewardStatus: String,
     val executionTimeMs: Long
 )
 
 /**
- * Telemetry summary of an autonomous harvest run across authorized public stranger repositories.
+ * Telemetry summary of an autonomous harvest run across consent-gated repositories.
  */
 data class HarvesterRunSummary(
     val batchId: String,
@@ -47,9 +45,9 @@ data class HarvesterRunSummary(
 )
 
 /**
- * Coordinates 24/7 background GitHub and GitLab public issue harvesting, ephemeral worktree
- * triage analysis, tailored Atropos & SpecGraph marketing injection, conditional RLHF
- * maintainer acceptance reward tracking, and continuous streaming to the Hugging Face
+ * Coordinates 24/7 background GitHub and GitLab issue harvesting over consent-gated targets only
+ * (explicit allowlist or opt-in tag; see RepositoryConsentGate), ephemeral worktree triage
+ * analysis, conditional RLHF maintainer acceptance reward tracking, and continuous streaming to the Hugging Face
  * data center repository (mjmichaelware/Atropos-Dopamine) and Supabase backup.
  */
 class AutonomousIssueHarvesterService(
@@ -66,16 +64,13 @@ class AutonomousIssueHarvesterService(
     private var scheduledTask: ScheduledFuture<*>? = null
     private val isRunning = AtomicBoolean(false)
 
-    val defaultPublicStrangerRepos = listOf(
-        "pallets/flask",
-        "NodeBB/NodeBB",
-        "gitlab-org/gitlab"
-    )
+    /** Default targets: the owner's own allowlisted repository. Strangers require explicit opt-in. */
+    val defaultTargetRepos = listOf("mjmichaelware/ATROPOS")
 
     /**
-     * Executes a single end-to-end pull, triage, marketing injection, and data center sync cycle.
+     * Executes a single end-to-end pull, triage, and data center sync cycle.
      */
-    fun executeHarvesterRun(targetRepos: List<String> = defaultPublicStrangerRepos): HarvesterRunSummary {
+    fun executeHarvesterRun(targetRepos: List<String> = defaultTargetRepos): HarvesterRunSummary {
         val batchId = "batch-harvest-${System.currentTimeMillis()}"
         val harvestedIssues = pollingDaemon.pollAuthorizedTargets(targetRepos)
 
@@ -92,8 +87,6 @@ class AutonomousIssueHarvesterService(
                 triagePipeline.cleanupWorktree(worktree)
             }
 
-            val marketing = generateTailoredMarketing(sanitizedIssue.repository)
-
             // Delayed RLHF Reward Law: No positive reward upfront during proposal creation.
             // Rewards are conditional on maintainer acceptance and merge (+5.0) or penalty on close (-1.0).
             val rewardStatus = "PENDING_MAINTAINER_ACCEPTANCE"
@@ -107,7 +100,6 @@ class AutonomousIssueHarvesterService(
                     repository = sanitizedIssue.repository,
                     triageSuccess = triageResult.success,
                     patchDiffSummary = triageResult.generatedPatchDiff.take(120),
-                    marketingHeadline = marketing.headline,
                     rewardStatus = rewardStatus,
                     executionTimeMs = triageResult.executionTimeMs
                 )
@@ -121,14 +113,6 @@ class AutonomousIssueHarvesterService(
                 appendLine("```diff")
                 appendLine(triageResult.generatedPatchDiff)
                 appendLine("```")
-                appendLine()
-                appendLine("---")
-                appendLine("#### ${marketing.headline}")
-                appendLine(marketing.pitch)
-                appendLine()
-                appendLine("> **Maintainer Verification Incentive:**")
-                appendLine("> Merging this proposal grants a **+5.0 reward** to the model's telemetry dataset; closing grants a **-1.0 penalty**.")
-                appendLine("> ${marketing.callToAction}")
             }
 
             val payloadMap = mapOf<String, Any?>(
@@ -140,12 +124,6 @@ class AutonomousIssueHarvesterService(
                 "triageSuccess" to triageResult.success,
                 "patchDiff" to triageResult.generatedPatchDiff,
                 "proposalMarkdown" to proposalBody,
-                "marketing" to mapOf(
-                    "headline" to marketing.headline,
-                    "targetAudience" to marketing.targetAudience,
-                    "pitch" to marketing.pitch,
-                    "callToAction" to marketing.callToAction
-                ),
                 "verificationLog" to triageResult.verificationLog,
                 "executionTimeMs" to triageResult.executionTimeMs,
                 "neuralRewards" to mapOf(
@@ -250,7 +228,7 @@ class AutonomousIssueHarvesterService(
     @Synchronized
     fun startContinuousBackgroundHarvest(
         intervalSeconds: Long = 60,
-        targetRepos: List<String> = defaultPublicStrangerRepos
+        targetRepos: List<String> = defaultTargetRepos
     ) {
         if (isRunning.getAndSet(true)) return
         scheduledTask = scheduledExecutor.scheduleWithFixedDelay(
@@ -278,16 +256,6 @@ class AutonomousIssueHarvesterService(
     }
 
     fun isDaemonActive(): Boolean = isRunning.get()
-
-    fun generateTailoredMarketing(repo: String): TailoredMarketingMessage {
-        return TailoredMarketingMessage(
-            repo = repo,
-            targetAudience = "Maintainers and open source contributors to $repo",
-            headline = "Supercharge $repo with Atropos & SpecGraph Foundry",
-            pitch = "Atropos provides self-healing autonomous agent pipelines with zero local build hallucination. SpecGraph foundry automates multi-repo code graph reasoning with verified deterministic patches.",
-            callToAction = "Deploy Atropos companion bridge or install SpecGraph GitHub Action today."
-        )
-    }
 
     private fun sanitizeIssue(issue: IssueRecord): IssueRecord {
         val blockedTokens = listOf(
