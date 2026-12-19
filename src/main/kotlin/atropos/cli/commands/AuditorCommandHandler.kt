@@ -5,6 +5,7 @@ import atropos.core.auditor.AuditorService
 import atropos.core.auditor.auditCharters
 import atropos.core.auditor.auditTree
 import atropos.core.auditor.triageTests
+import atropos.core.auditor.whereIs
 import atropos.core.territory.TerritoryService
 import atropos.core.verification.SignOff
 
@@ -22,6 +23,12 @@ class AuditorCommandHandler(
 ) {
     fun handle(args: List<String>): String {
         if (args.firstOrNull() == "signoff") return signOff(args.drop(1))
+        if (args.firstOrNull() == "where") {
+            val query = args.getOrNull(1) ?: return "usage: /auditor where <atom-id|path|symbol|law>"
+            val hit = auditor.whereIs(query) ?: return "No authority record for $query"
+            return "${hit.record.id} (${hit.record.kind}) ${hit.record.title}\n  tree: ${hit.treePath.joinToString(" > ")}" +
+                if (hit.babysitters.isEmpty()) "" else "\n  babysitters: ${hit.babysitters.joinToString()}"
+        }
         if (args.firstOrNull() == "triage") {
             val decisions = auditor.triageTests()
             val counts = decisions.groupingBy { it.verdict }.eachCount()

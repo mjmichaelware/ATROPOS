@@ -3,6 +3,11 @@ package atropos.core.auditor
 
 import atropos.core.governance.records.GovernanceRecords
 import atropos.core.verification.CheckQuality
+import atropos.core.verification.charter.CharterRegistry
+import atropos.core.verification.tree.AtomAuthorityIndex
+import atropos.core.verification.tree.AuthorityHit
+import atropos.core.verification.tree.TreeOwnership
+import atropos.core.verification.tree.VerificationTree
 import atropos.core.verification.triage.TestTriageRunner
 import atropos.core.verification.triage.TriageDecision
 
@@ -34,3 +39,12 @@ fun AuditorService.judgeCheck(quality: CheckQuality): AuditFinding {
     record(listOf(finding))
     return finding
 }
+
+/** SD12-TT-08: the authority index over the purpose tree and every charter in the repository. */
+fun AuditorService.authorityIndex(babysittersOf: (String) -> List<String> = { emptyList() }): AtomAuthorityIndex? {
+    val tree = VerificationTree.load(auditRoot) ?: return null
+    return AtomAuthorityIndex.build(tree, TreeOwnership(tree, auditRoot), CharterRegistry.load(auditRoot), babysittersOf)
+}
+
+/** SD12-TT-08: resolves an atom ID, alias, law, path or symbol to its single authority record. */
+fun AuditorService.whereIs(query: String): AuthorityHit? = authorityIndex()?.lookup(query)
