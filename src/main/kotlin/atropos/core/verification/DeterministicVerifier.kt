@@ -118,16 +118,14 @@ class DeterministicVerifier(
      * arguments is worse than one that never took them.
      */
     fun verifyStructure(): DeterministicVerificationResult {
-        val locGate = LocDecompositionGate()
-        val locViolations = locGate.checkDirectory(repoRoot.resolve("src/main/kotlin").toFile())
-        val locFindings = locViolations.map {
+        val locFindings = LocDecompositionGate().checkDirectoryRatchet(repoRoot).map {
             DeterministicFinding(
-                invariantId = "LOC-500-CEILING",
-                severity = DiagnosticSeverity.ERROR,
-                file = it.filePath,
-                symbolOrLocation = "${it.observedLoc} lines",
-                evidence = "Observed ${it.observedLoc} lines, max allowed ${it.maxAllowedLoc}",
-                remediation = "Decompose monolithic source file below 500 lines",
+                invariantId = if (it.verdict == LocVerdict.HARD_FAILURE) "LOC-500-CEILING" else "LOC-350-SOFT",
+                severity = if (it.verdict == LocVerdict.HARD_FAILURE) DiagnosticSeverity.ERROR else DiagnosticSeverity.WARNING,
+                file = it.path,
+                symbolOrLocation = "${it.lines} lines",
+                evidence = it.message,
+                remediation = "Decompose into single-responsibility files below 350 lines",
                 classification = DeterministicClassification.DETERMINISTIC
             )
         }

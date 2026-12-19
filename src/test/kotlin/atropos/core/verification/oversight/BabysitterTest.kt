@@ -101,6 +101,6 @@ class BabysitterTest {
         assertEquals(0.5, ledger.coverage(listOf(setOf("P4.C5", "P3.C3"), setOf("P4.C5", "P2.C1"))))
         ledger.recordOutcome(PanelOutcome("P4.C5", false, emptyList(), false, emptyList()), "gemini")
         assertEquals(-1, ledger.reputationOf("gemini"))
-        assertEquals(listOf("BABYSITTER_ROTATION", "OVERSIGHT_OUTCOME"), shipped)
+        assertEquals(listOf("BABYSITTER_ROTATION", "REPUTATION", "REPUTATION", "OVERSIGHT_OUTCOME"), shipped)
     }
 }

@@ -1,5 +1,9 @@
 package atropos.core.auditor
 
+import atropos.core.governance.AgentReputation
+import atropos.core.governance.ReputationEvent
+import atropos.core.verification.LocDecompositionGate
+import atropos.core.verification.LocVerdict
 import atropos.core.AtroposRepoRootLocator
 import atropos.core.security.RedactionFilter
 import atropos.core.territory.TerritoryAssignment
@@ -174,7 +178,7 @@ class AuditorService(
         return listOf(result)
     }
 
-    fun auditDeterministic(files: List<String>): List<AuditFinding> {
+    fun auditDeterministic(files: List<String>, author: String? = null, reputation: AgentReputation = AgentReputation.shared): List<AuditFinding> {
         val verifier = DeterministicVerifier(repoRoot)
         val results = mutableListOf<AuditFinding>()
         val paths = files.mapNotNull { f ->
@@ -206,6 +210,20 @@ class AuditorService(
                 message = "unable to verify ${files.size} files",
                 evidence = failure.javaClass.simpleName
             )
+        }
+        // SD12-AF-01: the file-size law, judged against HEAD with the same ratchet as CI.
+        LocDecompositionGate().judgeAgainstRevision(normalizedRepoRoot, files).filter { it.verdict != LocVerdict.WITHIN }.forEach {
+            results += AuditFinding(
+                check = if (it.verdict == LocVerdict.HARD_FAILURE) "loc-hard-cap" else "loc-soft-cap",
+                severity = if (it.verdict == LocVerdict.HARD_FAILURE) AuditSeverity.FAILURE else AuditSeverity.WARNING,
+                file = it.path, message = it.message
+            )
+        }
+        // Certain, immediate, small: every confirmed fakery finding costs the author one point.
+        if (author != null) {
+            results.filter { it.severity >= AuditSeverity.FAILURE }.forEach {
+                reputation.record(author, ReputationEvent.CONFIRMED_FAKERY, "${it.check}: ${it.file ?: ""}")
+            }
         }
         findings += results
         return results

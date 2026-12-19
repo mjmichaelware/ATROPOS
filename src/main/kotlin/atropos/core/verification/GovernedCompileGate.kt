@@ -38,13 +38,13 @@ class GovernedCompileGate(
      */
     fun verify(actorId: String): GovernedCompileGateResult {
         val locGate = LocDecompositionGate()
-        val locViolations = locGate.checkDirectory(repoRoot.resolve("src/main/kotlin").toFile())
+        val locViolations = locGate.checkDirectoryRatchet(repoRoot).filter { it.verdict == LocVerdict.HARD_FAILURE }
         if (locViolations.isNotEmpty()) {
             return GovernedCompileGateResult(
                 passed = false,
                 command = command,
                 exitCode = 1,
-                message = "500-LOC decomposition violation: ${locViolations.size} file(s) exceed 500 lines: ${locViolations.first().filePath}",
+                message = "500-LOC decomposition violation: ${locViolations.size} file(s) breach the ratchet: ${locViolations.first().path} (${locViolations.first().message})",
                 proposalId = "loc-gate-violation"
             )
         }
