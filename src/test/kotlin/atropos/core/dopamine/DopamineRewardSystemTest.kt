@@ -24,8 +24,8 @@ class DopamineRewardSystemTest {
     @Test
     fun `RewardPenaltyStore writes logs asynchronously`() {
         val tempLogFile = Files.createTempFile("reward-log-", ".tsv").toFile()
-        val store = RewardPenaltyStore(tempLogFile)
-        store.recordReward(RewardLogEntry("agent-1", "MUTATE", 10.0, "reasoning"))
+        val store = atropos.core.autonomy.RewardPenaltyStore(tempLogFile.parentFile, tempLogFile)
+        store.recordRewardAsync("agent-1", "MUTATE", 10.0, "reasoning")
         store.shutdown()
         val content = tempLogFile.readText()
         // The canonical autonomy store owns the row format, and it carries a

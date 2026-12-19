@@ -2,7 +2,6 @@
 package atropos.core.dopamine
 
 import java.io.File
-import java.util.concurrent.Executors
 
 data class RewardLogEntry(
     val agentId: String,
@@ -10,39 +9,6 @@ data class RewardLogEntry(
     val value: Double,
     val reason: String
 )
-
-class RewardPenaltyStore(private val logFile: File) {
-    private val executor = Executors.newSingleThreadExecutor()
-    private val canonicalStore = atropos.core.autonomy.RewardPenaltyStore(
-        storageDir = logFile.parentFile ?: File("."),
-        storageFile = logFile
-    )
-
-    fun recordReward(entry: RewardLogEntry) {
-        executor.submit {
-            runCatching {
-                canonicalStore.recordReward(
-                    agentId = entry.agentId,
-                    action = entry.action,
-                    value = entry.value,
-                    reason = entry.reason
-                )
-            }
-        }
-    }
-
-    /**
-     * Stops accepting work and waits for what was already submitted.
-     *
-     * A shutdown that returned while rows were still queued would make the
-     * store's one durability promise untrue: the caller has no other signal
-     * that a recorded reward reached the file.
-     */
-    fun shutdown() {
-        executor.shutdown()
-        runCatching { executor.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS) }
-    }
-}
 
 object RewardCalculator {
     fun computeReward(successRate: Double, latencyMs: Double, cost: Double): Double {

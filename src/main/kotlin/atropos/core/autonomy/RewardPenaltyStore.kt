@@ -41,6 +41,25 @@ class RewardPenaltyStore(
         recordSignal(agentId, action, SignalType.REWARD, value, reason)
     }
 
+    /**
+     * Queues a reward row on a single background writer, for callers on hot paths. Rows keep
+     * submission order. This used to be a second RewardPenaltyStore class in core.dopamine;
+     * SD12-AF-09 folded it here so one owner holds the reward log.
+     */
+    fun recordRewardAsync(agentId: String, action: String, value: Double, reason: String) {
+        writer.submit { runCatching { recordReward(agentId, action, value, reason) } }
+    }
+
+    /** Stops accepting queued rows and waits for those already submitted to reach the file. */
+    fun shutdown() {
+        if (!writerStarted) return
+        writer.shutdown()
+        runCatching { writer.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS) }
+    }
+
+    @Volatile private var writerStarted = false
+    private val writer by lazy { writerStarted = true; java.util.concurrent.Executors.newSingleThreadExecutor() }
+
     fun recordPenalty(agentId: String, action: String, value: Double, reason: String) {
         val signalType = if (action == ZERO_REWARD_PENALTY_ACTION) SignalType.ZERO_REWARD_PENALTY else SignalType.PENALTY
         recordSignal(agentId, action, signalType, value, reason)

@@ -10,6 +10,7 @@ import sys
 import charter_census
 import charter_expiry
 import charters
+import duplicate_owners
 import comment_only_atoms
 import ledger_claims
 import loc_limits
@@ -21,7 +22,7 @@ import test_frameworks
 from diff_range import changed_files, git, resolve_base
 from report import Report
 
-CHECKS = (charters, charter_expiry, charter_census, loc_limits, comment_only_atoms, placeholders, ledger_claims, orphan_files, test_frameworks, purpose_tree, prose_claims)
+CHECKS = (charters, charter_expiry, charter_census, loc_limits, comment_only_atoms, placeholders, ledger_claims, orphan_files, test_frameworks, purpose_tree, prose_claims, duplicate_owners)
 
 
 def main() -> int:
