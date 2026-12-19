@@ -9,6 +9,7 @@ import atropos.core.auditor.whereIs
 import atropos.core.auditor.auditClaims
 import atropos.core.auditor.auditParents
 import atropos.core.auditor.auditUx
+import atropos.core.auditor.auditReachability
 import atropos.core.auditor.assignBabysitters
 import atropos.core.verification.oversight.OversightLedger
 import atropos.core.auditor.proposeClaimLinks
@@ -61,6 +62,11 @@ class AuditorCommandHandler(
         if (args.firstOrNull() == "ux") {
             val findings = auditor.auditUx()
             return "Human-factors budgets:\n" + findings.joinToString("\n") { "  [${it.severity}] ${it.check} ${it.message}" }
+        }
+        if (args.firstOrNull() == "reach") {
+            val findings = auditor.auditReachability(args.drop(1).toSet())
+            val unreachable = findings.filter { it.severity != atropos.core.auditor.AuditSeverity.PASS }
+            return "Reachability: ${unreachable.size} unreachable file(s)\n" + unreachable.take(40).joinToString("\n") { "  [${it.severity}] ${it.file}" }
         }
         if (args.firstOrNull() == "triage") {
             val decisions = auditor.triageTests()

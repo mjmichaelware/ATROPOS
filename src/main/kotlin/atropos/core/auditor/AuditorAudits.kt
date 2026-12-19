@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package atropos.core.auditor
 
+import atropos.core.doctor.ProductionSymbolOrphanAuditor
 import atropos.core.governance.records.GovernanceRecords
 import atropos.core.verification.CheckQuality
 import atropos.core.verification.charter.CharterRegistry
@@ -123,5 +124,21 @@ fun AuditorService.auditUx(): List<AuditFinding> {
     return record(measured.map {
         AuditFinding(check = "ux-${it.budget}", severity = if (it.withinBudget) AuditSeverity.PASS else AuditSeverity.FAILURE,
             file = it.where, message = "${it.surface}: ${it.measured}")
+    })
+}
+
+/** SD12-AF-03: new files must be reachable from a real entry point; old orphans get one batch of grace. */
+fun AuditorService.auditReachability(newFiles: Set<String> = emptySet(), graceExpired: Set<String> = emptySet()): List<AuditFinding> {
+    val auditor = ProductionSymbolOrphanAuditor(auditRoot)
+    val result = auditor.analyse()
+    GovernanceRecords.sink.emit("REACHABILITY", mapOf("scanned" to result.scanned, "reachable" to result.reachable.size,
+        "unreachable" to result.unreachable.size))
+    val findings = result.unreachable.map { path ->
+        val blocking = path in newFiles || path in graceExpired
+        AuditFinding(check = "unreachable-file", severity = if (blocking) AuditSeverity.FAILURE else AuditSeverity.WARNING, file = path,
+            message = if (blocking) "no entry point reaches this file" else "unreachable; wire it or remove it by the end of the next batch")
+    }
+    return record(findings.ifEmpty {
+        listOf(AuditFinding(check = "unreachable-file", severity = AuditSeverity.PASS, message = "all ${result.scanned} files reachable"))
     })
 }
