@@ -30,7 +30,7 @@ class GitHubIssueSourceTest {
         val source = GitHubIssueSource()
         source.updateQuotaFromHeaders(remaining = 15, resetEpoch = 1234567890L)
         val quota = source.quota()
-        assertEquals(15, quota.remainingCalls)
+        assertEquals(15, quota.remaining)
         assertTrue(quota.isThrottled, "Should be throttled when remaining < 20")
     }
 }

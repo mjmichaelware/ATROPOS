@@ -3,6 +3,7 @@ package atropos.core.orchestration
 
 import atropos.core.factory.AppIntent
 import atropos.core.factory.AppProjectSpec
+import atropos.core.factory.FactoryConfidence
 import atropos.core.factory.FactoryLineage
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -37,12 +38,12 @@ class SpecGraphMultiWavePlannerTest {
         try {
             val request = WaveExecutionRequest(
                 requestId = "req-test-multiwave",
+                prompt = testPrompt,
                 projectSpec = AppProjectSpec(
                     prompt = testPrompt,
                     intent = AppIntent(
                         name = "linguagraph",
                         kind = "polyglot",
-                        summary = "LinguaGraph application",
                         features = listOf("spaced-repetition", "grammar-graph", "offline-sync")
                     )
                 ),
@@ -51,7 +52,10 @@ class SpecGraphMultiWavePlannerTest {
                     promptSha256 = "sha256-test",
                     promptFingerprint = "fp-test",
                     promptSpans = "span-test",
-                    researchSha256 = "res-sha256"
+                    researchSha256 = "res-sha256",
+                    researchDocument = "research-test",
+                    promptDocument = testPrompt,
+                    confidence = FactoryConfidence(score = 100, breakdown = "test", questions = emptyList())
                 ),
                 targetDirectory = tempDir
             )
