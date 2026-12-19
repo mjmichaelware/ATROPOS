@@ -19,6 +19,11 @@ class AuditorCommandHandler(
 ) {
     fun handle(args: List<String>): String {
         if (args.firstOrNull() == "signoff") return signOff(args.drop(1))
+        if (args.firstOrNull() == "triage") {
+            val decisions = auditor.triageTests()
+            val counts = decisions.groupingBy { it.verdict }.eachCount()
+            return "Triage: ${decisions.size} test file(s) " + counts.entries.joinToString(", ") { "${it.key}=${it.value}" }
+        }
         if (args.firstOrNull() == "run") {
             auditor.auditTerritories(territoryService.getAll())
             auditor.auditCharters()

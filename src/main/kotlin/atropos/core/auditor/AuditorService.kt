@@ -211,6 +211,10 @@ class AuditorService(
         return results
     }
 
+    /** SD12-TT-03: verdict for every existing test, shipped to the data center. */
+    fun triageTests(): List<atropos.core.verification.triage.TriageDecision> =
+        atropos.core.verification.triage.TestTriageRunner(normalizedRepoRoot).run()
+
     /** SD12-TT-02: every test in the repository must carry a usable charter. */
     fun auditCharters(): List<AuditFinding> {
         val results = CharterAudit.audit(normalizedRepoRoot)
