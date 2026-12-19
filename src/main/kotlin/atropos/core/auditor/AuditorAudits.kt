@@ -83,17 +83,17 @@ fun AuditorService.proposeClaimLinks(claimId: String, proposerRole: String): Lis
 /** SD12-TT-06: every parent must cover its charter with duties and pass its drill, catching the fault. */
 fun AuditorService.auditParents(drills: DrillCatalog = DrillCatalog.DEFAULT): List<AuditFinding> {
     val tree = VerificationTree.load(auditRoot) ?: return record(listOf(
-        AuditFinding("parent-drill", AuditSeverity.FAILURE, "purpose tree missing")))
+        AuditFinding(check = "parent-drill", severity = AuditSeverity.FAILURE, message = "purpose tree missing")))
     val findings = tree.root.flatten().filter { it.children.isNotEmpty() }.flatMap { parent ->
-        val gaps = ParentDuties.gaps(parent).map { AuditFinding("parent-duties", AuditSeverity.FAILURE, it) }
+        val gaps = ParentDuties.gaps(parent).map { AuditFinding(check = "parent-duties", severity = AuditSeverity.FAILURE, message = it) }
         val drill = drills.forNode(parent.id)
         val drillFinding = if (drill == null) {
-            AuditFinding("parent-drill", AuditSeverity.WARNING, "${parent.id} has no assembled drill yet")
+            AuditFinding(check = "parent-drill", severity = AuditSeverity.WARNING, message = "${parent.id} has no assembled drill yet")
         } else {
             val outcome = DrillRunner.run(drill)
             GovernanceRecords.sink.emit("PARENT_DRILL", mapOf("node" to parent.id, "clean" to outcome.cleanAccepted,
                 "fault_detected" to outcome.faultDetected, "summary" to outcome.summary))
-            AuditFinding("parent-drill", if (outcome.ready) AuditSeverity.PASS else AuditSeverity.FAILURE, outcome.summary)
+            AuditFinding(check = "parent-drill", severity = if (outcome.ready) AuditSeverity.PASS else AuditSeverity.FAILURE, message = outcome.summary)
         }
         gaps + drillFinding
     }
