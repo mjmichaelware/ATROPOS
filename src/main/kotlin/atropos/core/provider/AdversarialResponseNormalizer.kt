@@ -223,7 +223,7 @@ class AdversarialResponseNormalizer(
     private fun validateKotlin(filePath: String, code: String, violations: MutableList<String>) {
         validateDelimiterBalance(code, violations)
 
-        val hollows = hollowScanner.scanSource(Path.of(filePath), code)
+        val hollows = hollowScanner.scanSource(Path.of(filePath), code) + hollowScanner.scanShams(Path.of(filePath), code)
         for (defect in hollows) {
             violations.add("Hollow defect on line ${defect.line}: ${defect.message}")
         }

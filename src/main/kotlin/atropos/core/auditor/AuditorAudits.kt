@@ -2,6 +2,7 @@
 package atropos.core.auditor
 
 import atropos.core.doctor.ProductionSymbolOrphanAuditor
+import atropos.core.verification.AstStubHollowScanner
 import atropos.core.governance.records.GovernanceRecords
 import atropos.core.verification.CheckQuality
 import atropos.core.verification.charter.CharterRegistry
@@ -142,3 +143,26 @@ fun AuditorService.auditReachability(newFiles: Set<String> = emptySet(), graceEx
         listOf(AuditFinding(check = "unreachable-file", severity = AuditSeverity.PASS, message = "all ${result.scanned} files reachable"))
     })
 }
+
+/**
+ * SD12-AF-02. Sham findings for the Kotlin files under audit. Each is a failure: a function that
+ * ignores its input or answers with a constant passes compile and passes any test that only
+ * checks one case, so only the Auditor can stop it.
+ */
+internal fun shamFindings(paths: List<java.nio.file.Path>): List<AuditFinding> {
+    val scanner = AstStubHollowScanner()
+    return paths.filter { it.toString().endsWith(".kt") && java.nio.file.Files.isRegularFile(it) }.flatMap { path ->
+        scanner.scanShams(path, java.nio.file.Files.readString(path)).map { d ->
+            AuditFinding(check = d.pattern, severity = AuditSeverity.FAILURE, file = path.toString(), message = "line ${d.line}: ${d.message}")
+        }
+    }
+}
+
+/** SD12-AF-02 drill: probe each catalogued engine function for the relation its charter names. */
+fun AuditorService.auditShamProbes(
+    targets: List<atropos.core.verification.sham.ProbeTarget> = atropos.core.verification.sham.ShamProbeCatalog.DEFAULT
+): List<AuditFinding> = record(atropos.core.verification.sham.ShamProbeCatalog.run(targets).map { (target, result) ->
+    AuditFinding(check = "sham-probe", severity = if (result.passed) AuditSeverity.PASS else AuditSeverity.FAILURE, file = target.id,
+        message = if (result.passed) "${target.charter}: ${result.distinctOutputs} distinct outputs over ${result.trials} trials"
+        else "${target.charter}: ${result.counterexample}")
+})

@@ -3,6 +3,7 @@ package atropos.core.verification
 
 import java.nio.file.Files
 import java.nio.file.Path
+import atropos.core.verification.sham.ShamPatternScanner
 
 data class HollowDefect(
     val line: Int,
@@ -43,5 +44,15 @@ class AstStubHollowScanner {
         }
 
         return defects
+    }
+
+    /**
+     * SD12-AF-02: functions that look like work but are not — an ignored parameter, a constant
+     * answer to a question with inputs, the same value on every branch, an override that does
+     * nothing. Kotlin only; other files return no sham defects.
+     */
+    fun scanShams(filePath: Path, content: String): List<HollowDefect> {
+        if (!filePath.toString().endsWith(".kt")) return emptyList()
+        return ShamPatternScanner.scan(content).map { HollowDefect(it.line, "sham:${it.pattern.name.lowercase()}", it.message) }
     }
 }
