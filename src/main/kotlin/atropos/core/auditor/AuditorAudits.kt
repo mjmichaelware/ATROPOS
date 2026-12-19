@@ -14,6 +14,7 @@ import atropos.core.verification.oversight.OversightLedger
 import atropos.core.verification.oversight.Rotation
 import atropos.core.verification.oversight.SharedResources
 import atropos.core.verification.tree.AuthorityHit
+import atropos.core.verification.ux.SurfaceMeasurements
 import atropos.core.verification.tree.DrillCatalog
 import atropos.core.verification.tree.DrillRunner
 import atropos.core.verification.tree.ParentDuties
@@ -110,4 +111,17 @@ fun AuditorService.assignBabysitters(nodeId: String, commitSha: String, ledger: 
         .draw(nodeId, resources.capabilityIds(), commitSha)
     ledger.recordRotation(Rotation(commitSha, drawn.map { nodeId to it.overseer }.toSet()))
     return drawn
+}
+
+/** SD12-TT-12: every human-factors budget measured on the CLI, web and Android surfaces. */
+fun AuditorService.auditUx(): List<AuditFinding> {
+    val measured = SurfaceMeasurements(auditRoot).measureAll()
+    measured.forEach {
+        GovernanceRecords.sink.emit("UX_BUDGET", mapOf("surface" to it.surface, "budget" to it.budget,
+            "measured" to it.measured, "within" to it.withinBudget))
+    }
+    return record(measured.map {
+        AuditFinding(check = "ux-${it.budget}", severity = if (it.withinBudget) AuditSeverity.PASS else AuditSeverity.FAILURE,
+            file = it.where, message = "${it.surface}: ${it.measured}")
+    })
 }

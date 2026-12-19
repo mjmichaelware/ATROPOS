@@ -8,6 +8,7 @@ import atropos.core.auditor.triageTests
 import atropos.core.auditor.whereIs
 import atropos.core.auditor.auditClaims
 import atropos.core.auditor.auditParents
+import atropos.core.auditor.auditUx
 import atropos.core.auditor.assignBabysitters
 import atropos.core.verification.oversight.OversightLedger
 import atropos.core.auditor.proposeClaimLinks
@@ -56,6 +57,10 @@ class AuditorCommandHandler(
             val drawn = auditor.assignBabysitters(node, sha, oversightLedger)
             return "Overseers for $node at ${sha.take(12)}:\n" +
                 drawn.joinToString("\n") { "  ${it.overseer} (shares ${it.shared.take(3).joinToString()})" }.ifEmpty { "  none share resources with $node" }
+        }
+        if (args.firstOrNull() == "ux") {
+            val findings = auditor.auditUx()
+            return "Human-factors budgets:\n" + findings.joinToString("\n") { "  [${it.severity}] ${it.check} ${it.message}" }
         }
         if (args.firstOrNull() == "triage") {
             val decisions = auditor.triageTests()
