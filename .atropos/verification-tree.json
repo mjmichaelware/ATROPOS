@@ -8,7 +8,7 @@
     "id": "V",
     "level": "VISION",
     "title": "Build any system a complete blueprint describes, autonomously and provably",
-    "statement": "Given a complete blueprint, ATROPOS must build the whole system it describes, and infer what the blueprint implies but doesn't state, tracing every inference back to the lines it came from. It must work for days or weeks without being supervised, through a hierarchy of bounded roles that check each other instead of chatting, and stop only when a question is mathematically undecidable from the blueprint. It must prove every claim it makes, learn from every outcome, and never let its own improvement weaken the rules it runs under, until it can build a system as large as itself.",
+    "statement": "Given a complete blueprint, ATROPOS must build the whole system it describes, and infer what the blueprint implies but doesn't state, tracing every inference back to the lines it came from. It must work for days or weeks without being supervised, through a hierarchy of bounded roles that check each other instead of chatting, and stop only when a question is mathematically undecidable from the blueprint. It must prove every claim it makes, learn from every outcome, and never let its own improvement weaken the rules it runs under. Each system it builds, and each model it trains from what it learned, must raise the ceiling of what it can build next, with no fixed upper limit, so that in time it builds systems far more complex than itself.",
     "owns": [],
     "children": [
       {
