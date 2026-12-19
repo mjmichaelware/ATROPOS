@@ -1,6 +1,13 @@
 package atropos.core.verification
 
+import atropos.core.governance.AgentReputation
+import atropos.core.governance.ReputationEvent
+import atropos.core.governance.records.GovernanceRecordSink
 import atropos.core.verification.charter.Charter
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @Charter(
     id = "CH-loc-ratchet-01",
@@ -11,4 +18,54 @@ import atropos.core.verification.charter.Charter
     reviewBy = "2027-06-19"
 )
 class LocRatchetTest {
+    private val gate = LocDecompositionGate()
+
+    @Test
+    fun `ratchet verdicts match the CI rules`() {
+        assertEquals(LocVerdict.WITHIN, gate.judge("a.kt", 350, null).verdict)
+        assertEquals(LocVerdict.SOFT_WARNING, gate.judge("a.kt", 351, null).verdict)
+        assertEquals(LocVerdict.HARD_FAILURE, gate.judge("a.kt", 501, null).verdict)
+        assertEquals(LocVerdict.HARD_FAILURE, gate.judge("a.kt", 501, 500).verdict)
+        assertEquals(LocVerdict.HARD_FAILURE, gate.judge("a.kt", 620, 600).verdict)
+        assertEquals(LocVerdict.LEGACY_WARNING, gate.judge("a.kt", 600, 600).verdict)
+        assertEquals(LocVerdict.LEGACY_WARNING, gate.judge("a.kt", 590, 600).verdict)
+    }
+
+    private fun git(dir: Path, vararg args: String) {
+        val p = ProcessBuilder(listOf("git") + args).directory(dir.toFile()).redirectErrorStream(true).start()
+        p.inputStream.readBytes()
+        check(p.waitFor() == 0) { "git ${args.toList()} failed" }
+    }
+
+    @Test
+    fun `a tracked legacy file only warns and a grown one fails`() {
+        val root = Files.createTempDirectory("loc")
+        git(root, "init", "-q")
+        git(root, "config", "user.email", "t@t")
+        git(root, "config", "user.name", "t")
+        val file = root.resolve("src/main/kotlin/Big.kt")
+        Files.createDirectories(file.parent)
+        Files.writeString(file, "val x = 1\n".repeat(600))
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "legacy")
+        assertEquals(LocVerdict.LEGACY_WARNING, gate.checkDirectoryRatchet(root).single().verdict)
+        Files.writeString(file, "val x = 1\n".repeat(601))
+        val grown = gate.checkDirectoryRatchet(root).single()
+        assertEquals(LocVerdict.HARD_FAILURE, grown.verdict)
+        assertEquals(601, grown.lines)
+        assertEquals(600, grown.before)
+    }
+
+    @Test
+    fun `each confirmed fakery costs exactly one point and is shipped`() {
+        val kinds = mutableListOf<String>()
+        val reputation = AgentReputation(object : GovernanceRecordSink {
+            override fun emit(kind: String, fields: Map<String, Any?>) { kinds += kind }
+            override fun flush() = true
+        })
+        reputation.record("gemini", ReputationEvent.CONFIRMED_FAKERY)
+        reputation.record("gemini", ReputationEvent.CONFIRMED_FAKERY)
+        assertEquals(-2, reputation.score("gemini"))
+        assertEquals(listOf("REPUTATION", "REPUTATION"), kinds)
+    }
 }
