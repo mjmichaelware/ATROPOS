@@ -229,7 +229,7 @@ class CompletionGateChecks(
         }
 
     private data class VerificationCommandResult(val exitCode: Int, val timedOut: Boolean, val outputTruncated: Boolean, val output: String, val launchError: String?)
-    private companion object {
+    internal companion object {
         const val COMPILE_TIMEOUT_MILLIS = 900_000L
         val SUPPORTED_JAVA_VERSIONS = setOf("17", "21")
         const val FOCUSED_TESTS = "Focused Tests"

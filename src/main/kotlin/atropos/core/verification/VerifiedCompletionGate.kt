@@ -17,6 +17,7 @@ import atropos.core.policy.BoundedProcessRunner
 import atropos.core.security.RedactionFilter
 import atropos.core.security.SourceSecretScanner
 import atropos.core.worktree.BoundedGitWorktreeCommandRunner
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 import atropos.core.agent.WorkerCodeProposal
@@ -119,10 +120,33 @@ class VerifiedCompletionGate(
 
     fun evaluateNode(node: DagNode): CompletionGateReport {
         val report = evaluateNodeInternal(node)
-        if (!report.canComplete) return report
-        val oracle = MutationTestingOracle()
         val candidateFiles = (node.territory + node.expectedOutputs).map { repoRoot.resolve(it) }
+        val memory = DefectMemory(repoRoot)
+        if (!report.canComplete) {
+            // SD12-TT-07 immune memory: code that failed its focused tests is a real defect. Keep it
+            // as a permanent broken variant so every later version is checked against it.
+            val testsFailed = report.gateResults.any { it.gateName == CompletionGateChecks.FOCUSED_TESTS && !it.passed }
+            if (testsFailed) candidateFiles.filter { Files.isRegularFile(it) }.forEach { file ->
+                runCatching { memory.remember(repoRoot.relativize(file).toString(), "failed focused tests for node ${node.id}", Files.readString(file)) }
+            }
+            return report
+        }
+        val oracle = MutationTestingOracle()
         val runner = { evaluateNodeInternal(node).canComplete }
+        val regression = candidateFiles.filter { Files.isRegularFile(it) }.firstNotNullOfOrNull { file ->
+            val original = Files.readString(file)
+            memory.recall(repoRoot.relativize(file).toString()).firstOrNull { defect ->
+                defect.source != original && try {
+                    Files.writeString(file, defect.source)
+                    runCatching { runner() }.getOrDefault(false)
+                } finally {
+                    Files.writeString(file, original)
+                }
+            }?.let { "${repoRoot.relativize(file)}: ${it.description}" }
+        }
+        if (regression != null) {
+            return report.copy(canComplete = false, message = "Node completion blocked: checks accept a remembered defect ($regression)")
+        }
         // Fail closed: an oracle that throws (baseline red, or score below its bar) is a refusal,
         // never a pass. Defaulting to 1.0 here previously turned every refusal into a green.
         val sensitivity = runCatching { oracle.evaluateMutationScore(worktree = repoRoot, testRunner = runner, sourceFiles = candidateFiles) }
