@@ -26,7 +26,22 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: compile engine tests
-        run: ./gradlew --no-daemon :compileTestKotlin --console=plain
-      - name: compile core multiplatform tests
-        run: ./gradlew --no-daemon :core:compileTestKotlinJvm --console=plain
+        with:
+          # Branch runs keep their own dependency cache so Maven Central rate limits (HTTP 429)
+          # do not turn a compile check red for reasons unrelated to the code.
+          cache-read-only: false
+      - name: compile engine and core tests
+        shell: bash
+        run: |
+          # Retries only dependency-resolution failures; a compile error fails at once.
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :compileTestKotlin :core:compileTestKotlinJvm --console=plain 2>&1 | tee gradle.log; then
+              exit 0
+            fi
+            if ! grep -qE "Could not (resolve|GET|get resource)|status code 429|Connection reset|timed out" gradle.log; then
+              exit 1
+            fi
+            echo "::warning::dependency download failed (attempt $attempt); retrying"
+            sleep $((attempt * 45))
+          done
+          exit 1
