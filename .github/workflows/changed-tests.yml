@@ -1,44 +1,72 @@
-# Runs only the Kotlin tests affected by a push or PR, never the whole suite.
-# Step 1 compiles every test first: a test that cannot compile is a broken test, not a
-# broken product, and it must be fixed before any test result can be trusted.
+# SD12-TT-10. Runs only what a commit affects, chosen by the engine through the purpose tree:
+# the owning nodes' tests, their ancestors' drills, the babysitters drawn with the commit SHA,
+# and a sentinel sample of unrelated tests. A sentinel failure escalates to every charted test
+# in that sentinel's pillar. Tests without a charter are not allowed to judge yet (SD12-TT-02)
+# and are counted, not run.
 name: changed tests
 
-# Manual only until every test has a charter (the goal it guards) and has passed its
-# miss-the-mark check. Tests are tested before they are allowed to judge code.
 on:
+  push:
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: changed-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: select affected tests
-        id: select
-        env:
-          ANTI_FAKE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-        run: python3 scripts/ci/changed_tests.py | tee -a "$GITHUB_OUTPUT"
-
-      - if: steps.select.outputs.count != '0'
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - if: steps.select.outputs.count != '0'
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: compile all tests (test the tests first)
-        if: steps.select.outputs.count != '0'
-        run: ./gradlew --no-daemon :compileTestKotlin --console=plain
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :compileTestKotlin --console=plain 2>&1 | tee gradle.log; then exit 0; fi
+            grep -qE "Could not (resolve|GET|get resource)|status code 429|Connection reset|timed out" gradle.log || exit 1
+            echo "::warning::dependency download failed (attempt $attempt); retrying"; sleep $((attempt * 45))
+          done
+          exit 1
 
-      - name: run affected tests only
+      - name: ask the engine what to run
+        id: select
+        shell: bash
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          ./gradlew --no-daemon -q affectedSelection --args="${BASE:-} ${{ github.sha }}" | tee selection.txt
+          grep -E '^[a-z_]+=' selection.txt >> "$GITHUB_OUTPUT"
+
+      - name: run affected tests
         if: steps.select.outputs.count != '0'
         run: ./gradlew --no-daemon :test ${{ steps.select.outputs.filters }} --console=plain
+
+      - name: run sentinels
+        id: sentinels
+        if: steps.select.outputs.sentinel_count != '0'
+        continue-on-error: true
+        run: ./gradlew --no-daemon :test ${{ steps.select.outputs.sentinel_filters }} --console=plain
+
+      - name: escalate after a sentinel failure
+        if: steps.sentinels.outcome == 'failure'
+        run: |
+          echo "::error::a sentinel failed; running every charted test in its pillar"
+          ./gradlew --no-daemon :test ${{ steps.select.outputs.escalation_filters }} --console=plain
+          exit 1

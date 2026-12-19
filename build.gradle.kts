@@ -170,6 +170,13 @@ application {
     mainClass.set("atropos.MainKt")
 }
 
+// SD12-TT-10: CI asks the engine which checks a commit must run.
+tasks.register<JavaExec>("affectedSelection") {
+    group = "verification"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("atropos.core.verification.selection.AffectedSelectionMainKt")
+}
+
 // Kotlin compatibility scan
 tasks.register("kotlinCompatScan") {
     group = "verification"
