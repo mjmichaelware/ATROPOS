@@ -795,3 +795,8 @@ After every coherent batch:
 - % delta: unchanged (governance/enforcement infrastructure; no Blueprint phase gate closed).
 - New overall estimate: unchanged.
 - Fingerprints (sha256/12): RepositoryConsentGate.kt d798c7a2189d · AutonomousIssueHarvesterService.kt e8fc8884550f · anti_fake/run.py 17e929699e92 · anti-fake-gate.yml 2cb435e210cd
+
+### 2026-12-19T01:00:00Z · Agent: Claude Code · Batch: test-the-tests + harvester read/write split
+- Paths touched: 5 test files converted from JUnit 5 (not on the classpath) to `kotlin.test` (SpecGraphMultiWavePlannerTest, AutonomousIssueHarvesterServiceTest, RepositoryConsentGateTest, GitHubIssueSourceTest, NeurodevelopmentalTelemetryStreamerTest); `HarvestReadPolicy.kt` (new, 20 L) + test; `UnifiedPollingDaemon.kt` (read policy instead of consent gate); `AutonomousIssueHarvesterService.kt` (consent evaluated per proposal, disclosure line, close reward 0.0); `scripts/ci/changed_tests.py` (new); `.github/workflows/changed-tests.yml` (new).
+- Predicate moved: no CI workflow compiled or ran Kotlin unit tests, and 5 JUnit 5 files would have blocked `compileTestKotlin` for the entire suite. Tests are now compiled first, then only tests affected by the range run. Harvester reads public repos freely but marks proposals contribution-eligible only under explicit consent; closed proposals give 0.0 instead of -1.0.
+- % delta: unchanged. New overall estimate: unchanged.

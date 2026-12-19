@@ -3,8 +3,10 @@ package atropos.datacenter.harvester
 import atropos.datacenter.harvester.sources.PlatformIssueSource
 import atropos.datacenter.shipper.HuggingFaceShipper
 import atropos.datacenter.storage.NeurodevelopmentalTelemetryStreamer
-import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 import java.time.Instant
 
 class AutonomousIssueHarvesterServiceTest {
@@ -56,10 +58,11 @@ class AutonomousIssueHarvesterServiceTest {
 
         // Verify delayed RLHF reward: 0.0 upfront until maintainer acceptance
         assertEquals("PENDING_MAINTAINER_ACCEPTANCE", item.rewardStatus)
+        assertTrue(item.contributionEligible)
     }
 
     @Test
-    fun `harvester refuses public stranger repositories without explicit consent`() {
+    fun `harvester reads stranger repositories but marks them ineligible for contribution`() {
         val testIssues = listOf(
             IssueRecord(
                 platform = "GitHub",
@@ -78,15 +81,17 @@ class AutonomousIssueHarvesterServiceTest {
             shipper = HuggingFaceShipper(apiKey = "mock-key")
         )
 
-        // Zero Spam law: a public repo with no allowlist entry and no opt-in tag is never polled
-        val summary = service.executeHarvesterRun(listOf("pallets/flask", "NodeBB/NodeBB", "gitlab-org/gitlab"))
+        // Reading public issues is open; posting back requires an allowlist entry or opt-in tag
+        val summary = service.executeHarvesterRun(listOf("pallets/flask"))
 
-        assertEquals(0, summary.totalItemsHarvested)
-        assertEquals(0, summary.triagedItemsCount)
+        assertEquals(1, summary.totalItemsHarvested)
+        val item = summary.items.single()
+        assertFalse(item.contributionEligible)
+        assertTrue(item.contributionReason.contains("no explicit consent"))
     }
 
     @Test
-    fun `maintainer resolution applies positive reward on merge and penalty on close`() {
+    fun `maintainer resolution rewards merge and gives zero on close`() {
         val service = AutonomousIssueHarvesterService(
             sources = listOf(FakeIssueSource()),
             consentGate = RepositoryConsentGate(),
@@ -99,7 +104,7 @@ class AutonomousIssueHarvesterServiceTest {
         assertEquals(5.0, mergedRecord["reward"])
 
         val closedRecord = service.recordMaintainerResolution("pallets/flask", "6146", merged = false)
-        assertEquals(-1.0, closedRecord["reward"])
+        assertEquals(0.0, closedRecord["reward"])
     }
 
     @Test

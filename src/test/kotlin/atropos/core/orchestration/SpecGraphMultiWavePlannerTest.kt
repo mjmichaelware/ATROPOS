@@ -4,8 +4,9 @@ package atropos.core.orchestration
 import atropos.core.factory.AppIntent
 import atropos.core.factory.AppProjectSpec
 import atropos.core.factory.FactoryLineage
-import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 import java.nio.file.Files
 import java.time.Instant
 

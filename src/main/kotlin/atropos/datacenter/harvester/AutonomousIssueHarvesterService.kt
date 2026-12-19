@@ -24,6 +24,8 @@ data class HarvesterItemSummary(
     val repository: String,
     val triageSuccess: Boolean,
     val patchDiffSummary: String,
+    val contributionEligible: Boolean,
+    val contributionReason: String,
     val rewardStatus: String,
     val executionTimeMs: Long
 )
@@ -57,7 +59,7 @@ class AutonomousIssueHarvesterService(
     private val streamer: NeurodevelopmentalTelemetryStreamer = NeurodevelopmentalTelemetryStreamer.defaultStreamer,
     private val shipper: HuggingFaceShipper = HuggingFaceShipper()
 ) {
-    private val pollingDaemon = UnifiedPollingDaemon(sources, consentGate)
+    private val pollingDaemon = UnifiedPollingDaemon(sources, HarvestReadPolicy())
     private val scheduledExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "atropos-bg-harvester-daemon").apply { isDaemon = true }
     }
@@ -87,8 +89,11 @@ class AutonomousIssueHarvesterService(
                 triagePipeline.cleanupWorktree(worktree)
             }
 
-            // Delayed RLHF Reward Law: No positive reward upfront during proposal creation.
-            // Rewards are conditional on maintainer acceptance and merge (+5.0) or penalty on close (-1.0).
+            // Reading is open; proposing back is gated by explicit consent (allowlist or opt-in tag).
+            val consent = consentGate.checkConsent(sanitizedIssue.platform, sanitizedIssue.repository, sanitizedIssue.labels)
+
+            // Delayed RLHF Reward Law: no reward upfront. Merge = +5.0; close = 0.0 (no penalty:
+            // an unmerged proposal may simply be unreviewed, so it is not evidence of a bad patch).
             val rewardStatus = "PENDING_MAINTAINER_ACCEPTANCE"
             val provisionalReward = 0.0
 
@@ -100,6 +105,8 @@ class AutonomousIssueHarvesterService(
                     repository = sanitizedIssue.repository,
                     triageSuccess = triageResult.success,
                     patchDiffSummary = triageResult.generatedPatchDiff.take(120),
+                    contributionEligible = consent.isAuthorized,
+                    contributionReason = consent.reason,
                     rewardStatus = rewardStatus,
                     executionTimeMs = triageResult.executionTimeMs
                 )
@@ -113,6 +120,8 @@ class AutonomousIssueHarvesterService(
                 appendLine("```diff")
                 appendLine(triageResult.generatedPatchDiff)
                 appendLine("```")
+                appendLine()
+                appendLine(DISCLOSURE)
             }
 
             val payloadMap = mapOf<String, Any?>(
@@ -123,6 +132,8 @@ class AutonomousIssueHarvesterService(
                 "labels" to sanitizedIssue.labels,
                 "triageSuccess" to triageResult.success,
                 "patchDiff" to triageResult.generatedPatchDiff,
+                "contributionEligible" to consent.isAuthorized,
+                "contributionReason" to consent.reason,
                 "proposalMarkdown" to proposalBody,
                 "verificationLog" to triageResult.verificationLog,
                 "executionTimeMs" to triageResult.executionTimeMs,
@@ -130,7 +141,7 @@ class AutonomousIssueHarvesterService(
                     "baseSignal" to provisionalReward,
                     "status" to rewardStatus,
                     "potentialRewardOnMerge" to 5.0,
-                    "penaltyOnClose" to -1.0
+                    "rewardOnClose" to 0.0
                 )
             )
 
@@ -198,7 +209,7 @@ class AutonomousIssueHarvesterService(
      * Applies maintainer resolution rewards when external pull request/suggestion is merged or closed.
      */
     fun recordMaintainerResolution(repository: String, issueId: String, merged: Boolean): Map<String, Any?> {
-        val reward = if (merged) 5.0 else -1.0
+        val reward = if (merged) 5.0 else 0.0
         val status = if (merged) "ACCEPTED_AND_MERGED" else "REJECTED_AND_CLOSED"
         val recordId = "tel-res-${System.currentTimeMillis()}-$issueId"
         val payload = mapOf<String, Any?>(
@@ -276,6 +287,8 @@ class AutonomousIssueHarvesterService(
     }
 
     companion object {
+        /** Honest, modest disclosure on every proposal; no marketing, no incentive text. */
+        const val DISCLOSURE = "_Proposed by ATROPOS, an autonomous coding engine. If this is not useful, please close it; no reply needed._"
         val defaultService = AutonomousIssueHarvesterService()
     }
 }

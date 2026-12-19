@@ -2,8 +2,11 @@
 package atropos.datacenter.storage
 
 import atropos.datacenter.shipper.HuggingFaceShipper
-import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 
 class NeurodevelopmentalTelemetryStreamerTest {
 

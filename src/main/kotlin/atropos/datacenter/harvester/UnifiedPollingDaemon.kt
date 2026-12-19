@@ -9,7 +9,7 @@ import java.time.Instant
  */
 class UnifiedPollingDaemon(
     val sources: List<PlatformIssueSource>,
-    val consentGate: RepositoryConsentGate
+    val readPolicy: HarvestReadPolicy = HarvestReadPolicy()
 ) {
     fun evaluateQuotaBackpressure(source: PlatformIssueSource): Long {
         val q = source.quota()
@@ -27,8 +27,7 @@ class UnifiedPollingDaemon(
             if (backpressure > 0) continue
 
             for (target in targetRepos) {
-                val consent = consentGate.checkConsent(source.platformName, target)
-                if (!consent.isAuthorized) continue
+                if (!readPolicy.mayRead(target)) continue
 
                 val issues = source.fetchOpenIssues(target)
                 results.addAll(issues)
