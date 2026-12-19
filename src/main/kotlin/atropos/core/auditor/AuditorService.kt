@@ -208,6 +208,13 @@ class AuditorService(
         return results
     }
 
+    /** SD12-TT-02: every test in the repository must carry a usable charter. */
+    fun auditCharters(): List<AuditFinding> {
+        val results = CharterAudit.audit(normalizedRepoRoot)
+        findings += results
+        return results
+    }
+
     /**
      * The regular files a declared path covers.
      *

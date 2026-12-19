@@ -19,6 +19,7 @@ class AuditorCommandHandler(
     fun handle(args: List<String>): String {
         if (args.firstOrNull() == "run") {
             auditor.auditTerritories(territoryService.getAll())
+            auditor.auditCharters()
         }
         return "Auditor: ${auditor.report().summary}"
     }
