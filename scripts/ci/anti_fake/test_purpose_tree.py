@@ -8,7 +8,8 @@ import test_anti_fake
 
 def tree(children, owns=None, scope=None):
     return {"scope": scope or ["src/main/kotlin/**/*.kt"], "root": {
-        "id": "V", "level": "VISION", "title": "t", "statement": "If a, then b.", "owns": owns or [], "children": children}}
+        "id": "V", "level": "VISION", "title": "t", "statement": "If a, then b.", "owns": owns or [], "children": children,
+        "duties": [{"duty": "carry " + c["id"], "by": c["id"]} for c in children]}}
 
 
 def leaf(i, owns, statement="If x, then y."):
@@ -51,3 +52,16 @@ class PurposeTreeTest(test_anti_fake.GateTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_parent_without_duties_or_with_foreign_duty_fails(self) -> None:
+        t = tree([leaf("C1", ["src/main/kotlin/a/**"]), leaf("C2", ["src/main/kotlin/b/**"])])
+        t["root"]["duties"] = [{"duty": "carry C1", "by": "C1"}, {"duty": "stray", "by": "ELSEWHERE"}]
+        errors = " ".join(self.run_tree(t).errors)
+        self.assertIn("C2 carries no duty", errors)
+        self.assertIn("not a child", errors)
+        del t["root"]["duties"]
+        self.assertTrue(any("lists no duties" in e for e in self.run_tree(t).errors))
+
+    def test_parent_without_drill_only_warns(self) -> None:
+        report = self.run_tree(tree([leaf("C1", ["src/main/kotlin/a/**"])]))
+        self.assertTrue(any("without an assembled drill: V" in w for w in report.warnings))

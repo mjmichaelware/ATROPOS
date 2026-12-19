@@ -9,6 +9,9 @@ import atropos.core.verification.claims.ClaimLinkProposer
 import atropos.core.verification.claims.ClaimRegistry
 import atropos.core.verification.tree.AtomAuthorityIndex
 import atropos.core.verification.tree.AuthorityHit
+import atropos.core.verification.tree.DrillCatalog
+import atropos.core.verification.tree.DrillRunner
+import atropos.core.verification.tree.ParentDuties
 import atropos.core.verification.tree.TreeOwnership
 import atropos.core.verification.tree.VerificationTree
 import atropos.core.verification.triage.TestTriageRunner
@@ -70,4 +73,24 @@ fun AuditorService.auditClaims(proposer: ClaimLinkProposer = ClaimLinkProposer(a
 fun AuditorService.proposeClaimLinks(claimId: String, proposerRole: String): List<ClaimLink> {
     val claim = ClaimRegistry.load(auditRoot).claims.firstOrNull { it.id == claimId } ?: return emptyList()
     return ClaimLinkProposer(auditRoot).propose(claim, proposerRole)
+}
+
+/** SD12-TT-06: every parent must cover its charter with duties and pass its drill, catching the fault. */
+fun AuditorService.auditParents(drills: DrillCatalog = DrillCatalog.DEFAULT): List<AuditFinding> {
+    val tree = VerificationTree.load(auditRoot) ?: return record(listOf(
+        AuditFinding("parent-drill", AuditSeverity.FAILURE, "purpose tree missing")))
+    val findings = tree.root.flatten().filter { it.children.isNotEmpty() }.flatMap { parent ->
+        val gaps = ParentDuties.gaps(parent).map { AuditFinding("parent-duties", AuditSeverity.FAILURE, it) }
+        val drill = drills.forNode(parent.id)
+        val drillFinding = if (drill == null) {
+            AuditFinding("parent-drill", AuditSeverity.WARNING, "${parent.id} has no assembled drill yet")
+        } else {
+            val outcome = DrillRunner.run(drill)
+            GovernanceRecords.sink.emit("PARENT_DRILL", mapOf("node" to parent.id, "clean" to outcome.cleanAccepted,
+                "fault_detected" to outcome.faultDetected, "summary" to outcome.summary))
+            AuditFinding("parent-drill", if (outcome.ready) AuditSeverity.PASS else AuditSeverity.FAILURE, outcome.summary)
+        }
+        gaps + drillFinding
+    }
+    return record(findings)
 }

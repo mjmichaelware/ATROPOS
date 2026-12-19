@@ -19,7 +19,9 @@ data class PurposeNode(
     val title: String,
     val statement: String,
     val owns: List<String>,
-    val children: List<PurposeNode>
+    val children: List<PurposeNode>,
+    /** SD12-TT-06: each clause of a parent's charter, and the child that carries it. */
+    val duties: List<Duty> = emptyList()
 ) {
     fun flatten(): List<PurposeNode> = listOf(this) + children.flatMap { it.flatten() }
 }
@@ -44,6 +46,21 @@ class VerificationTree(val root: PurposeNode, val scope: List<String>, val raw: 
             if (FILE_NAME.containsMatchIn(node.title)) add("${node.id} is named after a file, not a purpose")
             for (child in node.children) if (child.level.ordinal < node.level.ordinal) add("${child.id} sits above its parent's level")
         }
+    }
+
+    /**
+     * SD12-TT-06: a parent runs only after its children are green, and then must pass its own
+     * assembled drill clean and catch the drill's injected fault.
+     */
+    fun evaluate(nodeId: String, states: Map<String, DAGNodeState>, drills: DrillCatalog = DrillCatalog.DEFAULT): ParentEvaluation {
+        val node = nodes[nodeId] ?: return ParentEvaluation(nodeId, false, "unknown node")
+        if (!evaluable(nodeId, states)) return ParentEvaluation(nodeId, false, "a descendant is not green")
+        if (node.children.isEmpty()) return ParentEvaluation(nodeId, true, "leaf")
+        val coverage = ParentDuties.gaps(node)
+        if (coverage.isNotEmpty()) return ParentEvaluation(nodeId, false, coverage.joinToString("; "))
+        val drill = drills.forNode(nodeId) ?: return ParentEvaluation(nodeId, false, "no assembled drill")
+        val outcome = DrillRunner.run(drill)
+        return ParentEvaluation(nodeId, outcome.ready, outcome.summary)
     }
 
     /** True when every descendant of [nodeId] is COMPLETED in [states]; leaves are always evaluable. */
@@ -94,7 +111,10 @@ class VerificationTree(val root: PurposeNode, val scope: List<String>, val raw: 
                 id = o.getString("id"), level = TreeLevel.valueOf(o.getString("level")),
                 title = o.getString("title"), statement = o.optString("statement"),
                 owns = owns?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
-                children = kids?.let { a -> (0 until a.length()).map { node(a.getJSONObject(it)) } }.orEmpty()
+                children = kids?.let { a -> (0 until a.length()).map { node(a.getJSONObject(it)) } }.orEmpty(),
+                duties = o.optJSONArray("duties")?.let { a ->
+                    (0 until a.length()).map { a.getJSONObject(it).let { d -> Duty(d.getString("duty"), d.getString("by")) } }
+                }.orEmpty()
             )
         }
     }

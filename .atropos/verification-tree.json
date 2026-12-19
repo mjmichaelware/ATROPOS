@@ -73,6 +73,24 @@
             ],
             "children": []
           }
+        ],
+        "duties": [
+          {
+            "duty": "extract intent, risk and confidence from the request",
+            "by": "P1.C1"
+          },
+          {
+            "duty": "turn intent into an acyclic plan of verifiable nodes",
+            "by": "P1.C2"
+          },
+          {
+            "duty": "ground the plan in authoritative, addressed knowledge",
+            "by": "P1.C3"
+          },
+          {
+            "duty": "recover code structure exactly before planning changes to it",
+            "by": "P1.C4"
+          }
         ]
       },
       {
@@ -168,6 +186,28 @@
             ],
             "children": []
           }
+        ],
+        "duties": [
+          {
+            "duty": "reach models through the free-first route within quota",
+            "by": "P2.C1"
+          },
+          {
+            "duty": "produce software file by file inside territory",
+            "by": "P2.C2"
+          },
+          {
+            "duty": "keep every repository change isolated and recoverable",
+            "by": "P2.C3"
+          },
+          {
+            "duty": "run unattended work inside the role hierarchy",
+            "by": "P2.C4"
+          },
+          {
+            "duty": "make every platform boundary and shipment explicit",
+            "by": "P2.C5"
+          }
         ]
       },
       {
@@ -233,6 +273,24 @@
               "src/main/kotlin/atropos/core/supremacy/**"
             ],
             "children": []
+          }
+        ],
+        "duties": [
+          {
+            "duty": "prove completion with a check that was red before and green after",
+            "by": "P3.C1"
+          },
+          {
+            "duty": "enforce territory and policy through a different role than the actor",
+            "by": "P3.C2"
+          },
+          {
+            "duty": "keep secrets out of every output, log and record",
+            "by": "P3.C3"
+          },
+          {
+            "duty": "let no rule change except through evidence, proposal, audit and amendment",
+            "by": "P3.C4"
           }
         ]
       },
@@ -311,6 +369,28 @@
             ],
             "children": []
           }
+        ],
+        "duties": [
+          {
+            "duty": "survive a crash and read back byte-identical",
+            "by": "P4.C1"
+          },
+          {
+            "duty": "recall context from bounded short-term memory",
+            "by": "P4.C2"
+          },
+          {
+            "duty": "observe health and timing without leaking content",
+            "by": "P4.C3"
+          },
+          {
+            "duty": "keep reward bounded, deterministic and blind to sham work",
+            "by": "P4.C4"
+          },
+          {
+            "duty": "govern harvesting and shipping by consent, audit and the private dataset",
+            "by": "P4.C5"
+          }
         ]
       },
       {
@@ -376,7 +456,47 @@
             ],
             "children": []
           }
+        ],
+        "duties": [
+          {
+            "duty": "route, render and fail visibly in the terminal at any width",
+            "by": "P5.C1"
+          },
+          {
+            "duty": "give every other surface the same state through one bridge",
+            "by": "P5.C2"
+          },
+          {
+            "duty": "render output consistently and accessibly",
+            "by": "P5.C3"
+          },
+          {
+            "duty": "find installation, workspace and configuration deterministically",
+            "by": "P5.C4"
+          }
         ]
+      }
+    ],
+    "duties": [
+      {
+        "duty": "turn what a person states into a grounded plan",
+        "by": "P1"
+      },
+      {
+        "duty": "carry the plan out through bounded, reversible actions",
+        "by": "P2"
+      },
+      {
+        "duty": "prove every completion independently and keep the rules from changing silently",
+        "by": "P3"
+      },
+      {
+        "duty": "keep what matters and learn from outcomes outside the product",
+        "by": "P4"
+      },
+      {
+        "duty": "show the same truthful state to people on every surface",
+        "by": "P5"
       }
     ]
   }

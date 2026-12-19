@@ -7,6 +7,7 @@ import atropos.core.auditor.auditTree
 import atropos.core.auditor.triageTests
 import atropos.core.auditor.whereIs
 import atropos.core.auditor.auditClaims
+import atropos.core.auditor.auditParents
 import atropos.core.auditor.proposeClaimLinks
 import atropos.core.territory.TerritoryService
 import atropos.core.verification.SignOff
@@ -41,6 +42,10 @@ class AuditorCommandHandler(
             }
             val findings = auditor.auditClaims()
             return "Prose claims: ${findings.size} open item(s)\n" + findings.joinToString("\n") { "  [${it.severity}] ${it.message}" }
+        }
+        if (args.firstOrNull() == "drills") {
+            val findings = auditor.auditParents()
+            return "Parent duties and drills:\n" + findings.joinToString("\n") { "  [${it.severity}] ${it.message}" }
         }
         if (args.firstOrNull() == "triage") {
             val decisions = auditor.triageTests()
