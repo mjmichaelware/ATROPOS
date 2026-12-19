@@ -6,6 +6,8 @@ import atropos.core.auditor.auditCharters
 import atropos.core.auditor.auditTree
 import atropos.core.auditor.triageTests
 import atropos.core.auditor.whereIs
+import atropos.core.auditor.auditClaims
+import atropos.core.auditor.proposeClaimLinks
 import atropos.core.territory.TerritoryService
 import atropos.core.verification.SignOff
 
@@ -28,6 +30,17 @@ class AuditorCommandHandler(
             val hit = auditor.whereIs(query) ?: return "No authority record for $query"
             return "${hit.record.id} (${hit.record.kind}) ${hit.record.title}\n  tree: ${hit.treePath.joinToString(" > ")}" +
                 if (hit.babysitters.isEmpty()) "" else "\n  babysitters: ${hit.babysitters.joinToString()}"
+        }
+        if (args.firstOrNull() == "claims") {
+            if (args.getOrNull(1) == "propose") {
+                val id = args.getOrNull(2) ?: return "usage: /auditor claims propose <claim-id> <proposer-role>"
+                val role = args.getOrNull(3) ?: return "usage: /auditor claims propose <claim-id> <proposer-role>"
+                val links = auditor.proposeClaimLinks(id, role)
+                return "Candidates for $id (unconfirmed; another role must confirm):\n" +
+                    links.joinToString("\n") { "  ${it.evidence} ${it.target}" }.ifEmpty { "  none" }
+            }
+            val findings = auditor.auditClaims()
+            return "Prose claims: ${findings.size} open item(s)\n" + findings.joinToString("\n") { "  [${it.severity}] ${it.message}" }
         }
         if (args.firstOrNull() == "triage") {
             val decisions = auditor.triageTests()

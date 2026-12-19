@@ -4,6 +4,9 @@ package atropos.core.auditor
 import atropos.core.governance.records.GovernanceRecords
 import atropos.core.verification.CheckQuality
 import atropos.core.verification.charter.CharterRegistry
+import atropos.core.verification.claims.ClaimLink
+import atropos.core.verification.claims.ClaimLinkProposer
+import atropos.core.verification.claims.ClaimRegistry
 import atropos.core.verification.tree.AtomAuthorityIndex
 import atropos.core.verification.tree.AuthorityHit
 import atropos.core.verification.tree.TreeOwnership
@@ -48,3 +51,23 @@ fun AuditorService.authorityIndex(babysittersOf: (String) -> List<String> = { em
 
 /** SD12-TT-08: resolves an atom ID, alias, law, path or symbol to its single authority record. */
 fun AuditorService.whereIs(query: String): AuthorityHit? = authorityIndex()?.lookup(query)
+
+/** SD12-TT-05: every prose claim needs resolvable glossary symbols, confirmed links and a check. */
+fun AuditorService.auditClaims(proposer: ClaimLinkProposer = ClaimLinkProposer(auditRoot)): List<AuditFinding> {
+    val defects = ClaimRegistry.load(auditRoot).defects(proposer::resolves)
+    val findings = defects.map {
+        AuditFinding(
+            check = "prose-claim",
+            severity = if (it.blocking) AuditSeverity.FAILURE else AuditSeverity.WARNING,
+            message = "${it.claimId} ${it.kind}: ${it.detail}"
+        )
+    }
+    defects.forEach { GovernanceRecords.sink.emit("CLAIM_DEFECT", mapOf("claim" to it.claimId, "kind" to it.kind.name, "detail" to it.detail)) }
+    return record(findings)
+}
+
+/** SD12-TT-05: structural link candidates for one claim; a different role must confirm them. */
+fun AuditorService.proposeClaimLinks(claimId: String, proposerRole: String): List<ClaimLink> {
+    val claim = ClaimRegistry.load(auditRoot).claims.firstOrNull { it.id == claimId } ?: return emptyList()
+    return ClaimLinkProposer(auditRoot).propose(claim, proposerRole)
+}

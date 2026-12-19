@@ -1,0 +1,41 @@
+{
+  "schema": "atropos.prose-claims/1",
+  "note": "SD12-TT-05. Claims from prose documents. The prose stays in the private spec store; links are proposed from code structure and must be confirmed by a role other than the proposer.",
+  "claims": [
+    {
+      "id": "P20L-C-005",
+      "document": "Phase 20+ Architecture, Law 20.5",
+      "statement": "If a proposal requests source mutation, then it must carry a necessity proof; a proposal without one is rejected.",
+      "glossary": {
+        "proposal": "atropos.core.phase20.ImprovementProposal",
+        "necessity proof": "atropos.core.phase20.ImprovementProposal.necessity"
+      },
+      "links": [
+        {"target": "src/main/kotlin/atropos/core/phase20/ImprovementProposal.kt", "evidence": "DEFINES_GLOSSARY_SYMBOL", "proposedBy": "claude-builder"}
+      ]
+    },
+    {
+      "id": "P20L-C-006",
+      "document": "Phase 20+ Architecture, Law 20.6",
+      "statement": "If a proposal is accepted for evaluation, then it must declare baseline, target, guardrails, territory, risk and rollback; a missing field fails closed.",
+      "glossary": {
+        "six fields": "atropos.core.verification.ProposalSixFields.validate",
+        "proposal": "atropos.core.verification.Proposal"
+      },
+      "links": [
+        {"target": "src/main/kotlin/atropos/core/verification/ProposalSixFields.kt", "evidence": "DEFINES_GLOSSARY_SYMBOL", "proposedBy": "claude-builder"}
+      ]
+    },
+    {
+      "id": "P20L-C-007",
+      "document": "Phase 20+ Architecture, Law 20.7",
+      "statement": "If a component proposes a change, then that same component must never approve it; proposer id must differ from approver id.",
+      "glossary": {
+        "proposer and approver": "atropos.core.phase20.Phase20Laws.validateSeparationOfDuties"
+      },
+      "links": [
+        {"target": "src/main/kotlin/atropos/core/phase20/Phase20Laws.kt", "evidence": "DEFINES_GLOSSARY_SYMBOL", "proposedBy": "claude-builder"}
+      ]
+    }
+  ]
+}
