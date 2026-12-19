@@ -19,10 +19,11 @@ import placeholders
 import prose_claims
 import purpose_tree
 import test_frameworks
+import test_reality
 from diff_range import changed_files, git, resolve_base
 from report import Report
 
-CHECKS = (charters, charter_expiry, charter_census, loc_limits, comment_only_atoms, placeholders, ledger_claims, orphan_files, test_frameworks, purpose_tree, prose_claims, duplicate_owners)
+CHECKS = (charters, charter_expiry, charter_census, loc_limits, comment_only_atoms, placeholders, ledger_claims, orphan_files, test_frameworks, purpose_tree, prose_claims, duplicate_owners, test_reality)
 
 
 def main() -> int:

@@ -220,6 +220,7 @@ class AuditorService(
             )
         }
         results += shamFindings(paths)
+        results += testRealityFindings(normalizedRepoRoot, paths)
         // Certain, immediate, small: every confirmed fakery finding costs the author one point.
         if (author != null) {
             results.filter { it.severity >= AuditSeverity.FAILURE }.forEach {

@@ -166,3 +166,19 @@ fun AuditorService.auditShamProbes(
         message = if (result.passed) "${target.charter}: ${result.distinctOutputs} distinct outputs over ${result.trials} trials"
         else "${target.charter}: ${result.counterexample}")
 })
+
+/**
+ * SD12-AF-05: Kotlin tests among [paths] that assert nothing, assert what cannot fail, or reach no
+ * real production symbol. Production names come from [repoRoot]'s source roots.
+ */
+internal fun testRealityFindings(repoRoot: java.nio.file.Path, paths: List<java.nio.file.Path>): List<AuditFinding> {
+    val tests = paths.filter { it.toString().endsWith("Test.kt") && java.nio.file.Files.isRegularFile(it) }
+    if (tests.isEmpty()) return emptyList()
+    val index = atropos.core.verification.reality.ProductionSymbolIndex.of(repoRoot)
+    return tests.flatMap { path ->
+        val source = java.nio.file.Files.readString(path)
+        atropos.core.verification.reality.TestRealityScanner.scan(source, index.namesInScope(source)).map { f ->
+            AuditFinding(check = f.defect.check, severity = AuditSeverity.FAILURE, file = path.toString(), message = "line ${f.firstLine}: ${f.message}")
+        }
+    }
+}

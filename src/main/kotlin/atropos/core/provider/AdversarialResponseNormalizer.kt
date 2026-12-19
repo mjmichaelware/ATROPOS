@@ -227,6 +227,12 @@ class AdversarialResponseNormalizer(
         for (defect in hollows) {
             violations.add("Hollow defect on line ${defect.line}: ${defect.message}")
         }
+        // SD12-AF-05: a generated test must assert, and its assertions must be able to fail.
+        if (filePath.endsWith("Test.kt")) {
+            atropos.core.verification.reality.TestRealityScanner.scan(code, emptySet()).forEach {
+                violations.add("Test reality defect on line ${it.firstLine}: ${it.message}")
+            }
+        }
 
         val parseTree = grammarBridge.parseTree(code)
         if (parseTree.parseErrors.isNotEmpty()) {
