@@ -69,5 +69,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           streak=$(gh api "repos/${{ github.repository }}/actions/workflows/engine-agreement.yml/runs?branch=${{ github.ref_name }}&status=completed&per_page=50" \
-            --jq '[.workflow_runs[] | .conclusion] | (index("failure") // length)')
+            --jq '[.workflow_runs[] | .conclusion | select(. != "cancelled" and . != "skipped")] | (map(. == "success") | index(false)) // length')
           echo "agreement streak on ${{ github.ref_name }}: $((streak + 1)) consecutive (20 required, with every gate rule in the engine, before scripts/ci/anti_fake retires)"
