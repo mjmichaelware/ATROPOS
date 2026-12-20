@@ -177,6 +177,14 @@ tasks.register<JavaExec>("affectedSelection") {
     mainClass.set("atropos.core.verification.selection.AffectedSelectionMainKt")
 }
 
+// SD12-AF-08: the engine's own anti-faking audit over a commit range, compared with CI's Python gate.
+tasks.register<JavaExec>("rangeAudit") {
+    group = "verification"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("atropos.core.auditor.range.RangeAuditKt")
+    isIgnoreExitValue = true
+}
+
 // Kotlin compatibility scan
 tasks.register("kotlinCompatScan") {
     group = "verification"

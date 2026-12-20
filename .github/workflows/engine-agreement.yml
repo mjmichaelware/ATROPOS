@@ -1,0 +1,73 @@
+# SD12-AF-08. The engine runs its own anti-faking audit over the same range as the Python gate,
+# and the two results are compared. They must agree on every rule both run. The Python gate may
+# be deleted only when the engine runs every one of its rules and 20 consecutive runs agree.
+name: engine agreement
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: engine-agreement-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agree:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: resolve the range
+        id: range
+        env:
+          ANTI_FAKE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base=$(cd scripts/ci/anti_fake && python3 -c "from diff_range import resolve_base; print(resolve_base())")
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "range $base..${{ github.sha }}"
+
+      - name: python gate keys
+        env:
+          ANTI_FAKE_BASE: ${{ steps.range.outputs.base }}
+        run: python3 scripts/ci/anti_fake/run.py --keys gate-keys.txt > gate.log || true
+
+      - name: engine audit keys
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon -q rangeAudit --args="--range ${{ steps.range.outputs.base }}..${{ github.sha }} --keys" > engine-keys.txt 2> gradle.log; then break; fi
+            grep -qE "Could not (resolve|GET|get resource)|status code 429|Connection reset|timed out" gradle.log || { cat gradle.log; exit 1; }
+            sleep $((attempt * 45))
+          done
+          grep -c '^module ' engine-keys.txt
+
+      - name: compare
+        run: python3 scripts/ci/anti_fake/agreement.py gate-keys.txt engine-keys.txt
+
+      - name: agreement streak
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          streak=$(gh api "repos/${{ github.repository }}/actions/workflows/engine-agreement.yml/runs?branch=${{ github.ref_name }}&status=completed&per_page=50" \
+            --jq '[.workflow_runs[] | .conclusion] | (index("failure") // length)')
+          echo "agreement streak on ${{ github.ref_name }}: $((streak + 1)) consecutive (20 required, with every gate rule in the engine, before scripts/ci/anti_fake retires)"
