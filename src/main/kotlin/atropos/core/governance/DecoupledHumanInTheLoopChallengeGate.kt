@@ -33,7 +33,7 @@ class DecoupledHumanInTheLoopChallengeGate(
 
     private val pendingChallenges = ConcurrentHashMap<String, ActionChallenge>()
 
-    fun createChallenge(actionProposal: ActionProposal, timeout: Duration = Duration.ofMinutes(10)): ActionChallenge {
+    fun createChallenge(actionProposal: ChangeProposal, timeout: Duration = Duration.ofMinutes(10)): ActionChallenge {
         val hash = sha256("${actionProposal.proposalId}:${actionProposal.patchDiff}")
         val challenge = ActionChallenge(
             challengeId = "chal-${actionProposal.proposalId}",
