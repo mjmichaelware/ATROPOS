@@ -24,6 +24,9 @@ import java.time.Instant
 import atropos.core.agent.WorkerCodeProposal
 import atropos.core.toolchain.NativeToolchainRegistry
 import atropos.core.toolchain.ToolchainResult
+import atropos.core.governance.records.GovernanceRecords
+import atropos.core.verification.balance.CheckRecorder
+import atropos.core.verification.balance.CompletionClaim
 
 class VerifiedCompletionGate(
     private val config: AtroposConfig = AtroposConfig.load(),
@@ -121,6 +124,8 @@ class VerifiedCompletionGate(
 
     fun evaluateNode(node: DagNode): CompletionGateReport {
         val report = evaluateNodeInternal(node)
+        // SD12-AF-07: every run is history a later completion claim must balance against.
+        runCatching { CheckRecorder(repoRoot, runner = processRunner, clock = clock).record(report.gateResults.map { it.gateName to it.passed }) }
         val candidateFiles = (node.territory + node.expectedOutputs).map { repoRoot.resolve(it) }
         val memory = DefectMemory(repoRoot)
         if (!report.canComplete) {
@@ -231,9 +236,21 @@ class VerifiedCompletionGate(
         return report.canComplete
     }
 
-    fun markCompleteAfterVerification(node: DagNode): DagNodeState {
+    /**
+     * Completes [node] only through every gate. When a [claim] is made for the node's atom it must
+     * also balance (SD12-AF-07); an unbalanced claim fails the node and the refusal is recorded.
+     */
+    fun markCompleteAfterVerification(node: DagNode, claim: CompletionClaim? = null): DagNodeState {
         val report = evaluateNode(node)
         if (!report.canComplete) return DagNodeState.FAILED
+        if (claim != null) {
+            val balance = falseGreenGuard.balance(claim, repoRoot)
+            GovernanceRecords.sink.emit("completion_claim", mapOf(
+                "atom" to claim.atomId, "node" to node.id, "commit" to claim.commit, "claimant" to claim.claimant,
+                "balanced" to balance.balanced, "missing" to balance.missing
+            ))
+            if (!balance.balanced) return DagNodeState.FAILED
+        }
         memoryStore?.rememberDetailed(
             kind = MemoryKind.VERIFICATION,
             title = "completion gate passed: ${node.id}",

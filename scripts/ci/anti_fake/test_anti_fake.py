@@ -42,9 +42,9 @@ class GateTest(unittest.TestCase):
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
 
-    def commit(self) -> str:
+    def commit(self, message: str = "c") -> str:
         sh("git", "add", "-A")
-        sh("git", "commit", "-q", "-m", "c", "--allow-empty")
+        sh("git", "commit", "-q", "-m", message, "--allow-empty")
         return sh("git", "rev-parse", "HEAD")
 
     def run_check(self, module, base: str | None = None) -> Report:

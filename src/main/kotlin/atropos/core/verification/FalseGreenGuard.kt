@@ -2,6 +2,10 @@
 package atropos.core.verification
 
 import atropos.core.dag.DagNode
+import atropos.core.verification.balance.ClaimBalance
+import atropos.core.verification.balance.ClaimBalancer
+import atropos.core.verification.balance.CompletionClaim
+import java.nio.file.Path
 import java.time.Instant
 
 data class FalseGreenAssessment(val passed: Boolean, val reasons: List<String>)
@@ -22,6 +26,13 @@ class FalseGreenGuard {
         }
         return FalseGreenAssessment(reasons.isEmpty(), reasons)
     }
+
+    /**
+     * SD12-AF-07. A completion claim is accepted only when it balances: its commit exists, the
+     * commit's code changes lie inside the claimed territory, every named symbol is in real added
+     * code, and every named check went from red to green. See [ClaimBalancer].
+     */
+    fun balance(claim: CompletionClaim, repoRoot: Path): ClaimBalance = ClaimBalancer(repoRoot).balance(claim)
 }
 
 /** Tracks repeated identical outcomes so a loop cannot report retry as progress. */

@@ -49,7 +49,8 @@ class ExecutionGatePipeline {
     }
 
     fun evaluateMutationTesting(killed: Int, total: Int): GateResult {
-        val rate = if (total == 0) 1.0 else killed.toDouble() / total.toDouble()
+        // No mutants is no evidence: a check that was never challenged has not earned a pass.
+        val rate = if (total <= 0) 0.0 else killed.toDouble() / total.toDouble()
         val passed = rate >= 0.85
         return GateResult(
             GateStage.MUTATION_TESTING,
