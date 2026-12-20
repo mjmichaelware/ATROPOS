@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package atropos.core.verification.tree
 
+import atropos.core.registry.RequirementsRegistry
 import atropos.core.verification.charter.CharterCensus
 import java.util.TreeMap
 
@@ -80,7 +81,8 @@ class AtomAuthorityIndex(
     companion object {
         /** Builds the index from the purpose tree and the charters that guard atoms and laws. */
         fun build(tree: VerificationTree, ownership: TreeOwnership, charters: CharterCensus,
-                  babysittersOf: (String) -> List<String> = { emptyList() }): AtomAuthorityIndex {
+                  babysittersOf: (String) -> List<String> = { emptyList() },
+                  registry: RequirementsRegistry? = runCatching { RequirementsRegistry.load() }.getOrNull()): AtomAuthorityIndex {
             val index = AtomAuthorityIndex(tree, ownership, babysittersOf)
             tree.root.flatten().forEach { node ->
                 index.register(AuthorityRecord(node.id, AuthorityKind.PURPOSE_NODE, node.title, node.id))
@@ -92,7 +94,8 @@ class AtomAuthorityIndex(
             charters.charters.flatMap { it.guards }.distinct().forEach { guard ->
                 if (index.lookup(guard) == null) {
                     val kind = if (LAW.matches(guard)) AuthorityKind.LAW else AuthorityKind.ATOM
-                    index.register(AuthorityRecord(guard, kind, guard, null))
+                    // SD12-RP-01: an atom's title is its registry statement; the spec text is never read.
+                    index.register(AuthorityRecord(guard, kind, registry?.byId(guard)?.statement ?: guard, null))
                 }
             }
             return index

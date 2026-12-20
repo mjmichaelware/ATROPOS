@@ -270,7 +270,8 @@
             "owns": [
               "src/main/kotlin/atropos/core/phase20/**",
               "src/main/kotlin/atropos/core/governance/**",
-              "src/main/kotlin/atropos/core/supremacy/**"
+              "src/main/kotlin/atropos/core/supremacy/**",
+              "src/main/kotlin/atropos/core/registry/**"
             ],
             "children": []
           }
