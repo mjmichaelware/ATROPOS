@@ -23,7 +23,7 @@ import kotlin.io.path.readBytes
  * > `src/main/kotlin`, at the read site.
  *
  * Now something writes it. This indexer:
- * 1. Walks `docs/source/` for `.txt` and `.md` authority files
+ * 1. Walks the lakehouse corpus ([LakehouseCorpus]) for `.txt` and `.md` authority files
  * 2. Computes the SHA-256 hash of each file (the source-id)
  * 3. Detects section headings from the text
  * 4. Produces the exact JSON index shape that [DloiService.loadIndexedDocument]
@@ -37,7 +37,7 @@ import kotlin.io.path.readBytes
 class SourceAuthorityIndexer(
     private val repoRoot: Path = Path.of(".").toAbsolutePath().normalize()
 ) {
-    private val sourceDir = repoRoot.resolve("docs/source")
+    private val sourceDir = LakehouseCorpus.root(repoRoot)
     private val indexRoot = repoRoot.resolve(".atropos/context-cache/source-index/v1")
     private val normalizedRoot = indexRoot.resolve("normalized")
     private val extractedRoot = indexRoot.resolve("extracted")
@@ -57,7 +57,7 @@ class SourceAuthorityIndexer(
     )
 
     /**
-     * Index all authority documents in `docs/source/`.
+     * Index all documents in the lakehouse corpus.
      *
      * Returns the list of successfully indexed files.
      * Files that cannot be read or are binary (PDF) are skipped.

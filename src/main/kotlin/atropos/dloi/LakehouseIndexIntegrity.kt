@@ -7,16 +7,14 @@ import kotlin.io.path.exists
 import kotlin.io.path.readBytes
 
 /**
- * Source Authority Law — Priority #6 runtime enforcement.
- *
- * This is the runtime law that governs exact source authority:
+ * Lakehouse index integrity (SD12-RP-06: DLOI addresses the lakehouse corpus, not the spec).
  *
  * 1. **Hash-pinned integrity**: every indexed document's `source_id` must match
- *    the real SHA-256 prefix of the file in `docs/source/`. If the file has
- *    been modified since indexing, the law detects it.
+ *    the real SHA-256 prefix of the file in the lakehouse corpus ([LakehouseCorpus]).
+ *    If the file has been modified since indexing, the check detects it.
  *
- * 2. **Index freshness**: if `docs/source/` contains authority files that are
- *    not yet indexed, the law can trigger re-indexing.
+ * 2. **Index freshness**: if the corpus contains files that are not yet indexed,
+ *    re-indexing can be triggered.
  *
  * 3. **HIG=0 enforcement**: no lookup against a source whose hash cannot be
  *    verified is permitted. Unverifiable sources produce a typed
@@ -27,12 +25,12 @@ import kotlin.io.path.readBytes
  * This law works alongside [HigZeroGuard] and [DloiService]:
  * - [DloiService] resolves exact addresses against the index
  * - [HigZeroGuard] converts failures to typed NoMatch results
- * - [SourceAuthorityLaw] verifies the index itself is truthful
+ * - [LakehouseIndexIntegrity] verifies the index itself is truthful
  */
-class SourceAuthorityLaw(
+class LakehouseIndexIntegrity(
     private val repoRoot: Path = Path.of(".").toAbsolutePath().normalize()
 ) {
-    private val sourceDir = repoRoot.resolve("docs/source")
+    private val sourceDir = LakehouseCorpus.root(repoRoot)
 
     /**
      * The verdict of a source authority check.
@@ -71,13 +69,13 @@ class SourceAuthorityLaw(
     /**
      * Verify the integrity of the source authority index.
      *
-     * Walks `docs/source/`, computes SHA-256 of each authority file, and checks
+     * Walks the lakehouse corpus, computes SHA-256 of each authority file, and checks
      * whether the DLOI index contains a matching entry with the correct source_id.
      */
     fun verify(): SourceAuthorityVerdict {
         if (!sourceDir.exists()) {
             return SourceAuthorityVerdict.NoSources(
-                "docs/source/ does not exist — no authority documents to verify"
+                "lakehouse corpus $sourceDir does not exist — nothing to verify"
             )
         }
 
@@ -92,7 +90,7 @@ class SourceAuthorityLaw(
 
         if (sourceFiles.isEmpty()) {
             return SourceAuthorityVerdict.NoSources(
-                "docs/source/ contains no .txt or .md authority files"
+                "lakehouse corpus $sourceDir contains no .txt or .md documents"
             )
         }
 
@@ -154,13 +152,13 @@ class SourceAuthorityLaw(
     /**
      * Ensure the source index is built and current.
      *
-     * If docs/source/ contains files not yet in the index, index them.
+     * If the corpus contains files not yet in the index, index them.
      * Returns the [SourceAuthorityVerdict] after ensuring freshness.
      */
     fun ensureIndex(): SourceAuthorityVerdict {
         if (!sourceDir.exists()) {
             return SourceAuthorityVerdict.NoSources(
-                "docs/source/ does not exist — no authority documents to index"
+                "lakehouse corpus $sourceDir does not exist — nothing to index"
             )
         }
 

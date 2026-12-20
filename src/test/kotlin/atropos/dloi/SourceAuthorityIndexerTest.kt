@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.dloi
 
+import atropos.core.verification.charter.Charter
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -15,12 +16,20 @@ import kotlin.test.assertTrue
  * [DloiService.loadDocuments] already parses, using real SHA-256 hashes
  * from real file content — no fabricated hashes, no stubs.
  */
+@Charter(
+    id = "CH-lakehouse-indexer-01",
+    guards = ["SD12-RP-06"],
+    statement = "If a document is placed in the lakehouse corpus, then the indexer must index it under the real sha256 of its bytes and nothing outside the corpus.",
+    hit = "Files written under the corpus root are indexed with their true hash, their sections are found, and the result resolves by exact address.",
+    miss = "The indexer reads docs/source, fabricates a hash, or indexes a file that is not in the corpus.",
+    reviewBy = "2027-06-20"
+)
 class SourceAuthorityIndexerTest {
 
     @Test
     fun indexer_produces_correct_source_id_from_sha256() {
         val repoRoot = Files.createTempDirectory("atropos-indexer-hash-")
-        val sourceDir = repoRoot.resolve("docs/source")
+        val sourceDir = LakehouseCorpus.root(repoRoot, emptyMap())
         Files.createDirectories(sourceDir)
 
         val content = "Phase 1: Provider Activation Doctor\nGoal: make providers real.\n"
@@ -41,7 +50,7 @@ class SourceAuthorityIndexerTest {
     @Test
     fun indexer_detects_phase_headings_as_sections() {
         val repoRoot = Files.createTempDirectory("atropos-indexer-sections-")
-        val sourceDir = repoRoot.resolve("docs/source")
+        val sourceDir = LakehouseCorpus.root(repoRoot, emptyMap())
         Files.createDirectories(sourceDir)
 
         val content = listOf(
@@ -79,7 +88,7 @@ class SourceAuthorityIndexerTest {
     @Test
     fun indexed_documents_are_loadable_by_dloi_service() {
         val repoRoot = Files.createTempDirectory("atropos-indexer-load-")
-        val sourceDir = repoRoot.resolve("docs/source")
+        val sourceDir = LakehouseCorpus.root(repoRoot, emptyMap())
         Files.createDirectories(sourceDir)
 
         val content = listOf(
@@ -114,7 +123,7 @@ class SourceAuthorityIndexerTest {
     @Test
     fun indexed_documents_support_exact_address_lookup() {
         val repoRoot = Files.createTempDirectory("atropos-indexer-lookup-")
-        val sourceDir = repoRoot.resolve("docs/source")
+        val sourceDir = LakehouseCorpus.root(repoRoot, emptyMap())
         Files.createDirectories(sourceDir)
 
         val content = listOf(
@@ -146,7 +155,7 @@ class SourceAuthorityIndexerTest {
     @Test
     fun indexer_skips_empty_files() {
         val repoRoot = Files.createTempDirectory("atropos-indexer-empty-")
-        val sourceDir = repoRoot.resolve("docs/source")
+        val sourceDir = LakehouseCorpus.root(repoRoot, emptyMap())
         Files.createDirectories(sourceDir)
 
         val sourcePath = sourceDir.resolve("empty.txt")

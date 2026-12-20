@@ -32,7 +32,6 @@ class Phase20ProposalGate(
         val protectedPaths = setOf(
             "AGENTS.md",
             "SWARM.md",
-            "docs/source/",
             "src/main/resources/atropos/registry/",
             ".atropos/ledger",
             ".git"

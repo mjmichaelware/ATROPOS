@@ -1,0 +1,298 @@
+{
+ "version": 1,
+ "store": "atropos-evals@spec",
+ "documents": [
+  {
+   "documentId": "documents/01-source-document-1-lakehouse-master-address-map-source-00-dloi-aligned.txt",
+   "sha256": "0b208c14c0929b4d790c4ecfe1b812b4a9b7273a33f0e1426e9f7f114330e001"
+  },
+  {
+   "documentId": "documents/02-source-document-1-multi-platform-migration-architecture-guide-v1-0.txt",
+   "sha256": "7f48f17d0ca6a3b021da6fa1fb388bd64c29d81798180483e4d81dc2d9b8473c"
+  },
+  {
+   "documentId": "documents/03-source-document-1-google-cloud-services-project-identifiers.txt",
+   "sha256": "f0d5502347546fa4265bcd1f6f700ae35d16fc96ceb0278e117fbd745ef59d31"
+  },
+  {
+   "documentId": "documents/04-source-document-1-drive-upload-runbook.txt",
+   "sha256": "b321da9b06424129b5076041d96f8d52c6894e4ccac3deed59475ee2fc4ebddb"
+  },
+  {
+   "documentId": "documents/05-source-document-1-core-architecture-factory-manifest.txt",
+   "sha256": "b89bf7b3e7ad2bbb727d10a6206556bd7ae17ee3aa00b43f19a19acd3505bb41"
+  },
+  {
+   "documentId": "documents/06-source-document-1-machine-state-handoff-payload-v2-0-0-rc1.txt",
+   "sha256": "124b1d7a25ec1ede7c93d049bb46bae4ef6d00aff6420f8a19811171ea350804"
+  },
+  {
+   "documentId": "documents/07-source-document-1-multi-agent-orchestration-termux-runtime-architectur.txt",
+   "sha256": "672792d4f73d775f7460e0b7f6230227027f5b6d8de1c95453f5a61cf1cf1539"
+  },
+  {
+   "documentId": "documents/08-source-document-1-critical-path-reset-handoff.txt",
+   "sha256": "7b1ae36dd79b275b4f0736cb7615e8e136def6da8334a49c360e36c4fa766f97"
+  },
+  {
+   "documentId": "documents/09-source-document-1-codebase-source-export.txt",
+   "sha256": "7e23e95fb1d866db0d9d24804edf37429006ae687754ae20a14ae6403c0a970b"
+  },
+  {
+   "documentId": "documents/10-source-document-1-repo-lakehouse-build-tree-snapshot.txt",
+   "sha256": "fb481ba307ca340b0435faa7b9fc0458d1c7c7929bf285ac941782275c761318"
+  },
+  {
+   "documentId": "documents/11-source-document-2-1-000-loc-termux-batch-workflow-steps-1-19.txt",
+   "sha256": "e885867033f14d6bf159fc63056738eda6b404b04e5604fd557c11d197c391e9"
+  },
+  {
+   "documentId": "documents/12-source-document-2-workflow-addendum-steps-20-39.txt",
+   "sha256": "fb2a77ac5e467b865bfe6017d419c8488383d0221427059330b0e74f645ea4d2"
+  },
+  {
+   "documentId": "documents/13-source-document-2-workflow-addendum-ii-steps-40-60.txt",
+   "sha256": "8a91cc9ae7ff3cb2624ebf729131e869a374efd77c2ce6d803a2ed3c3d07af41"
+  },
+  {
+   "documentId": "documents/14-source-document-2-workflow-final-addendum-rules-61-120.txt",
+   "sha256": "ba5295b08fc5a154fe5d4a5f3436fb1b911811decf07a8cb60c975fdbf584862"
+  },
+  {
+   "documentId": "documents/15-source-document-2-failure-prevention-gates-rules-121-132.txt",
+   "sha256": "9e89a78e158cd8496af0ff8e016b6ad386ef51a9d00223988f91abe1078f5f5b"
+  },
+  {
+   "documentId": "documents/16-source-document-2-compiler-compatibility-gate-rules-133-141.txt",
+   "sha256": "2ac468aeade7538549ecd8c283ee8eb6f7b1168e4f46df285fbbb61213ddef2d"
+  },
+  {
+   "documentId": "documents/17-source-document-2-context-export-provider-pass-rules-rules-142-169.txt",
+   "sha256": "f2bef96e8f236f27b7580ef927b33f4b9bd47077527d1b01af50046e8166122e"
+  },
+  {
+   "documentId": "documents/18-source-document-2-free-first-api-grid-quota-routing-nonblocking-fallba.txt",
+   "sha256": "d2814a78b96e3e04f8ebe771d05869754793eeb805d1e069e8828a24af201cbf"
+  },
+  {
+   "documentId": "documents/19-source-document-2-provider-quota-implementation-plan-phases-0-16-tiers.txt",
+   "sha256": "642b8e8cf91b9af6bc8c41b95643e467e78b68d2ae841db306fb6216a41121ff"
+  },
+  {
+   "documentId": "documents/20-source-document-2-provider-quota-blueprint-codebase-context-plan-tiers.txt",
+   "sha256": "b2f72e986515648aa4bff97c88ed790d2e59141ed47d7b2a4d95a359811c21e1"
+  },
+  {
+   "documentId": "documents/21-source-document-2-next-phase-workflow-contract-5-pass-ux-shell-hardeni.txt",
+   "sha256": "09bc3e2fa1e5d0360751cfb25e3397decd9a389669d97bf742fd7a35e2260963"
+  },
+  {
+   "documentId": "documents/22-source-document-2-provider-error-prevention-rules-1-40.txt",
+   "sha256": "36cbf837ffdd648a54d36d2a987aa3ea29851c67dc23a17ee772203f860f954b"
+  },
+  {
+   "documentId": "documents/23-source-document-2-ux-shell-bridge-tabs-reflow-provider-doctor-rules-41.txt",
+   "sha256": "bd280c27bff9d6e16f49453039d011fa457e352d0fffbb544214d02c4582c4fa"
+  },
+  {
+   "documentId": "documents/24-source-document-3-core-synthesis-foundational-gap-closure-architectura.txt",
+   "sha256": "2591a2c91c619f6f76b7cfdd6ad4d7b36c70a1e00f2b5c539774b0d208bd4e44"
+  },
+  {
+   "documentId": "documents/25-source-document-3-visual-design-system-4-surface-client-server-archite.txt",
+   "sha256": "7ba46fe3a91ccc326bfe4a23b3c6b24728fe22360fa9e23af7ef215496f0a44a"
+  },
+  {
+   "documentId": "documents/26-source-document-3-long-horizon-execution-doc-to-dag-plugins-phases-19-.txt",
+   "sha256": "c7705a4f9554c4601cb0a8fd0277205b6cc7fefeccea5d0277c0b43aee0e37b6"
+  },
+  {
+   "documentId": "documents/27-source-document-4-hoe-definitive-ui-ux-architecture-specification-v1-0.txt",
+   "sha256": "11a6235891098cea1907add362c37aea841ec3f3603aeeb83286d4faa0ed7353"
+  },
+  {
+   "documentId": "documents/28-source-document-4-hoe-ui-ux-100-completeness-handoff-v2.txt",
+   "sha256": "5d24244ade4cec70dc68aeab29b267e2cc655faf2ede239cf5c84f17002b3516"
+  },
+  {
+   "documentId": "documents/29-source-document-5-afterthoughts-conversation-delta-batches-1-3-storage.txt",
+   "sha256": "ab1a5be13e6bfa99c13591ac71035939c476812485f5f183633cf87e4c0b0f68"
+  },
+  {
+   "documentId": "documents/30-source-document-6-open-core-mcp-integration-matrix-superiority-counter.txt",
+   "sha256": "9de89f1c39a14524cc36db85bbf6ecad0697f8a4a1677ab1d21192edda8e8ca9"
+  },
+  {
+   "documentId": "documents/31-atropos-core-engine-gap-map-v2.txt",
+   "sha256": "1baee3387c6f603993a8513eb4dbecffbbd6a6de4db1ba23b05a2294bb4a016d"
+  },
+  {
+   "documentId": "documents/32-advanced-hoe-surface-backend-obligation-dag-v1-legacy-baseline-referen.txt",
+   "sha256": "f1594e9905f06c45061cf77b0b01e1789a81f4b255f13377cef0799ef4f9ec48"
+  },
+  {
+   "documentId": "documents/33-atropos-hoe-ui-ux-gap-map-v2.txt",
+   "sha256": "16bdd84bf06bcc5014f9f8a682069b67cfef13ccd5d2b44c1aec8c94c54b3e88"
+  },
+  {
+   "documentId": "documents/34-atropos-residual-obligation-dag-v3.txt",
+   "sha256": "bbc2ea2c0c1c81cc7d76dd5c26d7bf256bcba8a9747b24c1a55ca1c211882805"
+  },
+  {
+   "documentId": "documents/35-phase-20-architecture-gap-map-v2.txt",
+   "sha256": "97f806ae08532961f159f47f5999bafd63f0b5e2edd74e6a942a5a038c8a59ee"
+  },
+  {
+   "documentId": "documents/36-hierarchical-agent-research-v0-9.txt",
+   "sha256": "2f6e1d3a3d9852a2b3cb5dc0094ff1e73bb90158d092259a60a447f8cd90212d"
+  },
+  {
+   "documentId": "documents/37-phase-11-inside-out-self-build-handoff.txt",
+   "sha256": "c860bd9b1f6a740a26d73c85093e82945c25f4ee31d7bb263644efe5fa8a9f48"
+  },
+  {
+   "documentId": "documents/38-superiority-addendum-novel-atom-dag-detached.txt",
+   "sha256": "cea0bc98bc250fa5583e38219896711e20cbc08cb40800af2a69b829bfcb9851"
+  },
+  {
+   "documentId": "documents/39-advanced-hoe-obligation-dag-v1-2-micro-atoms.txt",
+   "sha256": "477b9091c11f354a73818e9014079de4f2c5a1165cc132459505b619ad78aa4f"
+  },
+  {
+   "documentId": "documents/40-advanced-hoe-addendum-web-dag-mcp-gaps.txt",
+   "sha256": "e1408e3b55ccbb3b9efb277f5f4cf514b50366f492fdc818e1c33dedc791ac47"
+  },
+  {
+   "documentId": "documents/41-specgraph-foundry-claude-code-absolute-completion-manual.txt",
+   "sha256": "b2e88c679bf27526cb2d90f986e872b19206869cf958e30fb40e7f977bb8e3c5"
+  },
+  {
+   "documentId": "documents/42-specgraph-foundry-permanent-compiler-redesign-specification-v1-0.txt",
+   "sha256": "91a0cab0a4d4c5b0e68dcaf017ac2ffd4e0adc1f8acfb231734d9fbce75334d4"
+  },
+  {
+   "documentId": "documents/43-specgraph-foundry-competitive-superiority-research-addendum-v1-0.txt",
+   "sha256": "73383a06f97409324b2df1a60d6255071515fa4b3c4b8b543117a5fc66bfd2fd"
+  },
+  {
+   "documentId": "documents/44-specgraph-foundry-superiority-implementation-brief-v1-0.txt",
+   "sha256": "a45102f75f36b1013e4a52a3d5b1b764a72747a769fe4756388148b4b4579d60"
+  },
+  {
+   "documentId": "documents/45-sd7-mathematical-core-airtight.txt",
+   "sha256": "be70af0d7f75357c3eb36611ef6939f160e40af2253ee6ba8925506667e41d6a"
+  },
+  {
+   "documentId": "documents/46-sd7-obligation-dag-tier-1-airtight-source-document-7-document-1-of-5.txt",
+   "sha256": "cb632ebac88bbeb479d7b025e4794c81ade3bdc62643eff3e4e46d74ebb21b79"
+  },
+  {
+   "documentId": "documents/47-sd7-full-multi-tier-dag-final-source-document-7-document-2-of-5.txt",
+   "sha256": "4ba861bf3cd6f4aef0e04c837b01e45c3699353af4d3c2c33ce4dfe24bc7cefc"
+  },
+  {
+   "documentId": "documents/48-sd7-residual-obligation-dag-final-source-document-7-document-3-of-5.txt",
+   "sha256": "61aaecd2173e4be894e25e37f541ede7b45b28fd22227e9687bd3982c4182a80"
+  },
+  {
+   "documentId": "documents/49-sd7-final-exhaustive-addendum-dag-source-document-7-document-4-of-5.txt",
+   "sha256": "d8bb9f011ff70fefd115ef851d39fa32b9b50b91f5e535e9b5e88b66753aac7e"
+  },
+  {
+   "documentId": "documents/50-sd7-terminal-completion-systemic-seal-final-source-document-7-document.txt",
+   "sha256": "19ed4c5f9f3c8c569bfb90a6f2f52618d573201aee87932ddd902a8247d6f29a"
+  },
+  {
+   "documentId": "documents/51-sd7-tier-4-math-aligned-execution-blueprint.txt",
+   "sha256": "c660153f31c2f2139273c119a985faf219abdc9f7e3b771404ededd41635f49b"
+  },
+  {
+   "documentId": "documents/52-source-doc-7-hell-sd7-audit-cli-developer-survival-matrix.txt",
+   "sha256": "17cc0d3527c8dbe954793c6dc28716d605a70f6d8761f698fdf4198f46f0e31b"
+  },
+  {
+   "documentId": "documents/53-source-document-8-airtight-formalization-filed-in-drive-as-6-atropos-s.txt",
+   "sha256": "a6aa2541b71a76cace9301f263794079050bde148a4e73dc48bf07928118f471"
+  },
+  {
+   "documentId": "documents/54-source-document-8-hoe-dag-superiority-engines-chunks-01-07.txt",
+   "sha256": "e1f45a1b6af3ebec56bad2397c35ba033a1e3c59c2cf796bffdc4bdf44622a15"
+  },
+  {
+   "documentId": "documents/55-source-document-8-hoe-surface-obligation-dag-dad-missing-atoms-from-pr.txt",
+   "sha256": "5bf3704b954930de96df65c8b28f1ae6d7ef232cb8a56f8a451050145140a474"
+  },
+  {
+   "documentId": "documents/56-phase-20-mathematical-expansion-directives.txt",
+   "sha256": "8c6f599dbcd632887f33b16673215dbc9a95f8d792094c5b2b072180c6298b60"
+  },
+  {
+   "documentId": "documents/57-phase-20-architectural-alignment-expansion-sections-9-14.txt",
+   "sha256": "458889ea9a514c38528e2cf02c28f20d668398d43693bbc2be068ae4ace0fced"
+  },
+  {
+   "documentId": "documents/58-the-mathematical-dual-combined-adversarial-cross-model-debate.txt",
+   "sha256": "24274203fc51e19e4f12a40cfe164a5a4a8285f5601c6b10d9fe5c82c88384f3"
+  },
+  {
+   "documentId": "documents/59-sd9-obligation-dag-tier-1-airtight.txt",
+   "sha256": "04cf75cec6ab48b40078e59e74039f3e59201670b1dfd52894645c94ddf37123"
+  },
+  {
+   "documentId": "documents/60-sd9-obligation-dag-batches-01-10-complete-airtight-hud-colors.txt",
+   "sha256": "1f79596d8813bd28471e028e164cf07fb0985cb7d215091e5122708dac3b9301"
+  },
+  {
+   "documentId": "documents/61-telemetry-reward-engine-realignment-obligation-dag-anti-gravity-100-gb.txt",
+   "sha256": "cd9184a77ebaa5d31501bdf4ca14eef560d366483c5d8fdcd1f32d36e609afdf"
+  },
+  {
+   "documentId": "documents/62-data-center-dopamine-obligation-dag-final.txt",
+   "sha256": "c776e8b75aa66ad68b10539c12468e2c222936eae9068776914751c5657fe692"
+  },
+  {
+   "documentId": "documents/63-data-center-dopamine-obligation-dag-v3-final-section-4-onward.txt",
+   "sha256": "7364bc70a104f45feddc57bdc4ab3c17282d12b643e4325e11506636c467ebb1"
+  },
+  {
+   "documentId": "documents/64-24-7-data-harvester-data-center-hierarchy-dag-five-manager-quorum.txt",
+   "sha256": "1f6efb3af290b372e4d90b25d84753b2f33a0fa4223dcde90e118cfba2718fff"
+  },
+  {
+   "documentId": "documents/65-source-document-10-prose-requirements-specification.txt",
+   "sha256": "117913ce15a5fa1b9411b52a47043f950bf5569fe974e39f5ad2f2587a8e03b2"
+  },
+  {
+   "documentId": "documents/66-source-document-10-atomized-12-batch-dag-200-atoms.txt",
+   "sha256": "287a6cfe68359db2e425e94e031429fbe4a3c61d33c46130fc785934cf988b52"
+  },
+  {
+   "documentId": "documents/67-v2-corrected-file-paths-dag-batches-1-2-optional-override.txt",
+   "sha256": "a64028a9f760a2d430feb0fa00fa94e24cc36cd3108286969517b9c31d74ffd0"
+  },
+  {
+   "documentId": "documents/68-v2-corrected-file-paths-dag-batches-3-4-optional-override.txt",
+   "sha256": "dac3a37e4a4843afb9e4b0b973e49f4d11cadce5dcbed1703bcc7ffa2645ea6d"
+  },
+  {
+   "documentId": "documents/69-master-cli-command-settings-ux-specification.txt",
+   "sha256": "c1d31b7062cbd8951bc17695802bc642b41575926f72a03482572d710a0ef499"
+  },
+  {
+   "documentId": "documents/70-benchmark-execution-dag.txt",
+   "sha256": "0bebb874d8e250e2dfe4e64c43a9df80c24001546268bec28367a1b93e541808"
+  },
+  {
+   "documentId": "documents/71-source-document-11-data-center-dopamine-reward-system-upgrade.txt",
+   "sha256": "f6807e8d3e0d14e1d3691f8d8b7950b93291f915e1ca1609ef39db02a8b84c01"
+  },
+  {
+   "documentId": "documents/72-sd7-architectural-research-integration-directives-two-page-index.txt",
+   "sha256": "2addf4ec5a13ff8242931336aa688832c4910268df0d9321ea5d554df19d61d8"
+  },
+  {
+   "documentId": "documents/73-source-document-12.md",
+   "sha256": "4a73a85b0645cb560fb395ce2e982da2d33526c3c0e22871d81d5703e0731a3f"
+  }
+ ]
+}

@@ -33,13 +33,12 @@ data class DloiIndexResult(
 class DloiSourceIndexer(
     private val repoRoot: Path = Path.of(".").toAbsolutePath().normalize(),
     /**
-     * The authority set. Only documents committed here are addressable — an
-     * index built from anything else would be asserting authority the
-     * repository never granted.
+     * The lakehouse corpus. Only documents placed here are addressable; the
+     * engine's own specification is never indexed (SD12-RP-06).
      */
-    private val sourceDirectory: Path = repoRoot.resolve("docs/source"),
-    /** Optional repository authority manifest for hash and path validation. */
-    private val authorityManifest: Path = repoRoot.resolve("docs/authority/AUTHORITY_MANIFEST.tsv"),
+    private val sourceDirectory: Path = LakehouseCorpus.root(repoRoot),
+    /** Optional corpus manifest for hash and path validation; its paths are relative to the corpus. */
+    private val authorityManifest: Path = LakehouseCorpus.root(repoRoot).resolve("AUTHORITY_MANIFEST.tsv"),
     /**
      * Seeds the canonical CAS while indexing authority bytes. CAS is an
      * optional acceleration/replication layer; DLOI indexing remains usable
@@ -115,8 +114,7 @@ class DloiSourceIndexer(
      * Validate the optional authority manifest before any source bytes become
      * addressable. A present manifest is authoritative: malformed rows,
      * traversal, symlinks, size drift, or hash drift refuse the whole index
-     * pass. Repositories without the optional manifest retain the historical
-     * docs/source discovery behavior.
+     * pass. A corpus without the optional manifest is indexed by discovery.
      */
     private fun readAuthorityManifest(): Set<Path>? {
         if (!Files.exists(authorityManifest, LinkOption.NOFOLLOW_LINKS)) return null
@@ -127,6 +125,7 @@ class DloiSourceIndexer(
         val rows = Files.readAllLines(authorityManifest, StandardCharsets.UTF_8)
             .filter { it.isNotBlank() }
             .dropWhile { it.trimStart().startsWith("path |") }
+        val manifestBase = authorityManifest.toAbsolutePath().normalize().parent
         val paths = linkedSetOf<Path>()
         rows.forEach { row ->
             val fields = row.split(" | ")
@@ -137,9 +136,9 @@ class DloiSourceIndexer(
                 ?: error("authority manifest byte count is invalid")
             if (relative.isBlank() || Path.of(relative).isAbsolute() ||
                 relative.replace('\\', '/').split('/').any { it == ".." }
-            ) error("authority manifest path is not repository-relative: $relative")
-            val file = repoRoot.resolve(relative).normalize()
-            if (!file.startsWith(repoRoot) || hasSymbolicComponent(file) ||
+            ) error("authority manifest path is not corpus-relative: $relative")
+            val file = manifestBase.resolve(relative).normalize()
+            if (!file.startsWith(manifestBase) || hasSymbolicComponent(file) ||
                 !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
             ) error("authority manifest path is not a safe regular file: $relative")
             if (!paths.add(file)) error("authority manifest contains duplicate path: $relative")

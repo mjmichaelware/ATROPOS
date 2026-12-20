@@ -101,12 +101,12 @@ class DloiService(
     fun lookup(domain: String, softFail: Boolean): DloiLookupResult = resolve(domain)
 
     fun lookup(address: String): DloiResolution {
-        when (val authority = SourceAuthorityLaw(repoRoot).verify()) {
-            is SourceAuthorityLaw.SourceAuthorityVerdict.Rejected -> {
+        when (val authority = LakehouseIndexIntegrity(repoRoot).verify()) {
+            is LakehouseIndexIntegrity.SourceAuthorityVerdict.Rejected -> {
                 error("source authority verification failed: ${authority.reason}")
             }
-            is SourceAuthorityLaw.SourceAuthorityVerdict.Verified,
-            is SourceAuthorityLaw.SourceAuthorityVerdict.NoSources -> Unit
+            is LakehouseIndexIntegrity.SourceAuthorityVerdict.Verified,
+            is LakehouseIndexIntegrity.SourceAuthorityVerdict.NoSources -> Unit
         }
         val parsed = addressParser.parse(address)
         val document = loadDocuments().firstOrNull { parsed.documentId in aliases.documentAliases(it) }

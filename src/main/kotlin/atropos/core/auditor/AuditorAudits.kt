@@ -209,12 +209,15 @@ fun AuditorService.auditFormulas(
  * must resolve from the registry alone. Restatements still owed (NEEDS_STATEMENT) are counted.
  */
 fun AuditorService.auditRegistry(
-    registry: atropos.core.registry.RequirementsRegistry = atropos.core.registry.RequirementsRegistry.load()
+    registry: atropos.core.registry.RequirementsRegistry = atropos.core.registry.RequirementsRegistry.load(),
+    store: java.nio.file.Path? = atropos.core.registry.SourceAuthorityLaw.storeFromEnv()
 ): List<AuditFinding> {
     val guards = atropos.core.verification.charter.CharterRegistry.load(auditRoot).charters.flatMap { it.guards }.distinct()
-    val findings = registry.defects().map { AuditFinding(check = "registry", severity = AuditSeverity.FAILURE, file = it.id, message = it.problem) } +
+    val verdict = atropos.core.registry.SourceAuthorityLaw(registry).judge(store)
+    val findings = verdict.findings.map { AuditFinding(check = "registry", severity = AuditSeverity.FAILURE, file = it.subject, message = it.problem) } +
         registry.unresolved(guards).map { AuditFinding(check = "registry-unresolved", severity = AuditSeverity.FAILURE, file = it, message = "charter guards $it, which the registry does not hold") }
     val owed = registry.requirements.count { it.status == atropos.core.registry.RequirementStatus.NEEDS_STATEMENT }
     return record(findings + AuditFinding(check = "registry", severity = if (findings.isEmpty()) AuditSeverity.PASS else AuditSeverity.FAILURE,
-        message = "${registry.requirements.size} requirement(s); ${guards.size} guarded atom(s) resolve: ${findings.none { it.check == "registry-unresolved" }}; $owed still need a one-sentence statement"))
+        message = "${registry.requirements.size} requirement(s); ${guards.size} guarded atom(s) resolve: ${findings.none { it.check == "registry-unresolved" }}; $owed still need a one-sentence statement; " +
+        if (verdict.storePresent) "spec store: ${verdict.documentsChecked} document(s) and ${verdict.atomsRecomputed} atom(s) checked" else "no spec store checked out"))
 }
