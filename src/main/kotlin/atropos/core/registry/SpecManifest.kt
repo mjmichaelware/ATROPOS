@@ -23,7 +23,7 @@ class SpecManifest(val documents: List<SpecDocument>, val recordedRoot: String? 
             if (!SHA256.matches(d.sha256)) add(RegistryDefect(d.documentId, "sha256 is not 64 lowercase hex"))
             if (d.documentId.startsWith("/") || d.documentId.split('/').any { it == ".." }) add(RegistryDefect(d.documentId, "path escapes the store"))
         }
-        val computed = ManifestMerkle.root(this)
+        val computed = ManifestMerkle.root(this@SpecManifest)
         if (recordedRoot != null && recordedRoot != computed) add(RegistryDefect("root", "recorded root ${recordedRoot.take(12)} differs from computed ${computed.take(12)}"))
     }
 
