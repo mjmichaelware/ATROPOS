@@ -156,7 +156,7 @@ class DloiService(
     }
 
     fun loadDocuments(ensureIndex: Boolean = true): List<DloiDocument> {
-        // Source authority builds itself from the committed documents. The
+        // The lakehouse index builds itself from the corpus documents. The
         // index is a derived cache under the ignored .atropos tree, so on any
         // fresh clone it is absent and every lookup used to miss — the reader
         // existed with no writer. Indexing is content-addressed and skips

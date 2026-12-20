@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @Charter(
     id = "CH-dloi-metadata-01",
@@ -18,23 +19,6 @@ import kotlin.test.assertNull
 class SourceDocumentRegistryTest {
 
     @Test
-    fun `registry contains four source documents`() {
-        val docs = SourceDocumentRegistry.getDocuments()
-        assertEquals(4, docs.size)
-        assertEquals("docs/source/ATROPOS_Source_Doc_1.txt", docs[0].path)
-    }
-
-    @Test
-    fun `findCoordinate maps coordinate codes to source documents`() {
-        val doc = SourceDocumentRegistry.findCoordinate("SD3-042")
-        assertNotNull(doc)
-        assertEquals("docs/source/ATROPOS_Source_Doc_3.txt", doc.path)
-
-        val invalid = SourceDocumentRegistry.findCoordinate("XYZ-001")
-        assertNull(invalid)
-    }
-
-    @Test
     fun `register and retrieve document metadata`() {
         SourceDocumentRegistry.register("ID1", "Doc 1", "v1", "hash1", 100L)
         val byId = SourceDocumentRegistry.getById("ID1")
@@ -44,5 +28,12 @@ class SourceDocumentRegistryTest {
         val byHash = SourceDocumentRegistry.getByHash("hash1")
         assertNotNull(byHash)
         assertEquals("ID1", byHash.id)
+    }
+
+    @Test
+    fun `the registry exposes no spec inventory`() {
+        val names = SourceDocumentRegistry::class.java.declaredMethods.map { it.name }.toSet()
+        assertTrue("getDocuments" !in names && "findCoordinate" !in names, names.toString())
+        assertNull(SourceDocumentRegistry.getById("SD1"))
     }
 }
