@@ -1,0 +1,843 @@
+ATROPOS GAP RUNDOWN | 2026-12-19 | audit base main@a157a8e3 | branch claude/focused-edison-8te57e@b44fd851
+SOURCES: CG=ChatGPT Edition-3 audit (52 findings; the 45pp PDFs are the same audit) | AG=Antigravity bok_gap_audit_report (static read of phone checkout = main) | CL=Claude (direct re-check on branch + SD12 detectors run over the whole repo)
+STATUS: OPEN verified = CL re-read the code on branch | OPEN(unverified-CL) = cited file unchanged since audit base, finding stands, CL did not re-read | FIXED / PARTIAL = on branch | AUDIT-ERROR = claim false | CHANGED-ON-BRANCH(sha) = recheck | FILE-ABSENT
+NOT COMPLETE: no list below is provably complete. BOK holds ~1,939 requirement-shaped prose segments + ~970 atom IDs; none has a disposition yet. See section 10.
+
+== 1. CG FINDINGS (52) | id|pri|evidence|title|BOK ref|defect|source|caller|CG SD12 mapping|CL status
+G01|P0|Code observation|Require a real failing baseline|BOK item 59, lines 49109-49120 | B-BENCH-002|The generated reproducer raises an unconditional AssertionError. The default runner also supplies a simulated exit 1. A real regression and an unavailable runner need different outcomes.|src/main/kotlin/atropos/core/benchmark/ReproducingTestSynthesizer.kt (lines 22-25,44-85)|FederatedIssueSolveCoordinator → executeBaselineValidation|SD12-TT-07, SD12-AF-05 Sequence No additional dependency identified|OPEN verified: reproducer synthesized as unconditional failure; default runner simulated
+G02|P0|Code observation|Rerun the identical check after applying a patch|BOK item 60, lines 50184-50206 | B-BENCH-002|Any nonblank patch is assigned exit 0. The script never runs in that method. The existing test uses “+ fix applied” as its positive case.|src/main/kotlin/atropos/core/benchmark/ReproducingTestSynthesizer.kt (lines 95-103)|Reproducer → verifyPatchEliminatesBug|SD12-TT-07, SD12-AF-02|OPEN verified: verifyPatchEliminatesBug L95-103 never runs script; nonblank patch => exit 0
+G03|P0|Code observation|Obtain an independent diff review|BOK item 60, lines 49919-49940 | B-PROV-008|The verdict comes from line counts and comment ratios. The auditor provider ID labels the result. No second provider is called here.|src/main/kotlin/atropos/core/provider/CrossProviderCritiqueEngine.kt (lines 50-87)|FederatedIssueSolveCoordinator.stepAudit → dispatchAudit|SD12-TT-11, SD12-AF-02|OPEN verified: CrossProviderCritiqueEngine verdict from line counts; no second provider
+G04|P0|Code observation|Enforce the four solve stages|BOK item 59, lines 49122-49134 | B-BENCH-003|The reproducer is text only. Synthesis emits the same baseline and patched comment pattern regardless of the source. The pipeline can return it without executing either check.|src/main/kotlin/atropos/core/benchmark/FederatedIssueSolveCoordinator.kt (lines 34-67)|Benchmark runner → executeFullPipeline|SD12-TT-07, SD12-AF-03 Sequence G01, G02, G03|OPEN(unverified-CL)
+G05|P0|Code observation|Run triage in a populated isolated checkout|BOK item 64, lines 54610-54616 | B-HARVEST-003|Provisioning creates an empty directory. Repair returns success, a comment, a passing log and 450 ms. AutonomousIssueHarvesterService lines 88–92 calls this and already attempts cleanup.|src/main/kotlin/atropos/datacenter/harvester/AutonomousIssueTriagePipeline.kt (lines 11-29)|AutonomousIssueHarvesterService → executeRepairDag|SD12-HV-03, SD12-HV-04|OPEN(unverified-CL)
+G06|P0|Code observation|Bind release certification to actual bytes|BOK item 60, lines 51352-51369 | CONV-001|All three descriptors have literal hashes and sizes. The JAR hash is the SHA-256 of an empty stream paired with 18,452,000 bytes. This finding concerns the gate, not every release workflow.|src/main/kotlin/atropos/core/release/FinalConvergenceReleaseGate.kt (lines 42-92)|MerkleReleaseCertifier → sealMasterRelease|SD12-AF-02, SD12-AF-07|OPEN verified: FinalConvergenceReleaseGate holds e3b0c44 (empty-file SHA) + static sizes
+G07|P0|Wiring or proof question|Check all prerequisites before release sealing|BOK item 60, lines 51352-51370 | CONV-001|Sealing builds the tree and records a certificate without consulting all 32 web and nine MCP results. No direct invocation by name was found in the release workflow.|src/main/kotlin/atropos/core/release/FinalConvergenceReleaseGate.kt (lines 81-120)|Release workflow → release gate|SD12-TT-06, SD12-AF-07|OPEN(unverified-CL)
+G08|P0|Code observation|Separate public reading from permission to contribute|BOK item 64, lines 54544-54552 | DC-MGR-004|Ordinary labels and even an owner/repo-shaped string can return authorized. That answer cannot establish permission to post. SD12 permits public reading, changing the older acquisition rule.|src/main/kotlin/atropos/datacenter/harvester/RepositoryConsentGate.kt (lines 23-68)|RepositoryConsentGate → any outbound proposal decision|SD12-HV-05, SD12-HV-07|FIXED on branch 189739f4/f29763cc: allowlist + atropos-opt-in/ai-contributions-welcome tag; read/write split
+G09|P0|Code observation|Vote using current quota|BOK item 64, lines 54544-54551 | DC-MGR-004|Manager four receives a constructed quota of 4,998 remaining with no throttle. This bypasses the source quota for this decision.|src/main/kotlin/atropos/datacenter/auditor/DataAuditor.kt (lines 56-58)|Polling source → DataAuditor → PlatformConsentAndRateGovernor|SD12-HV-05|OPEN verified: DataAuditor dummyQuota present
+G10|P0|Code observation|Have the fifth manager inspect the record|BOK item 64, lines 54553-54560 | DC-MGR-005|The fifth vote is a literal approval with confidence 0.90. Schema validity is asserted without consulting the synthesizer.|src/main/kotlin/atropos/datacenter/auditor/DataAuditor.kt (lines 60-69)|MultiSourceHarvestSynthesizer → DataAuditor|SD12-AF-02|OPEN verified: DataAuditor vote5 APPROVE hardcoded
+G11|P0|Code observation|Count five distinct manager decisions|BOK item 64, lines 54561-54569 | DC-QUO-001|The voter counts entries without checking five unique manager identities. It also rejects every ordinary rejection, a stricter rule than three approvals and no hard veto.|src/main/kotlin/atropos/datacenter/managers/ManagerQuorumVoter.kt (lines 33-46)|DataAuditor → evaluateQuorum|SD12-TT-11|OPEN(unverified-CL)
+G12|P0|Code observation|Put every shipment through the director|BOK item 64, lines 54500-54513 | DC-DIR-001|The harvest path calls a streamer and a shipper directly on a nonempty batch. No signed five- vote decision or director authorization is required at these calls.|src/main/kotlin/atropos/datacenter/harvester/AutonomousIssueHarvesterService.kt (lines 175-204)|Harvester → DataAuditor → DataDirector → approved sink|SD12-HV-07, SD12-AF-09|CHANGED-ON-BRANCH(dc94f6c4)
+G13|P0|Code observation|Keep benchmark derivatives out of training|BOK item 71, lines 61221-61228 | SD11 §6.2|auditShard looks for four benchmark names as substrings. A close copy without the name can pass. No other main-source call to auditShard surfaced. SD12 pre-fetch controls cover another stage.|src/main/kotlin/atropos/datacenter/storage/ ContentAddressableStorageMerkleValidator.kt (lines 29-35,56-75)|Trajectory ingestion → auditShard → split writer|SD12-HV-03, SD12-HV-04|OPEN: substring benchmark filter; fix atom SD12-HV-03 not yet built
+G14|P0|Reproduced|Preserve port direction independent of IDs|BOK item 44, lines 17813-17819 | SpecGraph §9|The port matcher skips aid >= bid. The isolated builder produced one edge for a→z and none for z→a with the same port. This specifically tests the builder without precompiled edges.|apps/specgraph-foundry/src/specgraph_foundry/compiler/execution_dag.py (lines 147-165)|build_execution_dag → artifact matching|SD12-TT-05|OPEN(unverified-CL)
+G15|P0|Reproduced|Propagate open conflicts to dependent contracts|BOK item 44, lines 17729-17738 | SpecGraph §2|An OPEN VIEWPOINT_CONFLICT passed to the builder left both endpoints READY. The relation is skipped and readiness sees only incoming ordering edges.|apps/specgraph-foundry/src/specgraph_foundry/compiler/execution_dag.py (lines 113-132,270-288)|Authority graph → DAG readiness|SD12-RP-04|OPEN(unverified-CL)
+G16|P1|Reproduced|Require named versioned ports for ordering|BOK item 44, lines 17813-17819 | SpecGraph §9|An EXPLICIT_PHRASE relation with no ports created an execution edge and blocked the consumer. The compiler also emits phrase edges from actor matches.|apps/specgraph-foundry/src/specgraph_foundry/compiler/execution_dag.py (lines 113-145)|compile_dependencies → build_execution_dag|SD12-TT-05|OPEN(unverified-CL)
+G17|P1|Code observation|Respect real provider exhaustion|BOK item 18, lines 3130-3133 | B-PROV-007|DefaultQuotaClient returns true for availability and null for status. When an injected client excludes all providers the router repopulates its pool from the original list. See also lines 49912– 49917.|src/main/kotlin/atropos/core/provider/DynamicIssueRouter.kt (lines 29-43,74-112)|Issue intake → selectNextProvider|SD12-TT-07|OPEN(unverified-CL)
+G18|P1|Code observation|Restrict repair to the failing syntax node|BOK item 52, lines 21526-21528 | SD7 repair prose|The prompt requests the entire corrected file and writes the returned string. The existing AstSurgicalPatcher.spliceNode helper is not used on this path.|src/main/kotlin/atropos/core/synthesis/CompilerDiagnosticRepairLoop.kt (lines 38-72)|Diagnostic locator → repair → AstSurgicalPatcher Related SD12-TT-05|SD12-TT-05|OPEN(unverified-CL)
+G19|P1|Wiring or proof question|Resolve the termination rule before wiring it|BOK item 54, lines 22988-23015 | B-SUP-002|No other main-source reference to assertMonotonicDescent surfaced. Item 54 permits two stagnant turns, item 55 lines 27090–27110 requires immediate halt with other weights. Item 45 retracts uncalibrated potentials. Item 58 lines 43688–43694 questions liveness.|src/main/kotlin/atropos/core/supremacy/PotentialTerminationEnforcer.kt (lines 19-61)|Autonomous iteration → accepted termination policy|SD12-TT-05, SD12-RP-04|OPEN(unverified-CL)
+G20|P1|Code observation|Compare real handler identity across three surfaces|BOK item 66, lines 55854-55865 | SD10 5.2|The CLI and bridge observations reuse the same sample project and vocabulary. Every view gets the same set. A divergent mobile action can evade this comparison.|src/main/kotlin/atropos/core/parity/SurfaceParityProbe.kt (lines 41-69)|VerifyCommand → parity probe → CLI, web, APK registries|SD12-TT-12|OPEN(unverified-CL)
+G21|P1|Code observation|Make rankings project-specific|BOK item 69, lines 59868-59875 | CLI ATOM-019|CommandRouter line 273 records only the command. Loading a project with no saved record does not clear the prior project’s map. The store does have global persistence.|src/main/kotlin/atropos/cli/taxonomy/CommandFrequencyRankingStore.kt (lines 37-52,122-131)|CommandRouter → frequency store → Most Used|SD12-TT-12|OPEN(unverified-CL)
+G22|P1|Wiring or proof question|Rotate the 100 startup hints|BOK item 72, lines 61277-61285 | SD7 §3|The named startup path renders frames with no seeded 100-entry selector. No matching catalog surfaced in CLI sources. Existing keyboard help is a separate capability.|src/main/kotlin/atropos/cli/ui/AnsiStartupPlayer.kt (lines 16-37)|AnsiStartupPlayer → startup frame|SD12-TT-12|OPEN(unverified-CL)
+G23|P1|Wiring or proof question|Expose a working JavaScript debugger|BOK item 66, lines 57920-57931 | SD10 T14|The named driver compiles, tests, lints and packages. launchNodeInspector and cdpSession were absent in main Kotlin and web sources.|src/main/kotlin/atropos/core/toolchain/drivers/TypescriptNodeDriver.kt (lines 20-101)|Debug launch action → Node driver → debug console|SD12-TT-12|OPEN(unverified-CL)
+G24|P1|Wiring or proof question|Connect shared editing to the workspace|BOK item 66, lines 58396-58407 | SD10 EX10||apps/web/src/lib/bridge/LiveShareCollaborativeBus.ts (lines 29-61)|SovereignIdeWorkstation → shared editor and terminal|SD12-TT-12, SD12-AF-03|OPEN(unverified-CL)
+G25|P1|Wiring or proof question|Render blame and heatmaps in the editor|BOK item 66, lines 58271-58284 | SD10 EX2|GitHubBinding.fileBlame is available to the CLI. The dedicated explorer name has no outside consumer and no heatMapDistribution surfaced in the web source.|src/main/kotlin/atropos/core/github/GitLensInlineBlameExplorer.kt (lines 48-114)|Monaco editor and history → GitHubBinding|SD12-TT-12, SD12-AF-03|OPEN(unverified-CL)
+G26|P1|Wiring or proof question|Block promotion above the debt threshold|BOK item 44, lines 17719-17726 | SpecGraph §1|The tracker records unresolved material. No Python debt_ratio, RequirementsDebt or DEBT_EXCEEDED gate surfaced. Existing migration tables alone do not enforce a promotion policy.|apps/specgraph-foundry/src/specgraph_foundry/compiler/unresolved_tracker.py (lines 49-93)|Extraction run → promotion and project summary|SD12-TT-05, SD12-RP-04|OPEN(unverified-CL)
+G27|P1|Wiring or proof question|Expire tolerated conflicts|BOK item 44, lines 17741-17748 | SpecGraph §3||apps/specgraph-foundry/src/specgraph_foundry/compiler/execution_dag.py (lines 270-288)|Policy events → dependent readiness|SD12-RP-05|OPEN(unverified-CL)
+G28|P1|Wiring or proof question|Withhold contracts from unreadable regions|BOK item 44, lines 17751-17761 | SpecGraph §4|DocumentNode has generic metadata. No Python path by the names layout_confidence, missing_region or FILL_MISSING_REGION surfaced.|apps/specgraph-foundry/src/specgraph_foundry/compiler/document_ir.py (lines 15-43)|Format adapters → document IR → research queue|SD12-TT-05|OPEN(unverified-CL)
+G29|P1|Code observation|Require calibrated singleton decisions|BOK item 44, lines 17764-17772 | SpecGraph §5|The role classifier can return normative status directly from a declaration pattern. No Python conformal gate or calibration fingerprint surfaced for roles or edges.|apps/specgraph-foundry/src/specgraph_foundry/compiler/discourse_roles.py (lines 92-138)|Role classifier and dependency proposals → acceptance|SD12-TT-05|OPEN(unverified-CL)
+G30|P1|Wiring or proof question|Keep implicit relations provisional|BOK item 44, lines 17775-17782 | SpecGraph §6|No PROPOSED_IMPLICIT path surfaced in Python. The builder accepts several inferred ordering types. Evidence that an implicit link cannot promote is missing.|apps/specgraph-foundry/src/specgraph_foundry/compiler/semantic_relations.py (lines 45-141)|Relation extraction → authority graph|SD12-TT-05|OPEN(unverified-CL)
+G31|P1|Wiring or proof question|Enforce justification beyond edge vocabulary|BOK item 44, lines 17785-17794 | SpecGraph §7|The validation vocabulary includes argumentation labels. No other Python ARGUES_DEFECT adjudication path surfaced.|apps/specgraph-foundry/src/specgraph_foundry/compiler/shacl_validation.py (lines 120-128)|Authority graph → justified requirements → executable nodes|SD12-RP-04|OPEN(unverified-CL)
+G32|P1|Code observation|Issue a durable readiness certificate|BOK item 44, lines 17796-17811 | SpecGraph §8|The builder returns ready states and a graph fingerprint. Readiness uses incoming edges alone. A readiness table exists, but no Python certificate producer surfaced.|apps/specgraph-foundry/src/specgraph_foundry/compiler/execution_dag.py (lines 179-197,270-288)|Execution export → downstream execution claim|SD12-AF-07|OPEN(unverified-CL)
+G33|P1|Wiring or proof question|Bind execution to the ordered pass history|BOK item 44, lines 17822-17826 | SpecGraph §10|There is a replay log and manifest. I did not establish downstream persistence and invalidation of an execution attempt on mismatch. This is a proof gap.|apps/specgraph-foundry/src/specgraph_foundry/compiler/compiler_replay.py (lines 19-50)|Export bundle → execution attempt|SD12-RP-03|OPEN(unverified-CL)
+G34|P1|Code observation|Distinguish Jira results from unavailable service|BOK item 64, lines 54628-54634 | B-HARVEST-005|fetchOpenIssues always returns an empty list and quota starts as a fixed allowance.|src/main/kotlin/atropos/datacenter/harvester/sources/JiraIssueSource.kt|UnifiedPollingDaemon → JiraIssueSource|SD12-HV-02|OPEN verified by AF-02 sham scan family (fetchOpenIssues constant empty)
+G35|P1|Code observation|Supply discussion evidence to the synthesizer|BOK item 64, lines 54553-54560 | DC-MGR-005|The Stack Overflow source always returns an empty list. No discussion or reproduction steps can arrive from it.|src/main/kotlin/atropos/datacenter/harvester/sources/StackOverflowIssueSource.kt (lines 10-15)|Issue source → MultiSourceHarvestSynthesizer Related SD12-HV-02|SD12-HV-02|OPEN verified by AF-02 sham scan: StackOverflowIssueSource.fetchOpenIssues returns emptyList
+G36|P1|Code observation|Require a real handoff receipt|BOK item 64, lines 54618-54627 | B-HARVEST-004|pushPatchAndOpenPR constructs a URL ending in pull/1. No operation confirms creation. Older automatic outreach and reward language conflict with SD12 queue and reward rules.|src/main/kotlin/atropos/datacenter/harvester/NonDestructiveHandoffService.kt (lines 9-23)|SD12 consent and PR pool → handoff service|SD12-HV-01, SD12-HV-05, SD12-HV-06|OPEN verified by AF-02 sham scan: NonDestructiveHandoffService ignores triageResult
+G37|P1|Code observation|Gate actual mutations before write or compile|BOK item 71, lines 60434-60469 | DC-TEL-151|The only main-source invocation found for simulateProposal constructs a fixed p1 proposal in verifyTypesAreBound. The repair loop writes without consulting it.|src/main/kotlin/atropos/core/telemetry/NeurodevelopmentalSubstrateWiring.kt (lines 85-117)|Mutation proposal → predictor → staging and compiler|SD12-AF-03, SD12-AF-04|OPEN(unverified-CL)
+G38|P1|Code observation|Measure prediction error against actual diagnostics|BOK item 71, lines 60484-60492 | DC-TEL-152|The implementation compares signature characters and assigns two fixed scores from a hash mismatch. The book calls for AST distance, graph context and a prediction residual.|src/main/kotlin/atropos/datacenter/atoms/predictive/VirtualSensoryPredictor.kt (lines 24-78)|Compiler diagnostics → measureSurpriseResidual → reward updates|SD12-AF-04, SD12-HV-01|OPEN(unverified-CL)
+G39|P1|Code observation|Reject contextless records before admission|BOK item 71, lines 60893-60905 | DC-TEL-203|proposeEdge adds both endpoints to admittedAtoms before checking the threshold. hasSufficientConnectivity is separate. No main-source call to either method outside the class surfaced.|src/main/kotlin/atropos/datacenter/atoms/synaptic/ContextualBindingGraph.kt (lines 28-62)|TelemetryRingBuffer admission → ContextualBindingGraph|SD12-AF-03, SD12-AF-04|OPEN(unverified-CL)
+G40|P1|Code observation|Write the specified columnar shards|BOK item 71, lines 61046-61055 | SD11 §1.2|toParquetRow copies a map. The inspected streamer writes JSONL. A typed Parquet writer with the specified encodings was not established for this path.|src/main/kotlin/atropos/datacenter/shipper/DatasetTranslator.kt (lines 8-15)|Approved records → DatasetTranslator → private shard writer|SD12-HV-04, SD12-HV-07|OPEN(unverified-CL)
+G41|P1|Code observation|Verify stored content after shipment|BOK item 71, lines 61213-61220 | SD11 §6.1|The backup check accepts a matching ID and the primary check accepts HTTP success. Neither compares returned record bytes to the expected root. The harvest service hashes a concatenated string.|src/main/kotlin/atropos/datacenter/storage/ NeurodevelopmentalTelemetryStreamer.kt (lines 152-180)|Shard writer → verification readback|SD12-HV-07, SD12-AF-07|OPEN(unverified-CL)
+G42|P1|Wiring or proof question|Derive step labels from evidence|BOK item 71, lines 61061-61088 | SD11 §2|A sample process-supervision step is initialized with literal scores. The record type does not establish a working rollout or witness producer.|src/main/kotlin/atropos/core/telemetry/NeurodevelopmentalSubstrateWiring.kt (lines 102-115)|Step boundaries → verified rollout outcomes → process labels|SD12-TT-05, SD12-HV-04|OPEN(unverified-CL)
+G43|P1|Wiring or proof question|Preserve truncation and rollout values in trajectories|BOK item 71, lines 61098-61121 | SD11 §3|The model stores flags and advantage values. The inspected wiring constructs an example. Live bootstrapping, policy log probabilities and persisted targets remain unproved.|src/main/kotlin/atropos/datacenter/atoms/prm/ ReinforcementLearningTransitionAtom.kt (lines 12-25)|Rollout end → advantage calculation → shard writer|SD12-HV-04, SD12-AF-04|OPEN(unverified-CL)
+G44|P1|Wiring or proof question|Record a measured wave value|BOK item 62, lines 51994-52004 | DC-DOP-019|The named class emits metadata and payload fields. Its name and atom ID did not surface outside its file in main Kotlin. No wave-boundary recording path was established.|src/main/kotlin/atropos/dopamine/signals/ValueFunctionSnapshot.kt (lines 17-54)|AutonomousWaveOrchestrator → RewardPenaltyStore|SD12-TT-05, SD12-AF-03|OPEN(unverified-CL)
+G45|P1|Wiring or proof question|Measure spawn depth and parallel fraction|BOK item 62, lines 52448-52459 | DC-TEL-031|The default payload is empty and reward is a descriptive string. No main Kotlin reference outside the declaration file surfaced for the name or ID.|src/main/kotlin/atropos/datacenter/atoms/ SubAgentSpawnDepthAndAmdahlFraction.kt (lines 17-54)|Worker synthesizer and partition manager → telemetry|SD12-TT-05, SD12-AF-04|OPEN(unverified-CL)
+G46|P1|Code observation|Measure server health through a handshake|BOK item 60, lines 51036-51046 | ADD-MCP-001|The probe checks enabled state and command shape, measures those checks and assumes one active tool. It never asks for initialize or tools/list.|src/main/kotlin/atropos/core/integration/McpHealthProbeSupervisor.kt (lines 29-71)|Host startup → probeServerHealth|SD12-TT-07, SD12-AF-02|OPEN(unverified-CL)
+G47|P1|Code observation|Remove tools belonging to each failed server|BOK item 60, lines 51036-51046 | ADD-MCP-001|The filter ignores its tool parameter and searches the full health map for any usable server. A healthy neighbor can keep a dead server’s tools visible.|src/main/kotlin/atropos/core/integration/McpHealthProbeSupervisor.kt (lines 102-107)|Product tool list → filterUsableTools → context builder|SD12-TT-07|OPEN verified: filterUsableTools ignores tool param (also AF-02 sham hit)
+G48|P1|Code observation|Complete the desktop navigation and action surface|BOK item 25, lines 5975-5981 | Desktop prose|The Compose window renders platform, health, capabilities and Refresh. The specified 16 navigation parents, tabs, governance tree, DAG and jobs table are absent from this entry surface.|desktop/src/main/kotlin/atropos/desktop/DesktopSurface.kt (lines 39-65)|DesktopApplication → DesktopSurface|SD12-TT-12|OPEN(unverified-CL)
+G49|P1|Code observation|Connect desktop to an independent live daemon|BOK item 50, lines 20855-20863 | SD7-T-090|launch prints a connected message. It does not open a stream. The separate Compose window reads platform status. A live daemon subscription was not demonstrated.|src/main/kotlin/atropos/desktop/ComposeDesktopTarget.kt (lines 10-18)|Desktop launcher → SSEBridgeProtocol → desktop state|SD12-TT-12, SD12-AF-02|OPEN(unverified-CL)
+G50|P1|Code observation|Count buffered bytes under partial drains|BOK item 61, lines 51478-51483 | SD7-T1-TEL02|The counter uses payloadJson.length, which counts UTF-16 code units. Draining at most 500 resets the entire byte count even when records remain.|src/main/kotlin/atropos/core/telemetry/TelemetryRingBuffer.kt (lines 43-55,82-94)|Telemetry ingestion → offer → flushInternal|SD12-AF-04|OPEN(unverified-CL)
+G51|P1|Code observation|Keep unacknowledged records through write failure|BOK item 61, lines 51478-51483 | SD7-T1-TEL02|A drained batch is written as JSONL. The catch block neither restores it nor logs a skip on that path. Direct spool errors are also swallowed.|src/main/kotlin/atropos/core/telemetry/TelemetryRingBuffer.kt (lines 82-107)|TelemetryRingBuffer → durable spool → ingestion receipt|SD12-HV-04, SD12-AF-07|OPEN(unverified-CL)
+G52|P1|Wiring or proof question|Bind reward calculations to live outcomes|BOK item 71, lines 61120-61143 | SD11 §4|The calculator has arithmetic, but the only evaluateReward call found in main Kotlin passes a fixed permanent fix with two edges in verifyTypesAreBound. This does not prove recorded rewards use it.|src/main/kotlin/atropos/core/telemetry/NeurodevelopmentalSubstrateWiring.kt (lines 115-132) SD12 CROSS-REFERENCE | PLANNED WORK, COMPLETION UNVERIFIED SD12-TT-01 | Test suite stabilization | SD12 lines 86–115 If `compileTestKotlin` runs on any commit, it must succeed with zero errors, and no test may be skipped, ignored or excluded to achieve that. Red first A manual dispatch of `changed tests` on the current branch fails at step “compile all tests”. Record that run ID before any fix. Done The same workflow, dispatched on the fixing commit, passes the compile step. Every other required workflow is green.|Verified outcome → bounded calculator → trajectory writer|SD12-AF-04, SD12-HV-01|PARTIAL: close reward 0.0 on branch (was -1.0); live-outcome binding open
+
+== 2. AG P0 FALSE-GREEN / SHAM / MOCK (32) | #|file|defect|AG SD12 mapping|CL status
+1|VerifiedCompletionGate.kt & L241-L246|Wraps MutationTestingOracle.evaluateMutationScore(...) in runCatching { ... }.getOrDefault(1.0) — swallows VerificationException (including score < 0.85 and baseline failure!) and returns 1.0 (PASS). isPhase100Admitted() is a substring check (contains("specHash") && contains("smtProofsHash") && contains("confidenceHash")).|SD12-AF-02, SD12-AF-08, SD12-TT-07|PARTIAL on branch: getOrDefault(1.0) removed (TT-07); isPhase100Admitted substring check OPEN verified
+2|ProductionSymbolOrphanAuditor.kt|auditSymbolCallers() never inspects callers; unconditionally returns orphanedSymbolsList = emptyList(), auditPassed = true. Unreachable from BackendDoctor.|SD12-AF-03|FIXED on branch (AF-03): real caller audit, wired into Auditor
+3|FinalConvergenceReleaseGate.kt|Hardcodes fake SHA-256 hashes (including empty-string SHA-256 e3b0c44..., 9b71d22..., ca97811...) and static byte sizes without reading release artifacts on disk.|SD12-RP-03 (partial) — NO dedicated release-hash check atom|OPEN verified
+4|SystemicSealAuditGate.kt|verifySystemicSealManifest() constructs an unused list and returns instances.isNotEmpty(); auditAllDocuments() checks content.contains(symbol) across src/main/kotlin/, self-matching SystemicSealAuditGate.kt itself.|SD12-AF-02, SD12-AF-03|OPEN(unverified-CL)
+5|src/main/kotlin/atropos/core/orchestration/SystemicOrphanDoctor.kt (L36, L41)|wireAll() uses \|\| true (sentryWired = ...isFailure \|\| true, previewWired = ...isSuccess \|\| true). Only called in AutonomousDeploymentSeam.wireOrphanSubsystems(), not AutonomousWaveOrchestrator.init().|SD12-AF-02, SD12-AF-03|OPEN verified (|| true x2)
+6|GovernedCompileGate.kt|handleRebaseInvalidation() is a stub (if (casDiverged) return true else return false, purges zero evidence). verifyDualOracleDifferential() hardcodes val secondaryVerificationPassed = true (L142). verifyWithAssuranceFallback() only appends text on timeout — runs no fuzzer or priority penalty.|NO — new atoms needed (rebase cache purge, dual-oracle, tri-state solver fallback)|OPEN verified (secondaryVerificationPassed = true)
+7|src/main/kotlin/atropos/core/neurosymbolic/SmtEquivalenceProver.kt (L30–73)|SHA-256 hashes input files/strings and unconditionally returns SmtProofResult(discharged = true). Never invokes Z3, Dafny, or JPF.|NO — new atom needed|OPEN verified (discharged = true x3)
+8|src/main/kotlin/atropos/core/verification/Z3SolverBridge.kt (L89–103)|evaluateDeductivelyFallback() returns SmtResult.Sat for any query containing (set-logic or (check-sat) when z3 binary is missing or fails to launch.|NO — new atom needed|OPEN verified (fallback Sat)
+9|4 AST→SMT Translators (KotlinAstToSmtTranslator, TypeScriptAstToSmtTranslator, PythonAstToSmtTranslator, RustMirToSmtTranslator)|All 4 are 23–28 LOC hardcoded stubs ignoring their input AST/MIR and returning fixed SMT boilerplate.|NO — new atoms needed|OPEN(unverified-CL)
+10|src/main/kotlin/atropos/core/neurosymbolic/TlcModelCheckerHarness.kt (L39–96) & TlaAlloyGenerator|Never spawns tlc2.TLC. String-matches "ZeroDeadlockSafety", "EventualTerminationLiveness", "Deadlock detected"; fabricates stateCount = min(depth * workers * 128L, maxStates). TlaAlloyGenerator emits static INIT/ACTIVE/TERMINATED template with CapIsolationSafety == TRUE.|NO — new atom needed|OPEN(unverified-CL)
+11|src/main/kotlin/atropos/core/verification/ConcolicPathInversion.kt (L1–90)|Zero AST visitor, zero runtime branch tracer, zero Z3 call. Parses !-prefixed lines into hardcoded (declare-const x Real)(declare-const y Real) and always returns coversNewBranch = true.|NO — new atom needed|OPEN verified (coversNewBranch = true)
+12|ChaosDigitalTwinRunner, ChaosWorkloadDriver, ClockLatencyChaosInjector, HeapResidualEvaluator|Pure synthetic loops/string parsers (ChaosDigitalTwinRunner runs digest.update(i.toByte()) with hardcoded errorCount = 0; HeapResidualEvaluator defaults unreferencedResidual = 0L, so evaluate("") == true).|NO — new atoms needed|OPEN(unverified-CL)
+13|ZeroEntropyAttestationVerifier.kt (L37–46) & ZeroEntropyCertificateEmitter.kt (L49, L73–77)|ZeroEntropyAttestationVerifier hardcodes SHA-256 of constant strings — and SafeJarSwapGate.promote() (L57) calls it! validateProofBundle() only checks content.contains("\"validatable\": true"). L49 mislabels execution receipts as "urn:atropos:proof-carrying-code:v1".|SD12-RP-03 (partial) — NO atom for JAR swap attestation fix|OPEN verified (SafeJarSwapGate still calls ZeroEntropyAttestationVerifier)
+14|src/main/kotlin/atropos/core/ops/DeploymentOps.kt (VercelDeploymentDriver, NetlifyDeploymentDriver, L177–259)|Default to "token-mock"/"site-mock" and return CloudDeploymentResult(success=true, httpStatusCode=200) with fabricated URLs and zero HTTP uploads/polling. CloudDeploySanitizer is never called by either driver.|NO — new atoms needed|OPEN(unverified-CL)
+15|src/main/kotlin/atropos/core/toolchain/drivers/DatabaseContainerMockSandboxDriver.kt (L181–215)|applySupabaseMigrationWithRls() never POSTs to api.supabase.com and omits {DDL} from returned BEGIN; ... COMMIT; string. DatabaseDialect lacks BIGQUERY.|NO — new atom needed|OPEN(unverified-CL)
+16|DataAuditor.kt|Defaults missing process_supervision_density to 1.0 (L42); injects dummyQuota = ApiQuotaState(platform, 4998, 0, false) (L57); hardcodes vote5 = APPROVE without calling harvestSynthesizer (L61–66). Also misses SD11 hasSufficientConnectivity & rewardFactorsValid.|SD12-AF-09 (dedupe only) — NO atom for real auditor inputs/predicates|OPEN verified (dummyQuota, vote5)
+17|ContentAddressableStorageMerkleValidator.kt (85L)|KDoc claims n-gram + MinHash LSH decontamination; actual code is substring match on "swe-bench" \| "humaneval" \| "devbench" \| "mbpp".|SD12-HV-03 (quarantine concept only) — NO atom for real MinHash LSH|OPEN(unverified-CL)
+18|Wave1TestSuiteGenerator.kt (L25–118)|Emits tautological property tests (sample == sample, value <= Int.MAX_VALUE && value >= Int.MIN_VALUE) and sets verifiedFailsOnStub = testFiles.isNotEmpty() without executing tests against a stub.|SD12-AF-05, SD12-TT-07|DETECTED by AF-05 for engine-generated tests; Wave1TestSuiteGenerator itself OPEN
+19|MutationTestingOracle.kt (214L) & MutationInjectionEngine.kt (42L)|Regex line mutation (not AST), samples max 10 random lines, replaceFirst only, emits uncompilable mutations (return Unit // ), lacks specificity / correctVariants.|SD12-TT-07|PARTIAL on branch: specificity added (TT-07); regex mutation + 10-line sample remain
+20|AtomSynthesisWorker.kt (L36–89) & AstSurgicalPatcher.kt (L84–105)|synthesize() returns static success string without calling cascade/worktree/compile gate. repairNode() sets "// Repaired node ..." and returns success = true. spliceNode() drops the entire rest of the file except package + imports + replacement.|NO — new atoms needed|OPEN(unverified-CL)
+21|AutonomousWaveOrchestrator.kt (L152–158) & core/contract/ContractLatticeSynthesizer.kt (L84–199)|Hardcode 1-node (node-1) / 2-node boilerplate DAGs (entities table) instead of synthesizing from SpecGraph atoms. execute(request) skips Wave1TestSuiteGenerator.|NO — new atoms needed|OPEN(unverified-CL)
+22|RemoteBenchmarkOrchestrator.kt|Never calls ghaDispatcher; fabricates total=300, passed=(completed*0.85), "mut-0.98", "chaos-pass", "1.000".|NO — new atom needed|OPEN(unverified-CL)
+23|ReproducingTestSynthesizer.kt & FederatedIssueSolveCoordinator.kt|Dummy reproducer (raise AssertionError(...)), simulated default runner, verifyPatchEliminatesBug ignores patch diff, stepSynthesize emits dummy # patched logic resolving $issueId.|NO — new atoms needed|OPEN verified
+24|QueueInterruptCoordinator.kt|Persists freeze JSON, but executeSoftInterrupt & executeHardInterrupt only append ledger entries and return true without halting queues or sending SIGKILL.|NO — new atom needed|OPEN(unverified-CL)
+25|NeuralMemoryDopamineSync.kt|pushDopamineSync only calls airGapGuard.assertNetworkCallPermitted and returns true with zero HTTP upload.|NO — new atom needed|OPEN(unverified-CL)
+26|DynamicIssueRouter.kt & CrossProviderCritiqueEngine.kt|DefaultQuotaClient always returns true/null; dispatchAudit only counts lines locally (zero second-provider call). Both unwired from AutonomousOrchestrator.|NO — new atoms needed|OPEN verified (CrossProviderCritiqueEngine)
+27|CommandSecondaryDispatcher.kt (L242+)|/swarm prints "swarm endpoint is not bound"; fake-success stubs for /compact, /batch, /simplify, /map, /lint, /rewind, /rollback, /repo status, /session teleport/fork/clear.|SD12-AF-02 (catches stubs, does not implement or hide commands)|OPEN(unverified-CL)
+28|apps/web/src/components/ide/ast-visualizer.tsx (L96), vercel-deploy-guard.ts, VisualCompareBinding, FactoryLivePreview|ast-visualizer ignores code prop and renders SAMPLE_AST; vercel-deploy-guard.ts stubs all checks to true; VisualCompareBinding uses placeholder text boxes + fake hash; FactoryLivePreview hardcodes initial sha256.|SD12-AF-02, SD12-TT-12|OPEN(unverified-CL)
+29|DataDirector.kt (58L) & DatasetTranslator.kt (17L)|ARROW_LAKEHOUSE and LOCAL_PARQUET return true stubs; DatasetTranslator.toParquetRow() returns record.toMap().|NO — new atoms needed|OPEN(unverified-CL)
+30|AutonomousIssueTriagePipeline.kt, NonDestructiveHandoffService.kt, JiraIssueSource.kt|Canned "// Minimal surgical patch", dummy PR URL "https://github.com/$forkRepo/pull/1", stubbed Jira fetcher.|SD12-HV-03, SD12-HV-05 (partial)|OPEN(unverified-CL)
+31|MacOsSeatbeltShim.kt (L19–39) & TermuxProotShim.kt (L33–51)|MacOsSeatbeltShim.wrap() ignores generateProfile() and runs (allow default); TermuxProotShim omits read-only root binding and isn't called by BoundedProcessRunner.|NO — new atoms needed|OPEN(unverified-CL)
+32|Misc. Hollows & Hardcodes|DloiSecurityLattice.kt (prepends 4 // comment lines); Sd5HumanIntentInvariants.kt (48 placeholders, checks id.startsWith("INV-")); AssetKernelAdapter.liveComplete() (always returns Queued); BrowserActuator.capture() (returns UNSUPPORTED); CausalImpactGraph.kt (readGraph() returns empty Graph()); HybridReplication.replicate() (empty); ArchitectureComplianceChecker.lintPresentation() (empty); AndroidSdkDriver.validateFilesystem() (empty); CostPeekModalRenderer (hardcoded 60 req/min, 100_000 tok/min, FREE_LOCAL); PlatformWire.evaluateThermalPacing() (hardcoded 35.0°C / 80%); AppDeploymentService.produceOciImage() / packageLocalDist() / emitZeroEntropyProof() (dummy strings/hashes); TreeSitterGrammarBridge.parseTreeForLanguage() (ignores language); McpToolBudgetGuard (ignores maxCharacterLimit = 4000); McpArchitecturePolicyTest (string check only).|NO — new atoms needed (except SD12-AF-02 detects hollowness)|OPEN(unverified-CL)
+
+== 3. AG SPEC CONFLICTS / REGRESSIONS (23) | #|location|conflict|AG SD12 mapping|CL status
+1|RepositoryConsentGate.kt (L62–68) & AutonomousIssueHarvesterService.kt|Fail-open: authorizes any public owner/repo containing /, blocks operator repos (mjmichaelware/, MichaelAPWare/), injects marketing spam ("Supercharge $repo with Atropos & SpecGraph Foundry"), still applies -1.0 close penalty and fixed +5.0 merge reward locally (SD12 cites 189739f4 changing close to 0.0), and embeds Base64-encoded competitor tokens.|SD12-HV-01, SD12-HV-05|FIXED on branch: allowlist+opt-in, marketing removed, close reward 0.0 (AG read main, not branch)
+2|HuggingFaceShipper.kt (116L)|Zero dataset visibility check (could ship to public repo), zero installation opt-in check, zero RedactionFilter PII stripping, hardcoded repoId = "mjmichaelware/Atropos-Dopamine", O(N²) re-download & re-upload of entire telemetry/telemetry.jsonl per batch, raw JSONL Base64 instead of Zstd Parquet.|SD12-HV-07 (visibility/opt-in/PII only — O(N²) + Parquet need new atom)|PARTIAL on branch: datacenter/atoms/HuggingFaceShipper deleted (AF-09); visibility/opt-in/PII = SD12-HV-07 open
+3|apps/web/src/app/(app)/settings/page.tsx|Eye toggle flips input to type={visible ? 'text' : 'password'}, exposing full plaintext API keys instead of max 4+4 masking (SD10 §18).|SD12-TT-12 (partial) — NO dedicated secret-mask check|OPEN(unverified-CL)
+4|apps/web/src/app/layout.tsx (L13–16), splash-intro.tsx (L86,93), landing-hero.tsx (L86–93)|Still branded "SpecGraph Foundry" / "SpecGraph" instead of ATROPOS (ADD-W-026).|NO — new atom needed|OPEN(unverified-CL)
+5|apps/web/src/app/page.tsx|Redirects / straight to /files (SovereignIdeWorkstation) when Supabase URL is unset/non-prod, violating F-WEB-002 session-first home. Also files/page.tsx hardcodes projectId="atropos-workspace".|NO — new atom needed|OPEN(unverified-CL)
+6|.atropos/config/mcp-catalog-harness.json|github, filesystem, and playwright (pointing to @modelcontextprotocol/server-puppeteer) have "defaultEnabled": true, violating ADD-MCP-004.|NO — new atom needed|OPEN verified (3 servers defaultEnabled true)
+7|app/src/main/java/com/atropos/android/app/MainActivity.kt (534L)|Preloads ATROPOS sampleFileTree + Main.kt on fresh install, ~1.25s splash with no Enter button gate, hardcodes 127.0.0.1:4317, empty no-op callbacks for onOpenVercelProduction & onSaveBridgeSettings, puts SpecGraph in primary 6-tab bottom nav, instantiates unused DirectInProcessEngineBridge.|SD12-TT-12 (partial) + OPEN owner decision #1|OPEN(unverified-CL)
+8|PlatformAdapter.kt (L24) & SettingsScreen.kt (L193)|Hardcoded "/data/data/com.termux/files/usr/bin" (ATOM-PLT-010 violation) and Termux-specific wording on Android Settings.|NO — new atom needed|OPEN(unverified-CL)
+9|NeurodevelopmentalTelemetryStreamer.kt (L35–36)|Hardcoded fallback Supabase URL (https://waudepuafstactavvfek.supabase.co) and dummy JWT (...dummy).|NO — new atom needed|OPEN(unverified-CL)
+10|LatentOntologicalIndexer.kt (66L)|Implements computeCosineSimilarity() cosine-RAG fallback, violating HIG = 0.|NO — new atom needed|OPEN(unverified-CL)
+11|CompletionGateChecks.kt (L74) vs build.gradle.kts (L24)|Asserts Kotlin "1.9.24", while build.gradle.kts pins "2.0.20".|NO — new atom needed|OPEN verified (requires 1.9.24; build pins 2.0.20; always fails)
+12|ProviderOnboardingService.kt (L354–364)|Comment "no special local-only mode" weakens localOnly in ProviderPolicyGate vs RoutePolicy.|NO — new atom needed|OPEN(unverified-CL)
+13|BoundedDeterministicRewardCalculator.kt vs SD11 Phase 21|Uses Double (not BigDecimal), returns +1.0 for isPermanentFix (not +2.0 + log2(1 + Steps)), and omits relatedness(e) Tarjan SCC & novelty(e) terms.|SD12-AF-04, SD12-HV-01 (partial)|OPEN(unverified-CL)
+14|Math Dual (Item 58) outdated invariants still enforced|Strict monotonic Φ(t+1) < Φ(t) (VerifiedCompletionGate, TopologicalScheduler, SystemicSealAuditGate, ParetoDecisionEnvelope) and literal "I(M_A;M_B\|I)=0.000 bits" (SystemicSealAuditGate, ArchitectureComplianceChecker, SwarmMessageBus, AppProjectGenerator).|SD12-TT-05 (claims/glossary only) — NO migration atom|OPEN(unverified-CL)
+15|CapabilityEnforcer.kt (L31)|Returns null (allows ambient authority) when proposal.metadata["requiredCapabilities"] is omitted.|NO — new atom needed|OPEN verified (returns null when nothing required)
+16|File length caps (>350 soft / >500 hard)|Violations: AgentContextCollector.kt (544L), MainActivity.kt (534L), AnsiTerminalEngine.kt (502L), McpHostManager.kt (494L), CommandRouter.kt (488L), BridgeRoutes.kt (481L), SelfHostCommand.kt (462L).|SD12-AF-01 (gate + ratchet; decomposition work remains)|GATE FIXED (AF-01 ratchet); decomposition OPEN, see section 7
+17|Manual JSON string construction (Rule 83/155)|Provider.kt buildOpenAiCompatiblePayload(), AdapterJson.kt buildChatRequest(), McpHostManager.kt remoteCall() still use StringBuilder + manual escape().|NO — new atom needed|OPEN(unverified-CL)
+18|SourceAuthorityLaw.kt & Phase20ProposalGate.kt|Still bound to docs/source/; Phase20ProposalGate accepts any non-blank operatorSignature with no SoD or 6-field completeness enforcement.|SD12-RP-04, SD12-RP-06|OPEN: SD12-RP-04/06 not yet built
+19|SupabaseDashboardGatekeeper.tsx|Checks session.user existence only; ignores requiredRole (owner/operator).|NO — new atom needed|OPEN(unverified-CL)
+20|SixAnswersPanel.tsx vs AndroidSovereignShell.kt|Conflicting 6-answers tuples (objective/currentOperation/reasoning/progress/nextAction/evidence vs PROBLEM/APPROACH/INVARIANTS/CHANGES/VERIFY/CONFIDENCE).|SD12-TT-12 (partial)|OPEN(unverified-CL)
+21|StorageSupervisor.retentionTierLaw()|Defaults kPromotions = 5 vs SD7 spec K = 10, returns text only.|NO — new atom needed|OPEN(unverified-CL)
+22|apps/specgraph-foundry/.../compiler/execution_dag.py|Emits only CONTRACT nodes (not IMPLEMENTATION/VERIFICATION) and silently breaks cycles via _break_cycles() (conflicts with plan_synthesis.py).|NO — new atom needed|OPEN(unverified-CL)
+23|Minor bugs / drift|AuthorityAttestor.kt L44 (attest() hashes UTF-8 string vs reattest() hashes raw bytes); AgentContextCollector.kt & DagNodeShellExecutor.kt fall back to repoRoot (.getOrDefault(repoRoot)) and BoundedProcessRunner falls back to user.dir; NodeSynthesisResult is a data class not sealed class (SD7-F-080); DloiService (document#section@Lstart-end) vs OntologicalAddressRouter (domain.category.leaf); AppProjectGenerator tombstoned but AppFactoryRouter & WaveBatchExecutionCoordinator still call safeName/branchName.|NO — new atoms needed|OPEN(unverified-CL)
+
+== 4. AG DUPLICATE OWNERS (11) | #|responsibility|paths|risk|CL status
+1|RewardPenaltyStore (3x)|dopamine/store/RewardPenaltyStore.kt, core/autonomy/RewardPenaltyStore.kt, core/dopamine/DopamineRewardSystem.kt|Explicitly named in SD12-AF-09|FIXED on branch (AF-09): single owner core/autonomy/RewardPenaltyStore
+2|DataAuditor (2x)|datacenter/auditor/DataAuditor.kt, datacenter/atoms/DataAuditor.kt|Explicitly named in SD12-AF-09|FIXED on branch (AF-09): datacenter/atoms/DataAuditor deleted
+3|Data Center DTO Atoms (3x)|datacenter/atoms/{HuggingFaceShipper,DatasetTranslator,FingerprintBinder}.kt vs datacenter/shipper/* & datacenter/fingerprint/*|Boilerplate DTO stubs shadowing real owners|OPEN(unverified-CL)
+4|ContractLatticeSynthesizer (2x)|core/contract/ContractLatticeSynthesizer.kt, core/orchestration/ContractLatticeSynthesizer.kt|Orchestration copy still emits hardcoded language templates!|OPEN(unverified-CL)
+5|TerminalMirrorSocketServer (2x)|bridge/ipc/TerminalMirrorSocketServer.kt (5-byte opcodes, no RFC 6455, no 15s ping) vs bridge/web/TerminalMirrorSocketServer.kt (RFC 6455, no 5-byte opcodes, unreachable from Main.kt)|Neither satisfies both specs|OPEN(unverified-CL)
+6|Android UI Roots (2x)|app/ (active Gradle build) vs apps/atropos-android/ (excluded from settings.gradle.kts, uncompiled/unreachable)|Blocked on Open Decision #1|OPEN(unverified-CL)
+7|MCP Host Managers (2x + 3 helpers)|McpHostManager.kt (policy/territory/evidence gated) vs GenericMcpHostManager.kt (bypasses gates!), plus overlapping McpHealthProbeSupervisor, CommunityServerPolicyGovernor, McpRegistryDiscoveryService, McpTransportSecurityInterceptor|Security bypass via GenericMcpHostManager|OPEN verified: GenericMcpHostManager present
+8|Activity Monitors (2x)|AppDeploymentService.kt (CopyOnWriteArrayList ActivityMonitor) vs EventJournalService/RunObserver|Violates "no second event system"|OPEN(unverified-CL)
+9|Restore Vectors (2x)|UnifiedRestoreVector.kt (13 fields, unused except dummy in SystemicSealAuditGate) vs ExactHashRestoreVector in RestartCoordinator.kt (6 fields, hardcoded strings)|Breaks exact-hash restart continuity|OPEN(unverified-CL)
+10|Sealed Result Types (2x)|PartitionSynthesisResult vs SynthesisResult; DeploymentResult vs CloudDeploymentResult|Seal types defined & unused|OPEN(unverified-CL)
+11|Command Taxonomies (2x)|CommandRegistry.kt (12 categories) vs HierarchicalCommandTaxonomy.kt (8 categories)|Divergent help/trie/Android categories|OPEN(unverified-CL)
+
+== 5. AG BOK ITEM MATRIX (items 1-72) | item|requirement|AG status|AG gap|AG SD12 mapping
+1|Lakehouse DLOI Master Address Map (000–629, SQLite ast_symbol_graph, HIG=0, corpus files)|SPEC_CONFLICT / MISSING|OntologicalAddressRouter (29L) only parses ints; no SQLite ast_symbol_graph or UnixDomainSocketBridge. DloiService uses incompatible doc#section@Lstart-end. LatentOntologicalIndexer implements cosine-RAG (HIG=0 violation). Corpus ATROPOS_*.txt absent from tracked tree.|NO — separate owner doc per SD12 End Notes (lakehouse)
+2|Multi-Platform Migration (core/ KMP, shared-ui/, server/, iOS, GraalVM, .deb/Homebrew/Scoop)|PARTIAL/STUB / MISSING|core/build.gradle.kts configures jvm() only (business logic still in root src/main/kotlin/atropos/core/). shared-ui/, iosMain, server/src/main/kotlin/atropos/server/Main.kt, .deb/Homebrew/Scoop packaging (packageInstallers empty doLast) all MISSING. desktop/DesktopSurface.kt is 65L minimal card.|NO — new atoms needed
+3–4|GCP Project IDs & Drive Upload Runbook|PARTIAL/STUB|Legacy Python scripts moved to ops/legacy-root/. In-engine StorageSupervisor.coldTierAdapterStatus() returns a hardcoded string with no real Drive upload.|SD12-RP-02 (Drive backups concept)
+5|Core Architecture Factory Manifest|MISSING (superseded)|Legacy core/swarm/DirectorOrchestrator.kt & WorkerCodeSynthesizer.kt absent; superseded by core/director/, core/hierarchy/, cli/ui/, apps/web/.|Superseded
+6|Machine State Handoff v2.0.0_RC1 (E(Δ)=0, AST TED, 3-node swarm, RLHF prompt auto-tune, 5TB NDK mmap, SMC sampling)|PARTIAL/STUB / MISSING|CodebaseDeltaTreeTracker uses line-hash TED (not Tree-sitter AST). /swarm stubbed "swarm endpoint is not bound". No closed-loop temperature/topP/fewShotExamples auto-tuner. CloudLakehouseSyncEngine is local CAS only (5TB NDK mmap superseded by 2 GiB/5 GB rule). SMC branching program sampling MISSING.|NO — new atoms needed (except SD12-HV-04 trajectories)
+7–8|sqlite-vec + 1024-tok chunker + success_weights.db + jline|PARTIAL/STUB|No sqlite-vec driver or success_weights.db (rewards written to .atropos/verification/rewards.tsv). RawKeyReader replaces jline (intentional).|NO — new atom needed
+9–10|Baseline Source Export & Build Tree Snapshot|IMPLEMENTED|Evolved far past baseline.|N/A
+11–17|Termux Batch Rules 1–169 (file caps, no placeholder green, no manual JSON, explicit API/ABI, compat scan)|PARTIAL/STUB / SPEC_CONFLICT|Rule 62 LOC caps violated (7 files >460L, 3 >500L). Rule 66 violated by CommandSecondaryDispatcher stubs. Rule 83/155 violated by manual JSON in Provider.kt, AdapterJson.kt, McpHostManager.kt. Rules 86–87 (explicitApi(), checkKotlinAbi) MISSING from build.gradle.kts.|SD12-AF-01 (LOC), SD12-AF-02 (stubs); NO atom for JSON/ABI
+18–20|Free-First API Grid (25–33 providers, SQLite QuotaLedger, adapters, queue)|PARTIAL/STUB / SPEC_CONFLICT|33 descriptors & routing exist. Gaps: QuotaLedger uses TSV (not SQLite); AssetKernelAdapter.liveComplete() always returns Queued; BuildKernelAdapter falls back to LocalFallbackDataInfraAdapter; ProviderOnboardingService L354–364 weakens localOnly.|NO — new atoms needed
+21–23|Shell bridge, tabs, pinch-zoom reflow, provider doctor, hide broken commands|IMPLEMENTED (minor gap)|Core shell/reflow/doctor work. Rule 12 violated by broken/stubbed /compact, /batch, /simplify, /map, /lint, /rewind, /rollback, /swarm.|SD12-TT-12 (partial)
+24|Core Synthesis (decoupling, 8-level hierarchy, context attestation, 13 canonical verbs, 74-item list)|PARTIAL/STUB|ArchitectureComplianceChecker.lintPresentation() is empty; L3 VP/L4 Manager/L5 Specialist lack automated multi-tier dispatch. CanonicalVerb.kt says "NOT WIRED — awaiting contract/ module".|SD12-AF-01 (decoupling); NO atom for contract/ or multi-tier dispatch
+25|Visual Design System & 4-Surface Architecture (contract/, 150 OperationRegistry routes, 16 unified views)|PARTIAL/STUB / MISSING|contract/ module MISSING; BridgeRoutes exposes ~30 curated routes (not auto-generated ~150 + verb/noun query). DesktopSurface.kt (65L) has 1 card, not 16 views. Web HOE_DELTA_REGISTER marks approvals history/writes/How?/9 bridge endpoints missing/partial.|SD12-TT-12 (budgets only)
+26|Long-Horizon Execution, Doc-to-DAG, Plugins, Phases 19–20, MusicMakerLM|IMPLEMENTED (core) / MISSING (proof)|Core planning/Phase 20/evaluation classes exist. InternalPlanningGraphService defaults CanonicalAtomProvider.NONE. MusicMakerLM proof workload MISSING.|NO — new atom needed
+27–28|HOE UI/UX Spec v1.0 & 100% Handoff v2|PARTIAL/STUB / SPEC_CONFLICT|CLI largely implemented (except UI-DELTA-CLI-009 corrupt queue handling). Web apps/web/src/lib/bridge/engine.ts still calls java -jar with READ_ONLY_COMMANDS instead of HTTP/SSE routes! Android push notifications (HOE-D08) & amorphic bindings (HOE-E01/E02/E05) incomplete.|SD12-TT-12 (partial)
+29|Afterthoughts, Delta Batches 1–3 & Storage Growth Addendum (UserIntentAuthority, GoalInvariantSet, UniversalDerivationGraph, ResearchBudget, ContextAssemblyManifest, MemoryPromotion, LeakageAccumulator, canaries, 17-item restore, R2 offload)|MISSING / PARTIAL/STUB|NlCanonicalizer, themes, StorageSupervisor (local) exist. MISSING: UserIntentAuthority.kt, GoalInvariantSet full math, 24-node/22-edge UniversalDerivationGraph, ObjectiveFidelityReport, ResearchBudget.kt (8-dim), ContextAssemblyManifest, MemoryPromotionDecision (S_m), CausalHypothesis/HypothesisDisputation, LeakageAccumulator (multi-turn), canary/honeytokens, HumanEscalationRequest predicate, 17-item restore (only 6 in ExactHashRestoreVector), DynamicPhaseSelection D(p), real R2/Drive cold offload, binary PDF/PNG attachment OCR, unique boot provider welcome.|NO — new atoms needed
+30|Open-Core, MCP Matrix, 40 Superiority Axes & Installer (get.atropos.dev, @atropos/cli, IDE extensions, 1st-party adapters)|PARTIAL/STUB / MISSING|install.sh works (raw GitHub URL, not get.atropos.dev). MISSING: npm @atropos/cli, hosted cloud ledger, GitLab/Linear/Jira/Slack/Discord/Datadog/SonarQube 1st-party adapters, published VS Code/JetBrains/Neovim extensions, majority of 40 superiority axes (Joule ledger, quota futures, disk entropy tax, vector clocks, time-travel replay, circadian autonomy, Vickrey auction, counterfactual replay, live shadow mode, regret dashboard). UiSymbolOrphanDoctor doesn't block builds.|SD12-AF-03 (orphan blocking); NO atoms for rest
+31|Core Engine Gap Map v2 (C1-*, C2-*, C3-*, C4-*, CONT-*, NS-*)|PARTIAL/STUB / DUPLICATED|C1-SB-01..03 partial (SelfHost live loop), C1-X1 open (488–502L files, empty lintPresentation), C3-P17 BrowserActuator.capture() UNSUPPORTED, C3-P19 duplicate ActivityMonitor, C4-IF-01..05 missing /developer/p20 & /developer/ledger, NS-01..06 no Ed25519 certs / empty CausalImpactGraph.|SD12-AF-01, SD12-AF-09 (partial)
+32 & 39|Advanced HOE + Surface/Backend DAG v1 / v1.2 Micro-Atoms|SPEC_CONFLICT / MISSING / DUPLICATED|S-001 conflicting 6-answers; S-002 Android exposes SpecGraph; S-003 hardcoded atropos-workspace; S-012 weak orphan check; B-009 action.yml & .github/workflows/atropos-verify.yml MISSING; B-011 duplicate GenericMcpHostManager; F-WEB-002 redirect conflict; F-AND-* duplicate Android shells + no-op callbacks.|SD12-AF-03, SD12-AF-09, SD12-TT-12 (partial)
+33|HOE UI/UX Gap Map v2 (HOE-A..F)|PARTIAL/STUB / SPEC_CONFLICT|Same Web redirect, Android SpecGraph nav & duplicate shell, and 6-answers tuple drift as Items 27–28/32.|SD12-TT-12 (partial)
+34|Residual Obligation DAG v3 (SD5#*, INV-001..048, ST-001..025, REGISTRY-FAILURE#*)|PARTIAL/STUB / MISSING|ProviderActivationService L286–291 still has Ollama fallback (SD5#A05); Sd5HumanIntentInvariants has 48 placeholder descriptions; TreeSitterGrammarBridge ignores language; SourceDocumentRegistry.kt & TermuxPathResolver.kt MISSING. (ST-001..025 & TokenIsolationVault & ConstraintSolverEvaluator implemented.)|SD12-RP-06 (SourceDocumentRegistry concept)
+35|Phase 20+ Architecture + Gap Map v2 (P20-L/LH/G/H/NS/S)|IMPLEMENTED (core) / MISSING (UI/cloud)|SelfImprovementLoop, Phase20GovernanceService, Phase20Authorization real & wired. Gaps: cloud R2 sync, 5-CAS byte-offset manifest, maximal-consistent proposal lattice solver, and /developer/p20 dashboard (P20-S01..S04) MISSING.|SD12-RP-04 (partial)
+36|Hierarchical Agent Research v0.9|IMPLEMENTED|Core HierarchyRegistry, DirectorService, TerritoryEnforcer, HrRouterService, AuditorService, CustodianService present.|N/A
+37|Phase 11 — Inside-Out Self-Build Handoff (SB-A/B/C)|PARTIAL/STUB|CommandRouter.kt still 488L; SafeJarSwapGate L57 calls sham ZeroEntropyAttestationVerifier.|SD12-AF-01 (LOC)
+38|Superiority Addendum — Novel Atom DAG (SUP.*)|IMPLEMENTED (mostly)|SUP.AUTH, SUP.UX, SUP.TERR, SUP.STOR, SUP.VERIF, SUP.NL largely real. SUP.INT BrowserActuator.capture() UNSUPPORTED; AuthorityAttestor attest() vs reattest() hash mismatch.|NO — minor fix atom
+40|Advanced HOE Addendum — Web DAG + MCP Gaps (ADD-W-*, ADD-MCP-*)|MISSING / PARTIAL/STUB|/developer/p20, /developer/ledger, /work/monitor, Playwright visual compare, @file upload, MCP→ActionProposal UI, Computer-use UI missing/partial. GenericMcpHostManager bypasses McpHostManager gates. MarkItDown mcp.json fixtures unverified.|SD12-AF-09 (MCP dedupe)
+41|SpecGraph Foundry Absolute Completion Manual (P0–P19)|PARTIAL/STUB (hosted blocked)|Local codebase present (openapi/specgraph-v1.yaml, 18 SQL migrations, http_api/*, Next.js PWA). Hosted Cloud Run/Supabase E2E & physical-device browser verification unexecuted/blocked; pypdf/cryptography env errors recorded.|NO — new atom needed
+42|Permanent Compiler Redesign Spec v1.0 (Passes 0–12)|PARTIAL/STUB / SPEC_CONFLICT|Passes 0–9, 11–12 largely real. Gaps: atomic_decomposition.py regex-only; semantic_relations.py basic Jaccard (REFINES/CONFLICTS_WITH don't govern planning); execution_dag.py emits only CONTRACT nodes & silently breaks cycles; shacl_validation.py doesn't fail on missing orthogonal fields or bad modality; compiler/__init__.py L354 hardcodes proposals: [].|NO — new atoms needed
+43–44|Competitive Superiority Addendum & Implementation Brief v1.0|MISSING (Python) / PARTIAL/STUB (SQL)|Migration 20260727000000_compiler_redesign.sql creates requirements_debt, viewpoint_conflicts, conflict_policies, missing_regions, conformal_decisions, readiness_certificates with RLS enabled and zero policies — and zero Python compiler implementation exists in compiler/ (DEBT_EXCEEDED, VIEWPOINT_CONFLICT, ConflictPolicy, MissingRegion, conformal gates, argumentation defeat evaluator, ReadinessCertificate).|NO — new atoms needed
+45–46|SD7 Math Core & Tier-1 AIRTIGHT (SD7-T1-001..099, SD7-2050-*)|PARTIAL/STUB|DatabaseContainerMockSandboxDriver missing BIGQUERY. ContractLatticeSynthesizer.synthesize(request) & AutonomousWaveOrchestrator hardcode 1–2 node boilerplate DAGs. Wave1TestSuiteGenerator emits tautologies. VerifiedCompletionGate swallows mutation score errors. CallerCompletenessGate does substring matching. Z3SolverBridge & TlcModelCheckerHarness sham/simulated.|SD12-TT-07, SD12-AF-02, SD12-AF-03, SD12-AF-05 (partial)
+47|SD7 Full Multi-Tier DAG (T2, T3, T4, ADV)|PARTIAL/STUB|GovernedCompileGate.handleRebaseInvalidation(), verifyDualOracleDifferential(), verifyWithAssuranceFallback() are stubs. PlatformWire.evaluateThermalPacing() hardcoded defaults. VercelDeploymentDriver & NetlifyDeploymentDriver are pure mocks ("token-mock"). applySupabaseMigrationWithRls() makes no HTTP call. ArchitectureComplianceChecker.checkCallgraphReachability() checks only class without fun/val/interface.|NO — new atoms needed
+48|SD7 Residual Obligation DAG (SD7-R-*)|PARTIAL/STUB / MISSING|AcceptanceVelocity unwired. PartitionClusterManager computes informationBottleneckDistance() without using it. CompilerDiagnosticRepairLoop.repairIntegrationEdge() unwired. DirectorService.withMergeLock bypassed by WaveBatchExecutionCoordinator. AgentPromptContract DP-noise is just a comment nonce. ZeroEntropyCertificateEmitter.validateProofBundle() checks "validatable": true. RoutePolicy.computeArbitrageScore() unwired. --residual-completeness CLI flag MISSING. RuntimeBoundaryCodec.deserialize() uses naive .split(","). produceOciImage()/packageLocalDist()/coldTierAdapterStatus() synthetic.|NO — new atoms needed
+49|SD7 Final Exhaustive Addendum (SD7-F-*)|MISSING / PARTIAL/STUB|MISSING: HostHealthMonitor.kt, IntegrityProofs.kt, ClangDriver.kt, ZigToolchainDriver.kt, ContainerDriver.kt, OxcDriver/SwcDriver.kt, GraalVmDriver.kt, PosixSignalInterceptor.kt, GitOffloadService.kt, DiagnosticLocationExtractor.kt, PosixExitCodes.kt, EmptyStubGenerator.kt, CooldownQueue.kt, ObservationCompactor.kt, NegativeGoalPairer.kt, McdcEvaluator.kt, HypothesisDisputationEngine.kt, Tree-sitter .scm query packs, --exhaustive-completeness CLI flag, Linear/Jira/Confluence/Datadog/Puppeteer/Slack/Discord adapters. PARTIAL/STUB: AtomSynthesisWorker, EmergencyPaidGate (plaintext TSV, no Ed25519), CapabilityEnforcer, PtyNativeBridge (no libpty C sources), AndroidSdkDriver (builds assembleDebug, empty validateFilesystem()), 4 AST→SMT translators, AutonomousWaveOrchestrator (skips Wave-1, else -> {}), SD7-F-080 NodeSynthesisResult not sealed, StorageSupervisor kPromotions=5 vs 10.|NO — new atoms needed
+50|SD7 Terminal Completion & Systemic Seal (SD7-T-*, SD7-FINAL-999)|PARTIAL/STUB / MISSING|SystemicSealAuditGate self-matches. apps/atropos-editor & apps/atropos-desktop MISSING (ComposeDesktopTarget & ThinEditorWindow print-only). CodeFenceExtractor duplicated inline. AstSurgicalPatcher.spliceNode() drops rest of file. CompletionCalculus & C*ScalarEngine unwired. AppProjectGenerator still referenced for safeName/branchName. CloudDeploySanitizer unwired. DloiSecurityLattice comment-only. TermuxProotShim/MacOsSeatbeltShim broken. SwarmMessageBus/TopologicalScheduler/MerkleArtifactStore/HybridReplication/CleanRoomPromptFixture/RepairPromptFixture unwired or empty. TlcModelCheckerHarness/ConcolicPathInversion/Chaos*/HeapResidualEvaluator simulated.|SD12-AF-02, SD12-AF-03, SD12-AF-09 (partial)
+51|SD7 Tier-4 Math-Aligned Blueprint (SD7-T4-*)|PARTIAL/STUB|CallerCompletenessGate.auditTier4() substring check only; ContractLatticeSynthesizer hardcoded entities table; mock Vercel/Netlify/Supabase; AppDeploymentService.emitZeroEntropyProof() dummy hashes.|NO — new atoms needed
+52|Source Doc 7 Hell — Audit & CLI Survival Matrix|MISSING / PARTIAL/STUB|Traps 01–10 largely open (hollow scanners, full-file rewrite, unscrubbed deployers, assembleDebug, skipped Wave-1); .scm query packs & apps/atropos-editor MISSING.|NO — new atoms needed
+53|SD8 AIRTIGHT Formalization (ATOM-*)|PARTIAL/STUB / SPEC_CONFLICT / UNREACHABLE|ATOM-ISO-001 .getOrDefault(repoRoot) fallbacks + AppFactoryRouter writes into repoRoot/.atropos/generated-projects. ATOM-TOI-004 swallowed by .getOrDefault(1.0). ATOM-SMT-005 fallback Sat. ATOM-ORP-007 \|\| true. ATOM-LOC-008 AgentContextCollector 544L. ATOM-MCP-009 ignores 4000-char cap. ATOM-PLT-010 Termux hardcode. ATOM-TAX-012 dual taxonomy. ATOM-APK-014 HTTP loopback. ATOM-WEB-015 TerminalMirrorSocketServer(8787) UNREACHABLE from Main.kt. wasm-engine.ts has no .wasm binary.|SD12-AF-01, SD12-AF-03, SD12-TT-07 (partial)
+54|SD8 HOE DAG — Superiority Engines|PARTIAL/STUB|ReproducibilityCertificateEngine, ContextBudgetEngine, AdversarialSelfPlayHarness, OpenCoreAirGapController implemented but unwired. UiSymbolOrphanDoctor regex count <= 1 missing apps/. GenericMcpHostManager bypasses gates.|SD12-AF-03, SD12-AF-09 (partial)
+55|SD8 HOE Surface Obligation DAG ("DAD")|MISSING (at core/hoe/ & apps/atropos-web/) / DUPLICATED|src/main/kotlin/atropos/core/hoe/ and apps/atropos-web/ do not exist (equivalents fragmented across cli/ui/, bridge/http/, apps/web/, app/). atropos doctor --ui flag MISSING in Main.kt.|SD12-AF-09 (partial), SD12-TT-12 (partial)
+56–57|Phase 20 Mathematical Expansion & Alignment (§9–14)|PARTIAL/STUB / MISSING / SPEC_CONFLICT|AgentContextCollector still hardcodes 13 atropos/core/ files. MacOsDarwinAdapter & WindowsAdapter MISSING. QuestionMarkModalRenderer not interactive scrollable on raw ?. AutonomousWaveOrchestrator.handleStageFailure() never called. Termux path hardcode.|NO — new atoms needed
+58|The Mathematical Dual (17 critiques, upgrades & 4 quantitative experiments)|SPEC_CONFLICT / PARTIAL/STUB / MISSING|Still violated: hardcoded tombstones + template leakage in orchestration/ContractLatticeSynthesizer & RepoScaffold; TOIG never runs against stub; VerifiedCompletionGate doesn't use NativeToolchainRegistry (1.9.24 vs 2.0.20 drift); tri-state verifier missing; RO territory VFS/OverlayFS/daemon pool (--no-daemon) missing; CDCL/path-condition conflict store U_{t+1} missing; 13-field UnifiedRestoreVector unused; E(M_A)∩E(M_B) / wait-for cycle / sub-additive RAM missing; transitive Dep(e) receipt closure missing; outdated Φ descent & I=0 still asserted; atomic H=G∘V oracle missing; Rank(L0..L3) + assur⊥auth + Admissible(Δc) missing; directional Assume-Guarantee ⟨K,⊑,⊗⟩ & Pareto cone missing; all 4 quantitative experiments (FAR, Repair Convergence, Branch Scalability, Non-Self-Definition Attack) MISSING; provenance vs PCC mislabeled; FAR/FRR/useful-branch metrics uninstrumented. *(Note: Cap(P_theta)∩Cap(A_write)=∅ & non-self-ratification ARE software-enforced.)*|SD12-TT-05, SD12-TT-07, SD12-AF-04 (tiny subset — vast majority need new atoms)
+59|SD9 Obligation DAG Tier-1|MISSING / PARTIAL/STUB / UNREACHABLE|MISSING: LongHorizonEvolutionEngine.kt, DiagnosticSelfHealingLoop.kt, core/phase20/{ProposalGateEnforcer,AmendmentChainReverifier,QuantitativeMetricsEngine}.kt, ActionProposalMapper (Kt+TS), 7 bridge routes (/v1/queue/hard-interrupt, /v1/queue/freeze, /v1/storage/gc, /v1/quarantine, /v1/cascade, /v1/delta-register, /v1/governance/rollback). SHAM/UNREACHABLE: DynamicIssueRouter, CrossProviderCritiqueEngine, RemoteBenchmarkOrchestrator, QueueInterruptCoordinator, NeuralMemoryDopamineSync, ReproducingTestSynthesizer, FederatedIssueSolveCoordinator, ProductionSymbolOrphanAuditor, FinalConvergenceReleaseGate. DUPLICATED: TerminalMirrorSocketServer (2x), MCP helpers.|SD12-AF-03, SD12-AF-09 (partial)
+60|SD9 Batches 01–10 Complete & Cross-Surface Addendum|MISSING / UNREACHABLE / SPEC_CONFLICT|MISSING: TriSurfaceDesignTokenBridge.kt, MultiplatformCoreBoundaryTest.kt, 12 Web components (opencode-workbench.tsx, sovereign-ledger-browser.tsx, quarantine-monitor.tsx, quarantine-cascade-view.tsx, both delta-register-view.tsx, free-space-gate-panel.tsx, byte-ceiling-view.tsx, retention-tiers-view.tsx, authority-status-panel.tsx, handoff-export-panel.tsx, ui/view-transition.tsx). UNREACHABLE: SpineNavigator, UnifiedActivityStream, WebDisclosureProvider, entire apps/atropos-android/ dir. quarantine-snapshot.tsx calls nonexistent /v1/quarantine. SPEC_CONFLICT: MCP defaultEnabled: true, "SpecGraph" Web branding, SurfaceContractParityTest checks SD10 spine not SD9 parity_run.json.|SD12-TT-12 (partial)
+61|Telemetry & Reward Engine Realignment (SD7-T1-TEL01..20)|MISSING / UNREACHABLE|MISSING: TelemetryService.kt, ColdMemoryCompactionHook.kt, VerifiedCompletionDatasetPublisher.kt, AdaptiveTelemetryDiskBudget.kt, BenchmarkExecutionAndReproductionTestHarvester.kt. TEL04..19 harvesters exist but Main.kt never boots TelemetryRingBuffer or wires them.|SD12-HV-04 (partial)
+62–64|Data Center Dopamine FINAL, v3, Harvester & 5-Manager Quorum|SPEC_CONFLICT / PARTIAL/STUB / DUPLICATED|DataDirector stubs ARROW_LAKEHOUSE/LOCAL_PARQUET. DataAuditor injects dummyQuota=4998, hardcodes vote5=APPROVE, defaults density 1.0. HuggingFaceShipper lacks visibility/opt-in/PII checks & does O(N²) rewrite. DatasetTranslator stub. RepositoryConsentGate fail-open. AutonomousIssueHarvesterService marketing spam + -1.0 close penalty. AutonomousIssueTriagePipeline, NonDestructiveHandoffService, JiraIssueSource stubs. Duplicate datacenter/atoms/* DTOs.|SD12-HV-01..07, SD12-AF-09 (strongest SD12 coverage!)
+65–66|SD10 Prose & 200 Atoms|SPEC_CONFLICT / MISSING / PARTIAL/STUB|Web settings/page.tsx plaintext secret toggle; ast-visualizer.tsx hardcoded SAMPLE_AST; app/(app)/admin/page.tsx, scraper-admin-panel.tsx, command-palette.tsx MISSING; SupabaseDashboardGatekeeper.tsx ignores requiredRole. Android MainActivity.kt preloaded repo, no Enter gate, empty callbacks, Termux wording in SettingsScreen.kt. HierarchicalWorkspaceSettingsEngine doesn't load workspace/session overrides from disk.|SD12-TT-12 (partial)
+67–68|V2 Corrected File Paths DAG (Batches 1–4)|MISSING|Zero V2* / v2-* files exist (non-V2 equivalents exist instead).|Superseded / naming drift
+69|Master CLI, Command, Settings & UX Spec|IMPLEMENTED / PARTIAL/STUB|Core ?, /?, /, +, $, !, #, synonym trie, frequency ranking wired! Gaps: only 41 of 100 atropos.config.json keys exist (59 missing); CostPeekModalRenderer hardcoded metrics; InterruptModalSurface doesn't halt orchestrator; ScavengeCommand.kt, CommandSpecificationCardRenderer.kt, cli/commands/GitHubCommandHandler.kt MISSING.|NO — new atoms needed
+70|Benchmark Execution DAG|MISSING|ALL 6 GitHub Actions workflows MISSING: .github/workflows/{evaluate-repobench,evaluate-swe-bench,evaluate-devbench,evaluate-nl2repo,swe-bench-pro,verify}.yml.|NO — new atoms needed
+71|SD11 Data Center / Dopamine Reward Upgrade|MISSING / PARTIAL/STUB / SPEC_CONFLICT|BoundedDeterministicRewardCalculator misses Tarjan SCC relatedness(e), novelty(e), +2.0 + log2(1+Steps) bonus, and BigDecimal. DataAuditor misses hasSufficientConnectivity & rewardFactorsValid. ParquetExporter.kt, scripts/export_parquet.py, scripts/atropos_arrow_schema.py MISSING. HF Dataset Card YAML not written to root README.md. MinHash LSH decontamination is substring-only. NeurodevelopmentalTelemetryStreamer has hardcoded Supabase URL + dummy JWT. NeurodevelopmentalSubstrateWiring not booted in Main.kt.|SD12-AF-04, SD12-HV-01, SD12-HV-03, SD12-HV-07 (partial)
+72|SD7 Architectural Research & Integration Directives (§1–6)|MISSING / PARTIAL/STUB|BridgeEndpoints.kt & UiCapabilities.kt MISSING. Android SAF (takePersistableUriPermission) & AF_UNIX/sockaddr_un exist only as doc comments (MainActivity still uses TCP 127.0.0.1:4317). TelemetryRingBuffer / SD11 substrate not booted in Main.kt.|NO — new atoms needed
+
+== 6. AG MISSING / UNWIRED INVENTORY
+Verification / Governance: IndependentVerificationGate.kt (SD12-TT-11), ProductionSymbolOrphanAuditor.kt (SD12-AF-03), CryptographicAmendmentChain.kt (SD12-RP-04), AssertionNaming.kt (SD12-TT-02), AcceptanceVelocity.kt, CompletionCalculus.kt, CImpl/CInt/CVer/CEvScalarEngine.kt, AdversarialSelfPlayHarness.kt, ReproducibilityCertificateEngine.kt, CleanRoomPromptFixture.kt, RepairPromptFixture.kt.
+Orchestration / Provider / Supremacy: DynamicIssueRouter.kt, CrossProviderCritiqueEngine.kt, ContextBudgetEngine.kt, OpenCoreAirGapController.kt, SwarmMessageBus.kt, TopologicalScheduler.kt, QueuedRepairState.kt, FormalProviderSet.kt, CodeFenceExtractor.kt (duplicated inline), ObservationRecord.kt.
+Telemetry / Bridge / Android / Web: TelemetryRingBuffer + SD7-T1-TEL04..19 + NeurodevelopmentalSubstrateWiring (not booted in Main.kt), TerminalMirrorSocketServer(8787) (Main.kt never calls CommandRouter.run), apps/atropos-android/ (excluded from Gradle), Web SpineNavigator, UnifiedActivityStream, WebDisclosureProvider.
+CI / GitHub Workflows (7): .github/workflows/{evaluate-repobench,evaluate-swe-bench,evaluate-devbench,evaluate-nl2repo,swe-bench-pro,verify,atropos-verify}.yml + root action.yml.
+Bridge HTTP Routes (7): /v1/queue/hard-interrupt, /v1/queue/freeze, /v1/storage/gc, /v1/quarantine, /v1/cascade, /v1/delta-register, /v1/governance/rollback.
+Web Routes & Components (16+): /developer/p20, /developer/ledger, /admin, scraper-admin-panel.tsx, opencode-workbench.tsx, sovereign-ledger-browser.tsx, quarantine-monitor.tsx, quarantine-cascade-view.tsx, ops/delta-register-view.tsx, delta/delta-register-view.tsx, free-space-gate-panel.tsx, byte-ceiling-view.tsx, retention-tiers-view.tsx, authority-status-panel.tsx, handoff-export-panel.tsx, ui/view-transition.tsx, lib/mcp/action-proposal-mapper.ts, components/workbench/command-palette.tsx, plus apps/atropos-editor & apps/atropos-desktop.
+Core Kotlin Modules (28+): server/src/main/kotlin/atropos/server/Main.kt, contract/ (CanonicalVerb), core/horizon/LongHorizonEvolutionEngine.kt, core/healing/DiagnosticSelfHealingLoop.kt, core/phase20/{ProposalGateEnforcer,AmendmentChainReverifier,QuantitativeMetricsEngine}.kt, core/integration/ActionProposalMapper.kt, core/theme/TriSurfaceDesignTokenBridge.kt, core/platform/{HostHealthMonitor,TermuxPathResolver}.kt, core/storage/GitOffloadService.kt, core/verification/{DiagnosticLocationExtractor,McdcEvaluator,HypothesisDisputationEngine,EmptyStubGenerator,IntegrityProofs}.kt, core/doctor/PosixExitCodes.kt, core/provider/CooldownQueue.kt, core/memory/ObservationCompactor.kt, core/neurosymbolic/NegativeGoalPairer.kt, core/toolchain/PosixSignalInterceptor.kt, core/toolchain/drivers/{Clang,Zig,Container,Oxc/Swc,GraalVm}Driver.kt, core/authority/{UserIntentAuthority,SourceDocumentRegistry}.kt, core/research/ResearchBudget.kt, src/test/kotlin/atropos/core/architecture/MultiplatformCoreBoundaryTest.kt, BridgeEndpoints.kt, UiCapabilities.kt, ScavengeCommand.kt, CommandSpecificationCardRenderer.kt, ParquetExporter.kt.
+Telemetry / Data Center (7): TelemetryService.kt, ColdMemoryCompactionHook.kt, VerifiedCompletionDatasetPublisher.kt, AdaptiveTelemetryDiskBudget.kt, BenchmarkExecutionAndReproductionTestHarvester.kt, scripts/export_parquet.py, scripts/atropos_arrow_schema.py.
+Tooling / Packaging / Experiments / Config: --residual-completeness & --exhaustive-completeness & --ui CLI flags, Tree-sitter .scm query packs & real native grammars, compiled KMP .wasm binary, multi-tier KMP targets (ios, androidTarget, js/wasm, shared-ui), .deb/Homebrew/Scoop packaging, npm @atropos/cli, all 4 Math Dual quantitative experiments, SQLite ast_symbol_graph + sqlite-vec + success_weights.db, LeakageAccumulator + canary/honeytokens, real R2/Drive cold-tier offload, 1st-party Linear/Jira/Slack/Discord/Datadog/SonarQube/GitLab integrations, published VS Code/JetBrains/Neovim extensions, MusicMakerLM proof workload, real libpty JNI C sources, Unix-socket compiler daemon pooling, 59 missing atropos.config.json keys (41/100 present), SpecGraph Item 44 Python compiler implementation + RLS policies on the 6 new tables.
+
+== 7. CL DETECTOR OUTPUT (SD12 tools run over whole repo at branch HEAD; neither audit has these lists)
+7a SHAM FUNCTIONS (AF-02 scanner) | 1715 Counter({'UNUSED': 131, 'LITERAL_RETURN': 12, 'EMPTY_OVERRIDE': 2}) | file|line|function|pattern
+  src/main/kotlin/atropos/bridge/BridgeRouteCatalog.kt|86|buildWorkspaceAndEvidenceRoutes|UNUSED routes
+  src/main/kotlin/atropos/bridge/DecoupledRemoteCommandDispatcher.kt|40|dispatchClientCommand|UNUSED request
+  src/main/kotlin/atropos/bridge/http/EngineHttpServer.kt|134|registerSseClient|UNUSED sessionFilter
+  src/main/kotlin/atropos/bridge/ipc/TerminalMirrorSocketServer.kt|141|handleResizeEvent|UNUSED size
+  src/main/kotlin/atropos/bridge/projection/EvidenceLedgerProjection.kt|25|render|UNUSED ledger
+  src/main/kotlin/atropos/bridge/projection/EvidenceLedgerProjection.kt|68|ledgerManifests|UNUSED store
+  src/main/kotlin/atropos/cli/StatusCommandHandler.kt|97|renderRoute|UNUSED statusRenderer
+  src/main/kotlin/atropos/cli/ui/AnsiStatusPresenter.kt|156|renderWelcome|UNUSED config
+  src/main/kotlin/atropos/cli/ui/AnsiTerminalEngine.kt|220|renderStatusMatrix|UNUSED config
+  src/main/kotlin/atropos/cli/ui/AppFactoryPlanRenderer.kt|15|renderStatusList|UNUSED width
+  src/main/kotlin/atropos/cli/ui/CategorizedTrieModalRenderer.kt|120|render|UNUSED height
+  src/main/kotlin/atropos/cli/ui/CheckpointChipRenderer.kt|15|render|UNUSED width
+  src/main/kotlin/atropos/cli/ui/CheckpointChipRenderer.kt|25|renderChip|UNUSED width
+  src/main/kotlin/atropos/cli/ui/CliModalStateMachine.kt|111|handleKey|UNUSED width
+  src/main/kotlin/atropos/cli/ui/CompetitiveErrorLedger.kt|151|assertSecretRedaction|UNUSED redactionFilter
+  src/main/kotlin/atropos/cli/ui/ProviderSummaryRenderer.kt|19|renderCompact|UNUSED fallbacks
+  src/main/kotlin/atropos/cli/ui/StatusBarRenderer.kt|32|footer|UNUSED verificationState
+  src/main/kotlin/atropos/cli/ui/StatusProviderSummaryRenderer.kt|16|render|UNUSED registry
+  src/main/kotlin/atropos/cli/ui/StatusProviderSummaryRenderer.kt|16|render|UNUSED width
+  src/main/kotlin/atropos/cli/ui/disclosure/DisclosureContent.kt|80|of|UNUSED summary
+  src/main/kotlin/atropos/core/Provider.kt|17|complete|UNUSED parameters
+  src/main/kotlin/atropos/core/agent/AgentFailureSummary.kt|29|compact|UNUSED fallback
+  src/main/kotlin/atropos/core/agent/AgentRepairFinalization.kt|21|finalizeRepair|UNUSED repairContext
+  src/main/kotlin/atropos/core/agent/MultiFileComposerSynthesizer.kt|27|synthesizeBatch|UNUSED commitMessage
+  src/main/kotlin/atropos/core/agent/SelfHostCradleRuntimeState.kt|8|sourceFor|UNUSED goal
+  src/main/kotlin/atropos/core/agent/SelfHostCradleRuntimeState.kt|8|sourceFor|UNUSED phase
+  src/main/kotlin/atropos/core/agent/SelfHostRepairExecutor.kt|59|repair|UNUSED service
+  src/main/kotlin/atropos/core/agent/SelfHostRepairExecutor.kt|74|repairFileMutation|UNUSED node
+  src/main/kotlin/atropos/core/agent/SelfHostRepairExecutor.kt|83|repairRunCommand|UNUSED node
+  src/main/kotlin/atropos/core/agent/SelfHostRepairExecutor.kt|92|repairBuildTest|UNUSED node
+  src/main/kotlin/atropos/core/agent/SelfHostRepairExecutor.kt|101|repairVerify|UNUSED node
+  src/main/kotlin/atropos/core/agent/SelfHostRepairExecutor.kt|110|repairGate|UNUSED node
+  src/main/kotlin/atropos/core/agent/SelfHostRepairExecutor.kt|119|repairProviderCall|UNUSED node
+  src/main/kotlin/atropos/core/agent/SupervisedProviderSession.kt|36|isLive|UNUSED now
+  src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt|108|runOnce|UNUSED blocking
+  src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt|263|executeRepairRetry|UNUSED task
+  src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt|268|executeTerritorySync|UNUSED task
+  src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt|274|executeMemoryCompaction|UNUSED task
+  src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt|279|executeHigReduction|UNUSED task
+  src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt|293|executePolicyApplication|UNUSED task
+  src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt|318|executeCustodianClean|UNUSED task
+  src/main/kotlin/atropos/core/benchmark/FederatedIssueSolveCoordinator.kt|29|stepScout|UNUSED issueId
+  src/main/kotlin/atropos/core/benchmark/FederatedIssueSolveCoordinator.kt|38|stepSynthesize|UNUSED reproducerScript
+  src/main/kotlin/atropos/core/benchmark/FederatedIssueSolveCoordinator.kt|50|stepAudit|UNUSED issueId
+  src/main/kotlin/atropos/core/benchmark/RemoteBenchmarkOrchestrator.kt|52|pollBatchProgress|UNUSED runId
+  src/main/kotlin/atropos/core/benchmark/ReproducingTestSynthesizer.kt|95|verifyPatchEliminatesBug|UNUSED scriptContent
+  src/main/kotlin/atropos/core/dag/DagExecutionService.kt|57|completeNode|EMPTY_OVERRIDE
+  src/main/kotlin/atropos/core/dag/DagExecutionService.kt|69|executeWaveBatch|UNUSED dagId
+  src/main/kotlin/atropos/core/dag/DagExecutionService.kt|348|executeWaveBatchWithContext|UNUSED dagId
+  src/main/kotlin/atropos/core/dag/DocumentIngestionService.kt|221|extractRequirements|UNUSED headings
+  src/main/kotlin/atropos/core/evaluation/EvaluationDashboard.kt|86|renderJson|UNUSED benchmarks
+  src/main/kotlin/atropos/core/factory/AppDeploymentService.kt|42|produceOciImage|UNUSED worktreePath
+  src/main/kotlin/atropos/core/factory/AppGeneratedBehaviorGuard.kt|91|requireLanguageBehavior|UNUSED layout
+  src/main/kotlin/atropos/core/factory/AppProjectGenerator.kt|17|generateApp|UNUSED projectId
+  src/main/kotlin/atropos/core/factory/AppProjectGenerator.kt|17|generateApp|UNUSED prompt
+  src/main/kotlin/atropos/core/factory/AppProjectGenerator.kt|19|generateApp|UNUSED lineage
+  src/main/kotlin/atropos/core/factory/AppProjectGenerator.kt|19|generateApp|UNUSED plannedAtomIds
+  src/main/kotlin/atropos/core/factory/AppProjectGenerator.kt|19|generateApp|UNUSED planningDagId
+  src/main/kotlin/atropos/core/factory/AppProjectGenerator.kt|19|generateApp|UNUSED projectId
+  src/main/kotlin/atropos/core/factory/AppProjectGenerator.kt|19|generateApp|UNUSED spec
+  src/main/kotlin/atropos/core/factory/FactoryHierarchyGate.kt|221|complete|UNUSED evidence
+  src/main/kotlin/atropos/core/factory/FactoryLineage.kt|37|withPlan|UNUSED planId
+  src/main/kotlin/atropos/core/factory/FactoryResearchService.kt|73|collect|UNUSED providerSuggestionsRequired
+  src/main/kotlin/atropos/core/factory/FactoryRunOrchestrator.kt|473|repairAfterVerificationFailure|UNUSED failure
+  src/main/kotlin/atropos/core/github/GitHubBinding.kt|115|clone|UNUSED depth
+  src/main/kotlin/atropos/core/hierarchy/SwarmMessageBus.kt|15|routeMessage|UNUSED payload
+  src/main/kotlin/atropos/core/mcp/McpIntegrationFramework.kt|113|listResources|LITERAL_RETURN emptyList()
+  src/main/kotlin/atropos/core/mcp/McpIntegrationFramework.kt|115|getResource|LITERAL_RETURN null
+  src/main/kotlin/atropos/core/mcp/McpIntegrationFramework.kt|121|deleteResource|LITERAL_RETURN false
+  src/main/kotlin/atropos/core/mcp/McpIntegrationFramework.kt|121|deleteResource|UNUSED id
+  src/main/kotlin/atropos/core/memory/NeuralMemoryDopamineSync.kt|96|querySimilarFailureTrajectories|UNUSED errorDiagnostic
+  src/main/kotlin/atropos/core/neurosymbolic/ChaosDigitalTwinRunner.kt|24|runChaosSimulation|UNUSED worktree
+  src/main/kotlin/atropos/core/neurosymbolic/KotlinAstToSmtTranslator.kt|11|translate|UNUSED ast
+  src/main/kotlin/atropos/core/neurosymbolic/PythonAstToSmtTranslator.kt|11|translate|UNUSED ast
+  src/main/kotlin/atropos/core/neurosymbolic/RustMirToSmtTranslator.kt|11|translate|UNUSED mir
+  src/main/kotlin/atropos/core/neurosymbolic/SmtEquivalenceProver.kt|62|verifySmtLibConstraint|UNUSED timeoutMs
+  src/main/kotlin/atropos/core/neurosymbolic/TypeScriptAstToSmtTranslator.kt|11|translate|UNUSED ast
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|158|synthesizeProviderCall|UNUSED request
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|158|synthesizeProviderCall|UNUSED worktreeRoot
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|176|synthesizeCommand|UNUSED request
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|184|synthesizeVerification|UNUSED node
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|253|generatePythonTest|UNUSED request
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|274|generateTypeScriptMain|UNUSED hasExpression
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|283|generateTypeScriptTest|UNUSED hasExpression
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|283|generateTypeScriptTest|UNUSED request
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|283|generateTypeScriptTest|UNUSED spec
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|290|generateKotlinMain|UNUSED hasExpression
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|299|generateKotlinTest|UNUSED hasExpression
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|299|generateKotlinTest|UNUSED request
+  src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt|299|generateKotlinTest|UNUSED spec
+  src/main/kotlin/atropos/core/orchestration/KryptonSourceSynthesizer.kt|13|synthesize|UNUSED request
+  src/main/kotlin/atropos/core/orchestration/KryptonTestAssetSynthesizer.kt|13|synthesize|UNUSED request
+  src/main/kotlin/atropos/core/orchestration/WaveBatchExecutionCoordinator.kt|54|executeWaveBatch|UNUSED freeze
+  src/main/kotlin/atropos/core/orchestration/WaveBatchExecutionCoordinator.kt|230|completeNode|EMPTY_OVERRIDE
+  src/main/kotlin/atropos/core/orchestration/WaveBatchExecutionCoordinator.kt|290|collectResults|UNUSED loopResult
+  src/main/kotlin/atropos/core/parser/TreeSitterGrammarBridge.kt|92|parseTreeForLanguage|UNUSED language
+  src/main/kotlin/atropos/core/phase20/GovernanceLedger.kt|429|recordAmendment|UNUSED supersedesHash
+  src/main/kotlin/atropos/core/phase20/Phase20GovernanceService.kt|121|advance|UNUSED humanAuthorised
+  src/main/kotlin/atropos/core/phase20/Phase20Loop.kt|9|gatherEvidence|LITERAL_RETURN return emptyList()
+  src/main/kotlin/atropos/core/phase20/Phase20Loop.kt|9|gatherEvidence|UNUSED target
+  src/main/kotlin/atropos/core/planning/AtomContextProvider.kt|30|contextFor|LITERAL_RETURN emptyList()
+  src/main/kotlin/atropos/core/planning/CanonicalAtomProvider.kt|36|fillDimensionsForFallback|LITERAL_RETURN null
+  src/main/kotlin/atropos/core/planning/CanonicalAtomProvider.kt|36|fillDimensionsForFallback|UNUSED atoms
+  src/main/kotlin/atropos/core/planning/CanonicalAtomProvider.kt|36|fillDimensionsForFallback|UNUSED promptFingerprint
+  src/main/kotlin/atropos/core/planning/CanonicalAtomProvider.kt|36|fillDimensionsForFallback|UNUSED sourcePath
+  src/main/kotlin/atropos/core/planning/CanonicalAtomProvider.kt|44|atomsFor|LITERAL_RETURN null
+  src/main/kotlin/atropos/core/planning/PartitionClusterManager.kt|112|computeTopologicalOrder|UNUSED dag
+  src/main/kotlin/atropos/core/policy/AutonomyPolicyExtensions.kt|128|policyBlockedReason|UNUSED metadata
+  src/main/kotlin/atropos/core/provider/AdversarialResponseNormalizer.kt|245|validatePython|UNUSED filePath
+  src/main/kotlin/atropos/core/provider/DynamicIssueRouter.kt|32|isQuotaAvailable|LITERAL_RETURN return true
+  src/main/kotlin/atropos/core/provider/DynamicIssueRouter.kt|36|getQuotaStatus|LITERAL_RETURN return null
+  src/main/kotlin/atropos/core/provider/FormalProviderSet.kt|11|route|UNUSED state
+  src/main/kotlin/atropos/core/provider/ModelDiscoveryEngine.kt|343|rankChatModel|UNUSED providerId
+  src/main/kotlin/atropos/core/provider/ProviderCascadeRouter.kt|328|providerOrder|UNUSED allowPaidProvider
+  src/main/kotlin/atropos/core/provider/ProviderOnboarding.kt|342|paidApproval|UNUSED reason
+  src/main/kotlin/atropos/core/provider/StaticProviderDescriptorRegistry.kt|44|d|UNUSED env
+  src/main/kotlin/atropos/core/provider/UniversalRequestAdapter.kt|350|extractResponseContent|UNUSED providerId
+  src/main/kotlin/atropos/core/provider/adapter/BaseKernelAdapter.kt|100|liveComplete|UNUSED request
+  src/main/kotlin/atropos/core/security/ProtectedPathPolicy.kt|327|allows|LITERAL_RETURN false
+  src/main/kotlin/atropos/core/security/RedactionFilter.kt|125|inspectText|UNUSED label
+  src/main/kotlin/atropos/core/storage/GcPolicyEnforcer.kt|12|evaluateObject|UNUSED objectId
+  src/main/kotlin/atropos/core/storage/HybridReplication.kt|15|replicateObject|UNUSED hash
+  src/main/kotlin/atropos/core/supremacy/AdversarialSelfPlay.kt|104|runVerification|UNUSED baseInput
+  src/main/kotlin/atropos/core/supremacy/AgentLibraryEmbed.kt|55|execute|UNUSED config
+  src/main/kotlin/atropos/core/supremacy/AgentLibraryEmbed.kt|68|selfBuild|UNUSED config
+  src/main/kotlin/atropos/core/supremacy/AgentLibraryEmbed.kt|81|shutdown|UNUSED config
+  src/main/kotlin/atropos/core/supremacy/AirGappedGates.kt|40|checkOperation|UNUSED operation
+  src/main/kotlin/atropos/core/synthesis/AtomSynthesisWorker.kt|65|repairNode|UNUSED worktree
+  src/main/kotlin/atropos/core/telemetry/ZeroInventionMetricsCollector.kt|25|recordTurnMetrics|UNUSED issueId
+  src/main/kotlin/atropos/core/telemetry/ZeroInventionMetricsCollector.kt|31|recordInventionAnomaly|UNUSED atomId
+  src/main/kotlin/atropos/core/telemetry/ZeroInventionMetricsCollector.kt|31|recordInventionAnomaly|UNUSED description
+  src/main/kotlin/atropos/core/toolchain/drivers/PythonFastApiDriver.kt|85|buildEnv|UNUSED worktree
+  src/main/kotlin/atropos/core/verification/AstStubHollowScanner.kt|15|scanSource|UNUSED filePath
+  src/main/kotlin/atropos/core/verification/FalseGreenGuard.kt|33|observe|UNUSED at
+  src/main/kotlin/atropos/core/verification/GovernedCompileGate.kt|123|handleRebaseInvalidation|UNUSED worktreeId
+  src/main/kotlin/atropos/core/verification/UiParityVerifier.kt|10|verifyMaxVerbLimit|UNUSED view
+  src/main/kotlin/atropos/core/vis/HudRules.kt|31|checkpointChip|UNUSED width
+  src/main/kotlin/atropos/core/vis/HudRules.kt|89|renderFooter|UNUSED checkpointAge
+  src/main/kotlin/atropos/datacenter/harvester/AutonomousIssueTriagePipeline.kt|11|provisionEphemeralWorktree|UNUSED repoUrl
+  src/main/kotlin/atropos/datacenter/harvester/AutonomousIssueTriagePipeline.kt|15|executeRepairDag|UNUSED worktree
+  src/main/kotlin/atropos/datacenter/harvester/NonDestructiveHandoffService.kt|20|pushPatchAndOpenPR|UNUSED triageResult
+  src/main/kotlin/atropos/datacenter/harvester/sources/JiraIssueSource.kt|14|fetchOpenIssues|LITERAL_RETURN emptyList()
+  src/main/kotlin/atropos/datacenter/harvester/sources/StackOverflowIssueSource.kt|14|fetchOpenIssues|LITERAL_RETURN emptyList()
+  src/main/kotlin/atropos/dloi/DloiService.kt|101|lookup|UNUSED softFail
+  src/main/kotlin/atropos/dloi/DloiService.kt|208|selectLines|UNUSED section
+7b FAKE TESTS (AF-05 scanner over 586 test files) | 10 | test|check|detail
+  src/test/kotlin/atropos/cli/ui/PlanRunnerTest.kt:8|assertion-free-test|`runPlan` asserts nothing
+  src/test/kotlin/atropos/cli/ui/VisualWiringTest.kt:141|mock-only-test|`the_indicator_reports_progress_from_the_narration_the_pipeline_emits` reaches no real production symbol once mocks and fakes are set aside
+  src/test/kotlin/atropos/cli/ui/design/ElectricThemesTest.kt:26|assertion-free-test|`every accent theme defines every role at every tier` asserts nothing
+  src/test/kotlin/atropos/core/factory/AppGeneratedBehaviorGuardTest.kt:11|assertion-free-test|`python_scaffold_passes_guard` asserts nothing
+  src/test/kotlin/atropos/core/factory/AppGeneratedBehaviorGuardTest.kt:52|assertion-free-test|`typescript_scaffold_uses_native_test_contract` asserts nothing
+  src/test/kotlin/atropos/core/factory/AppProjectGeneratorTest.kt:11|assertion-free-test|`generated_repository_namespace_is_allowed_by_canonical_policy` asserts nothing
+  src/test/kotlin/atropos/core/mcp/McpArchitecturePolicyTest.kt:41|mock-only-test|`assertMemoryMcpCannotMutateSovereignContracts` reaches no real production symbol once mocks and fakes are set aside
+  src/test/kotlin/atropos/core/parity/AutomatedCrossSurfaceParityTest.kt:48|mock-only-test|`verifySpineParity` reaches no real production symbol once mocks and fakes are set aside
+  src/test/kotlin/atropos/core/parity/SurfaceContractParityTest.kt:47|mock-only-test|`verifySpineParity` reaches no real production symbol once mocks and fakes are set aside
+  src/test/kotlin/atropos/core/provider/DynamicDeterministicRoutingTest.kt:75|assertion-free-test|`hallucination_interceptor_accepts_valid_typescript_and_package_json` asserts nothing
+7c DUPLICATE OWNERS (AF-09 gate; same class name in >1 package) | 35 | name|paths
+  ActionProposal|src/main/kotlin/atropos/core/governance/Phase20ProposalGate.kt; src/main/kotlin/atropos/core/policy/ActionProposal.kt
+  AgentAttestationVerdict|src/main/kotlin/atropos/core/agent/AgentPatchAttestationGate.kt; src/main/kotlin/atropos/datacenter/atoms/AgentAttestationVerdict.kt
+  AgentJobStatus|src/main/kotlin/atropos/cli/ui/AgentJobModels.kt; src/main/kotlin/atropos/core/agent/AgentJobModels.kt
+  AgentPatchCascadeResult|src/main/kotlin/atropos/core/agent/AgentPatchAttempt.kt; src/main/kotlin/atropos/datacenter/atoms/AgentPatchCascadeResult.kt
+  AuthorizationToken|src/main/kotlin/atropos/core/phase20/Phase20Authorization.kt; src/main/kotlin/atropos/core/security/OwnerAuthorizationService.kt
+  CanonicalVerb|src/main/kotlin/atropos/cli/ui/design/CanonicalVerb.kt; src/main/kotlin/atropos/core/intent/IntentLayer.kt
+  CheckOutcome|src/main/kotlin/atropos/core/dag/DagNodeCheckEvaluator.kt; src/main/kotlin/atropos/core/verification/MutationTestingOracle.kt
+  CodebaseDeltaTreeTracker|src/main/kotlin/atropos/data/cache/CodebaseDeltaTreeTracker.kt; src/main/kotlin/atropos/core/ast/TopologicalMutation.kt
+  CommunityServerPolicyGovernor|src/main/kotlin/atropos/core/integration/CommunityServerPolicyGovernor.kt; src/main/kotlin/atropos/mcp/policy/CommunityServerPolicyGovernor.kt
+  ConcolicTestGenerator|src/main/kotlin/atropos/core/verification/ConcolicTestGenerator.kt; src/main/kotlin/atropos/core/neurosymbolic/ConcolicTestGenerator.kt
+  ContractLatticeSynthesizer|src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt; src/main/kotlin/atropos/core/contract/ContractLatticeSynthesizer.kt
+  DatasetTranslator|src/main/kotlin/atropos/datacenter/atoms/DatasetTranslator.kt; src/main/kotlin/atropos/datacenter/shipper/DatasetTranslator.kt
+  DisclosureRow|src/main/kotlin/atropos/cli/ui/DisclosureRow.kt; src/main/kotlin/atropos/cli/ui/disclosure/DisclosureRow.kt
+  DloiCoordinate|src/main/kotlin/atropos/dloi/DloiService.kt; src/main/kotlin/atropos/data/lakehouse/OntologicalAddressRouter.kt
+  FingerprintBinder|src/main/kotlin/atropos/datacenter/fingerprint/FingerprintBinder.kt; src/main/kotlin/atropos/datacenter/atoms/FingerprintBinder.kt
+  HttpResponse|src/main/kotlin/atropos/bridge/LocalHttpServer.kt; src/main/kotlin/atropos/bridge/http/HttpResponse.kt
+  IngestedDocument|src/main/kotlin/atropos/core/planning/PlanningGraphModels.kt; src/main/kotlin/atropos/core/integration/MarkItDownIngestService.kt
+  MerkleTree|src/main/kotlin/atropos/core/orchestration/KryptonSourceSynthesizer.kt; src/main/kotlin/atropos/core/supremacy/ReproducibilityCertificateEngine.kt
+  NeuralPathwayRewardEngine|src/main/kotlin/atropos/dopamine/neural/NeuralPathwayRewardEngine.kt; src/main/kotlin/atropos/core/dopamine/NeuralPathwayRewardEngine.kt
+  ObservationKind|src/main/kotlin/atropos/core/evaluation/MetricCalculator.kt; src/main/kotlin/atropos/core/director/DirectorModels.kt
+  ProviderFailureClassifier|src/main/kotlin/atropos/core/provider/ProviderFailureClassifier.kt; src/main/kotlin/atropos/core/provider/ProviderErrors.kt
+  RecoveryTectonicRibbon|src/main/kotlin/atropos/cli/ui/RecoveryTectonicRibbon.kt; src/main/kotlin/atropos/core/integration/AndroidShellBridge.kt
+  Role|src/main/kotlin/atropos/cli/ui/design/Role.kt; src/main/kotlin/atropos/core/orchestration/KryptonSourceSynthesizer.kt
+  SelfHostMutationVerdict|src/main/kotlin/atropos/core/agent/SelfHostMutationVerificationGate.kt; src/main/kotlin/atropos/datacenter/atoms/SelfHostMutationVerdict.kt
+  SelfHostRunProof|src/main/kotlin/atropos/core/agent/SelfHostRunProofModels.kt; src/main/kotlin/atropos/datacenter/atoms/SelfHostRunProof.kt
+  SetupResult|src/main/kotlin/atropos/core/phase20/Phase20Authorization.kt; src/main/kotlin/atropos/core/security/OwnerAuthorizationService.kt
+  SmtResult|src/main/kotlin/atropos/core/verification/Z3SolverBridge.kt; src/main/kotlin/atropos/core/verifier/Z3SolverBridge.kt
+  SourceDocument|src/main/kotlin/atropos/dloi/SourceDocumentRegistry.kt; src/main/kotlin/atropos/core/dag/DagModels.kt
+  SwarmMdLoader|src/main/kotlin/atropos/core/platform/PlatformInterfaces.kt; src/main/kotlin/atropos/core/auth/SwarmMdLoader.kt
+  SynthesisResult|src/main/kotlin/atropos/core/orchestration/ContractLatticeSynthesizer.kt; src/main/kotlin/atropos/core/synthesis/DecoupledWorkerSynthesizer.kt
+  TerminalEvidenceLinker|src/main/kotlin/atropos/cli/ui/TerminalEvidenceLinker.kt; src/main/kotlin/atropos/core/factory/AppDurableStore.kt
+  TerminalMirrorSocketServer|src/main/kotlin/atropos/bridge/web/TerminalMirrorSocketServer.kt; src/main/kotlin/atropos/bridge/ipc/TerminalMirrorSocketServer.kt
+  WorkerCodeProposalService|src/main/kotlin/atropos/core/agent/WorkerCodeProposalService.kt; src/main/kotlin/atropos/datacenter/atoms/WorkerCodeProposalService.kt
+  Z3SolverBridge|src/main/kotlin/atropos/core/verification/Z3SolverBridge.kt; src/main/kotlin/atropos/core/verifier/Z3SolverBridge.kt
+  ZeroEntropyCertificate|src/main/kotlin/atropos/core/certificate/ZeroEntropyCertificateEmitter.kt; src/main/kotlin/atropos/core/supremacy/ReproducibilityCertificateEngine.kt
+7d ORPHAN PRODUCTION FILES (find-orphans.py: no reference anywhere) | 293 files | 293 orphaned of 1715 production files 21760 orphan LOC | LOC  path :: symbol
+  231 src/main/kotlin/atropos/core/dag/DagProviderNodeExecutor.kt :: DagProviderNodeExecutor
+  213 src/main/kotlin/atropos/core/vis/HudRules.kt :: HudRules
+  190 src/main/kotlin/atropos/core/telemetry/ReasoningTraceProcessRewardLogger.kt :: ReasoningTraceProcessRewardLogger
+  181 src/main/kotlin/atropos/core/vis/AnimationMatrix.kt :: AnimationController,AnimationMatrix
+  148 src/main/kotlin/atropos/core/repair/AutonomousAstHealingLoop.kt :: AutonomousAstHealingLoop,DiagnosticSlice,HealingAttemptResult
+  142 src/main/kotlin/atropos/core/telemetry/RepositoryProcessTelemetryLoggerMcp.kt :: ProcessTelemetryEvent,RepositoryProcessTelemetryLoggerMcp,ScrapedIssue,TailoredMarketingMessage
+  137 src/main/kotlin/atropos/core/memory/NeuralMemoryDopamineSync.kt :: EpisodicMemoryRecord,NeuralMemoryDopamineSync,TrajectoryStep
+  133 src/main/kotlin/atropos/core/supremacy/CoalitionalStability.kt :: CoalitionalStability
+  131 src/main/kotlin/atropos/core/supremacy/SuperiorityRegressions.kt :: SuperiorityRegressions
+  129 src/main/kotlin/atropos/core/supremacy/PromptInjectionEnvelope.kt :: PromptInjectionEnvelope
+  128 src/main/kotlin/atropos/core/memory/EvidenceLayerReceiptEmitter.kt :: EvidenceLayerReceiptEmitter
+  123 src/main/kotlin/atropos/core/supremacy/SuperiorityInvariants.kt :: SuperiorityInvariants
+  121 src/main/kotlin/atropos/core/telemetry/WorktreeAstDeltaSnapshotter.kt :: WorktreeAstDeltaSnapshotter
+  120 src/main/kotlin/atropos/core/PlainTextRestClientExecutor.kt :: ParsedHttpRequest,PlainTextRestClientExecutor,RestClientExecutionResult
+  120 src/main/kotlin/atropos/core/supremacy/DiskEntropyBudget.kt :: DiskEntropyBudget
+  118 src/main/kotlin/atropos/core/LocalOllamaHardwareIntegration.kt :: HardwareAccelerationType,LocalHardwareDiagnostics,LocalOllamaHardwareIntegration,OllamaModelDescriptor
+  118 src/main/kotlin/atropos/core/supremacy/HypothesisRegistry.kt :: HypothesisRegistry
+  117 src/main/kotlin/atropos/core/supremacy/BitLevelAuditLog.kt :: BitLevelAuditLog
+  116 src/main/kotlin/atropos/core/github/GitLensInlineBlameExplorer.kt :: FileHeatmapDistribution,GitLensInlineBlameExplorer,LineBlameAnnotation
+  115 src/main/kotlin/atropos/core/supremacy/DeadlineAwareScheduling.kt :: DeadlineAwareScheduling
+  114 src/main/kotlin/atropos/core/supremacy/CircadianAutonomy.kt :: CircadianAutonomy
+  112 src/main/kotlin/atropos/core/supremacy/AgentLibraryEmbed.kt :: AgentLibraryEmbed
+  112 src/main/kotlin/atropos/core/supremacy/ResourceAuction.kt :: ResourceAuction
+  110 src/main/kotlin/atropos/core/agent/CloudWorkspaceInactivityMonitor.kt :: CloudWorkspaceInactivityMonitor,InactivityMonitorConfig,SuspensionState,WorkspaceActivitySnapshot
+  110 src/main/kotlin/atropos/core/security/CloudContainerSecretsInjector.kt :: CloudContainerSecretsInjector,ContainerSecretInjectionResult,ContainerSecretSinkKind,DecryptedSecret
+  109 src/main/kotlin/atropos/core/supremacy/CounterfactualReplay.kt :: CounterfactualReplay
+  108 src/main/kotlin/atropos/core/supremacy/SubAgentIncentives.kt :: SubAgentIncentives
+  108 src/main/kotlin/atropos/core/supremacy/RegretMinimization.kt :: RegretMinimization
+  107 src/main/kotlin/atropos/core/supremacy/AdversarialSelfPlay.kt :: AdversarialSelfPlay
+  106 src/main/kotlin/atropos/core/supremacy/BenchmarkHarness.kt :: BenchmarkHarness
+  105 src/main/kotlin/atropos/core/supremacy/SupplyChainAttestation.kt :: SupplyChainAttestation
+  104 src/main/kotlin/atropos/core/supremacy/ShadowMode.kt :: ShadowMode
+  103 src/main/kotlin/atropos/cli/input/CommandDeprecationRegistry.kt :: CommandDeprecationRegistry
+  102 src/main/kotlin/atropos/core/supremacy/SurfaceContractTests.kt :: SurfaceContractTests
+  102 src/main/kotlin/atropos/core/supremacy/QuotaFutures.kt :: QuotaFutures
+  102 src/main/kotlin/atropos/core/supremacy/CrossProjectInvariants.kt :: CrossProjectInvariants
+  101 src/main/kotlin/atropos/core/supremacy/CausalImpactGraph.kt :: CausalImpactGraph
+  101 src/main/kotlin/atropos/core/supremacy/SecretNonInterference.kt :: SecretNonInterference
+  101 src/main/kotlin/atropos/core/factory/PrettierMultiLanguageFormatter.kt :: PrettierConfig,PrettierFormatResult,PrettierMultiLanguageFormatter
+  101 src/main/kotlin/atropos/core/factory/DevcontainerSpecParser.kt :: DevcontainerSpec,DevcontainerSpecParser
+  100 src/main/kotlin/atropos/core/contract/PrismaSchemaCodeGenerator.kt :: PrismaField,PrismaModel,PrismaSchemaCodeGenerator
+  100 src/main/kotlin/atropos/core/supremacy/ProviderArbitrageEngine.kt :: ProviderArbitrageEngine
+  100 src/main/kotlin/atropos/core/supremacy/AirGappedGates.kt :: AirGappedGates
+  99 src/main/kotlin/atropos/core/mcp/McpIntegrationRegistry.kt :: McpIntegrationRegistry
+  98 src/main/kotlin/atropos/core/queue/QueueInterruptCoordinator.kt :: InterruptMode,QueueFreezeState,QueueInterruptCoordinator
+  98 src/main/kotlin/atropos/core/supremacy/NegativeResultMemory.kt :: NegativeResultMemory
+  96 src/main/kotlin/atropos/core/governance/CryptographicAmendmentChain.kt :: AmendmentRecord,CryptographicAmendmentChain
+  95 src/main/kotlin/atropos/core/telemetry/CdclConflictAndSmtProofHarvester.kt :: CdclConflictAndSmtProofHarvester
+  95 src/main/kotlin/atropos/core/storage/CloudWorkspaceStorageRetentionSupervisor.kt :: CloudStorageWatermark,CloudWorkspaceRetentionRule,CloudWorkspaceStorageRetentionSupervisor,RetentionAction,RetentionAuditResult
+  94 src/main/kotlin/atropos/core/telemetry/EslintStaticAnalysisHarvester.kt :: EslintStaticAnalysisHarvester,LinterDefect,LinterHarvestReport,LinterSeverity
+  92 src/main/kotlin/atropos/core/synthesis/AstContextMcpServer.kt :: AstContextMcpServer,AstSymbolSummary,McpAstToolDefinition
+  91 src/main/kotlin/atropos/core/telemetry/ColdMemoryCompactionDatasetBridge.kt :: ColdMemoryCompactionDatasetBridge
+  91 src/main/kotlin/atropos/core/telemetry/ToigMutationTestingOracleTelemetry.kt :: ToigMutationTestingOracleTelemetry
+  91 src/main/kotlin/atropos/core/policy/WorkspaceLifecycleHooksRunner.kt :: LifecycleExecutionSummary,LifecycleHookPhase,WorkspaceLifecycleHooksRunner
+  90 src/main/kotlin/atropos/core/supremacy/JouleDollarCostLedger.kt :: JouleDollarCostLedger
+  89 src/main/kotlin/atropos/core/telemetry/StaticAnalysisAndLinterDefectHarvester.kt :: StaticAnalysisAndLinterDefectHarvester
+  88 src/main/kotlin/atropos/core/integration/LocalGitMcpTool.kt :: GitCommandResult,LocalGitMcpTool
+  87 src/main/kotlin/atropos/core/supremacy/TimeTravelReplay.kt :: TimeTravelReplay
+  87 src/main/kotlin/atropos/core/supremacy/CausalImpactGraphEngine.kt :: CausalImpactGraphEngine,CausalImpactReport,SymbolRef
+  87 src/main/kotlin/atropos/core/memory/SqliteVecWorkspaceRagRetriever.kt :: CodeChunkEmbedding,SqliteVecWorkspaceRagRetriever,VectorSearchResult
+  86 src/main/kotlin/atropos/core/telemetry/HardwareResourceAndThermalTelemetryHarvester.kt :: HardwareResourceAndThermalTelemetryHarvester
+  85 src/main/kotlin/atropos/core/benchmark/RemoteBenchmarkOrchestrator.kt :: BenchmarkMatrixJob,BenchmarkRunProgress,RemoteBenchmarkOrchestrator
+  85 src/main/kotlin/atropos/core/supremacy/ContextBudget.kt :: ContextBudget
+  85 src/main/kotlin/atropos/core/toolchain/ToolchainExecutionDriver.kt :: ToolchainExecutionDriver
+  84 src/main/kotlin/atropos/core/worktree/AutomatedDotfilesCloner.kt :: AutomatedDotfilesCloner,DotfilesInstallResult
+  83 src/main/kotlin/atropos/core/platform/RemoteComputeHardwareFlavorSelector.kt :: HardwareTierDescriptor,RemoteComputeHardwareFlavorSelector
+  82 src/main/kotlin/atropos/core/supremacy/CapabilityAttenuation.kt :: CapabilityAttenuation
+  81 src/main/kotlin/atropos/core/autonomous/LongHorizonTrajectoryEngine.kt :: LongHorizonTrajectoryEngine,TrajectoryNode,TrajectoryRollbackDecision
+  81 src/main/kotlin/atropos/core/telemetry/MultiLanguageDiagnosticHarvester.kt :: MultiLanguageDiagnosticHarvester
+  81 src/main/kotlin/atropos/core/telemetry/AntiGamingFraudAndSelfVerificationAuditorHarvester.kt :: AntiGamingFraudAndSelfVerificationAuditorHarvester
+  81 src/main/kotlin/atropos/core/repair/TerminalErrorFeedbackLoopCorrector.kt :: CorrectiveActionProposal,TerminalErrorFeedbackLoopCorrector,TerminalExecutionFailure
+  81 src/main/kotlin/atropos/core/toolchain/drivers/PylanceTypeCheckingEngine.kt :: PylanceTypeCheckingEngine,PythonDiagnostic,PythonTypeAnalysisResult
+  81 src/main/kotlin/atropos/core/github/GitHubWorkspaceCollaborationPanel.kt :: CollaborationPullRequest,GitHubWorkspaceCollaborationPanel,IssueCommentRecord
+  80 src/main/kotlin/atropos/core/supremacy/MDLPatchPreference.kt :: MDLPatchPreference
+  79 src/main/kotlin/atropos/core/factory/DockerContainerVolumeExplorer.kt :: DockerContainerRecord,DockerContainerVolumeExplorer,DockerVolumeRecord
+  78 src/main/kotlin/atropos/cli/shell/SmartGitAutoStager.kt :: GitStatusEvaluation,SmartCommitActionPlan,SmartCommitDecision,SmartGitAutoStager
+  78 src/main/kotlin/atropos/cli/taxonomy/McpTaxonomyContributor.kt :: McpTaxonomyContributor
+  78 src/main/kotlin/atropos/bridge/ContainerPortForwardingEngine.kt :: ContainerPortForwardingEngine,PortForwardMapping
+  78 src/main/kotlin/atropos/core/telemetry/TelemetryBackpressureAndDiskBudgetGovernor.kt :: TelemetryBackpressureAndDiskBudgetGovernor
+  78 src/main/kotlin/atropos/core/toolchain/drivers/RemoteContainerIsolationMount.kt :: ContainerIsolationLevel,ContainerMountConfig,IsolationMountReceipt,RemoteContainerIsolationMount
+  77 src/main/kotlin/atropos/core/agent/SelfHostBatchPlanner.kt :: SelfHostBatchPlan,SelfHostBatchPlanner,SelfHostBatchPlanningResult
+  76 src/main/kotlin/atropos/core/github/GitHubRemoteMcpTool.kt :: GitHubRemoteMcpTool,PullRequestRecord
+  74 src/main/kotlin/atropos/core/RecursiveParentRepoLocator.kt :: DiscoveredRepoRoot,ParentFolderDiscoveryPolicy,RecursiveParentRepoLocator
+  74 src/main/kotlin/atropos/core/AtroposInstallationLocator.kt :: AtroposInstallationLocator
+  74 src/main/kotlin/atropos/core/telemetry/MultimodalDomAndVisualLayoutHarvester.kt :: MultimodalDomAndVisualLayoutHarvester
+  74 src/main/kotlin/atropos/core/multimodal/AutonomousWebServerSandbox.kt :: AutonomousWebServerSandbox,SandboxServerInstance
+  74 src/main/kotlin/atropos/core/worktree/PeriodicGitAutofetchService.kt :: GitAutofetchMode,PeriodicGitAutofetchService,RemoteSyncStats
+  72 src/main/kotlin/atropos/core/telemetry/TelemetrySanitizationGate.kt :: TelemetrySanitizationGate
+  71 src/main/kotlin/atropos/core/telemetry/MerkleAttestedZeroEntropyDatasetReceiptEmitter.kt :: MerkleAttestedZeroEntropyDatasetReceiptEmitter
+  70 src/main/kotlin/atropos/core/telemetry/HumanPreferenceFeedbackCollector.kt :: HumanPreferenceFeedbackCollector
+  69 src/main/kotlin/atropos/core/benchmark/FederatedIssueSolveCoordinator.kt :: AgentRoleType,FederatedIssueSolveCoordinator,RoleFederationState
+  68 src/main/kotlin/atropos/core/supremacy/CertificateRootHash.kt :: CertificateRootHash
+  67 src/main/kotlin/atropos/dopamine/signals/TemporalDifferenceResidual.kt :: TemporalDifferenceResidual
+  67 src/main/kotlin/atropos/dopamine/signals/VacuousAssertionSignal.kt :: VacuousAssertionSignal
+  67 src/main/kotlin/atropos/dopamine/signals/InverseRlFeatureWeights.kt :: InverseRlFeatureWeights
+  67 src/main/kotlin/atropos/dopamine/signals/AdvantageEstimate.kt :: AdvantageEstimate
+  67 src/main/kotlin/atropos/dopamine/signals/DopamineSaturation.kt :: DopamineSaturation
+  67 src/main/kotlin/atropos/dopamine/signals/CreditAssignmentMap.kt :: CreditAssignmentMap
+  67 src/main/kotlin/atropos/dopamine/signals/BaseApprovedHunkSignal.kt :: BaseApprovedHunkSignal
+  67 src/main/kotlin/atropos/dopamine/signals/RelatedErrorAmplification.kt :: RelatedErrorAmplification
+  67 src/main/kotlin/atropos/dopamine/signals/ExplorationBonusResidual.kt :: ExplorationBonusResidual
+  67 src/main/kotlin/atropos/dopamine/signals/ValueFunctionSnapshot.kt :: ValueFunctionSnapshot
+  67 src/main/kotlin/atropos/dopamine/signals/RepeatedExactErrorEscalation.kt :: RepeatedExactErrorEscalation
+  67 src/main/kotlin/atropos/dopamine/signals/BaseRejectedHunkSignal.kt :: BaseRejectedHunkSignal
+  67 src/main/kotlin/atropos/dopamine/signals/DefinitiveFixBonus.kt :: DefinitiveFixBonus
+  67 src/main/kotlin/atropos/dopamine/signals/MultiObjectiveRewardDecomposition.kt :: MultiObjectiveRewardDecomposition
+  67 src/main/kotlin/atropos/dopamine/signals/HabituationFactor.kt :: HabituationFactor
+  67 src/main/kotlin/atropos/dopamine/signals/CumulativeDiscountedReturn.kt :: CumulativeDiscountedReturn
+  67 src/main/kotlin/atropos/dopamine/signals/FraudHardPenaltySignal.kt :: FraudHardPenaltySignal
+  67 src/main/kotlin/atropos/dopamine/signals/ImplicitPreferenceGradient.kt :: ImplicitPreferenceGradient
+  67 src/main/kotlin/atropos/dopamine/signals/PreferencePairMetadata.kt :: PreferencePairMetadata
+  67 src/main/kotlin/atropos/dopamine/signals/RewardHackingDetectionScore.kt :: RewardHackingDetectionScore
+  67 src/main/kotlin/atropos/dopamine/signals/SurvivingMutantSignal.kt :: SurvivingMutantSignal
+  67 src/main/kotlin/atropos/core/planning/PlanningGraphPluginRegistry.kt :: PlanningGraphPluginRegistration,PlanningGraphPluginRegistry,PlanningGraphPluginRegistryReport
+  67 src/main/kotlin/atropos/core/artifact/PostCommitWorkflowDispatcher.kt :: PostCommitAction,PostCommitContext,PostCommitExecutionPlan,PostCommitWorkflowDispatcher
+  67 src/main/kotlin/atropos/datacenter/atoms/ContextWindowUtilizationFraction.kt :: ContextWindowUtilizationFraction
+  67 src/main/kotlin/atropos/datacenter/atoms/TokenToRewardEfficiency.kt :: TokenToRewardEfficiency
+  67 src/main/kotlin/atropos/datacenter/atoms/HumanOverrideLatencyAndReason.kt :: HumanOverrideLatencyAndReason
+  67 src/main/kotlin/atropos/datacenter/atoms/MemoryLeakBytesDetected.kt :: MemoryLeakBytesDetected
+  67 src/main/kotlin/atropos/datacenter/atoms/MerkleRootHashUpdates.kt :: MerkleRootHashUpdates
+  67 src/main/kotlin/atropos/datacenter/atoms/CssBoundingBoxDeltas.kt :: CssBoundingBoxDeltas
+  67 src/main/kotlin/atropos/datacenter/atoms/PostMergeErrorBudgetDelta.kt :: PostMergeErrorBudgetDelta
+  67 src/main/kotlin/atropos/datacenter/atoms/ContextBoundaryOverflowCounts.kt :: ContextBoundaryOverflowCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/StackTraceDepth.kt :: StackTraceDepth
+  67 src/main/kotlin/atropos/datacenter/atoms/AriaTreeDepths.kt :: AriaTreeDepths
+  67 src/main/kotlin/atropos/datacenter/atoms/SoftInterruptTriggerFrequencies.kt :: SoftInterruptTriggerFrequencies
+  67 src/main/kotlin/atropos/datacenter/atoms/RoleConflictOrAuthorityViolation.kt :: RoleConflictOrAuthorityViolation
+  67 src/main/kotlin/atropos/datacenter/atoms/StepEfficiencyRatio.kt :: StepEfficiencyRatio
+  67 src/main/kotlin/atropos/datacenter/atoms/ZeroEntropyCertificateBinding.kt :: ZeroEntropyCertificateBinding
+  67 src/main/kotlin/atropos/datacenter/atoms/InlineCommentSemanticDrift.kt :: InlineCommentSemanticDrift
+  67 src/main/kotlin/atropos/datacenter/atoms/VariableScopeShadowingEvents.kt :: VariableScopeShadowingEvents
+  67 src/main/kotlin/atropos/datacenter/atoms/ZombieProcessCounts.kt :: ZombieProcessCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/ImportGraphTopologicalChanges.kt :: ImportGraphTopologicalChanges
+  67 src/main/kotlin/atropos/datacenter/atoms/LogPayloadSizes.kt :: LogPayloadSizes
+  67 src/main/kotlin/atropos/datacenter/atoms/RawFileByteSizeDeltas.kt :: RawFileByteSizeDeltas
+  67 src/main/kotlin/atropos/datacenter/atoms/FrameAccurateTemporalAlignmentHash.kt :: FrameAccurateTemporalAlignmentHash
+  67 src/main/kotlin/atropos/datacenter/atoms/FullPromptLineageMerklePath.kt :: FullPromptLineageMerklePath
+  67 src/main/kotlin/atropos/datacenter/atoms/FirstDivergenceIndex.kt :: FirstDivergenceIndex
+  67 src/main/kotlin/atropos/datacenter/atoms/CanaryLatencyErrorRateDelta.kt :: CanaryLatencyErrorRateDelta
+  67 src/main/kotlin/atropos/datacenter/atoms/CoveragePlateauMetrics.kt :: CoveragePlateauMetrics
+  67 src/main/kotlin/atropos/datacenter/atoms/StepLevelProgressScore.kt :: StepLevelProgressScore
+  67 src/main/kotlin/atropos/datacenter/atoms/TreeSitterNodeMutations.kt :: TreeSitterNodeMutations
+  67 src/main/kotlin/atropos/datacenter/atoms/ExactExitCodes.kt :: ExactExitCodes
+  67 src/main/kotlin/atropos/datacenter/atoms/ConsensusArbitrationOutcome.kt :: ConsensusArbitrationOutcome
+  67 src/main/kotlin/atropos/datacenter/atoms/DiskReadWriteIops.kt :: DiskReadWriteIops
+  67 src/main/kotlin/atropos/datacenter/atoms/PlanCoherenceScore.kt :: PlanCoherenceScore
+  67 src/main/kotlin/atropos/datacenter/atoms/CausalParentPointer.kt :: CausalParentPointer
+  67 src/main/kotlin/atropos/datacenter/atoms/CyclicDependencyBlocks.kt :: CyclicDependencyBlocks
+  67 src/main/kotlin/atropos/datacenter/atoms/CounterfactualActionLog.kt :: CounterfactualActionLog
+  67 src/main/kotlin/atropos/datacenter/atoms/ThermalThrottlingBoolean.kt :: ThermalThrottlingBoolean
+  67 src/main/kotlin/atropos/datacenter/atoms/BatteryJoulesEstimates.kt :: BatteryJoulesEstimates
+  67 src/main/kotlin/atropos/datacenter/atoms/VisualRegressionPixelMetricsLinkedToAst.kt :: VisualRegressionPixelMetricsLinkedToAst
+  67 src/main/kotlin/atropos/datacenter/atoms/LoopOscillationEntropy.kt :: LoopOscillationEntropy
+  67 src/main/kotlin/atropos/datacenter/atoms/LexicalTokenDiffs.kt :: LexicalTokenDiffs
+  67 src/main/kotlin/atropos/datacenter/atoms/SurgicalFixApplicationCounts.kt :: SurgicalFixApplicationCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/CrossSessionSkillRetentionScore.kt :: CrossSessionSkillRetentionScore
+  67 src/main/kotlin/atropos/datacenter/atoms/SessionIdleDurations.kt :: SessionIdleDurations
+  67 src/main/kotlin/atropos/datacenter/atoms/CommandHistoryRepetition.kt :: CommandHistoryRepetition
+  67 src/main/kotlin/atropos/datacenter/atoms/FormattingDeviationScores.kt :: FormattingDeviationScores
+  67 src/main/kotlin/atropos/datacenter/atoms/ManualDiffHunkRejections.kt :: ManualDiffHunkRejections
+  67 src/main/kotlin/atropos/datacenter/atoms/DeadCodeEliminationBytes.kt :: DeadCodeEliminationBytes
+  67 src/main/kotlin/atropos/datacenter/atoms/SharedMemoryWriteConflictOutcome.kt :: SharedMemoryWriteConflictOutcome
+  67 src/main/kotlin/atropos/datacenter/atoms/CliArgumentVectors.kt :: CliArgumentVectors
+  67 src/main/kotlin/atropos/datacenter/atoms/QueueFreezeDurations.kt :: QueueFreezeDurations
+  67 src/main/kotlin/atropos/datacenter/atoms/Phase20SelfAmendmentVotes.kt :: Phase20SelfAmendmentVotes
+  67 src/main/kotlin/atropos/datacenter/atoms/CrossProviderCritiqueRiskScores.kt :: CrossProviderCritiqueRiskScores
+  67 src/main/kotlin/atropos/datacenter/atoms/EphemeralWorkspaceDeltaSizes.kt :: EphemeralWorkspaceDeltaSizes
+  67 src/main/kotlin/atropos/datacenter/atoms/CausalImpactGraphReachabilityBounds.kt :: CausalImpactGraphReachabilityBounds
+  67 src/main/kotlin/atropos/datacenter/atoms/FileHandleLeakCounts.kt :: FileHandleLeakCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/SystematicMutantSurvivalRates.kt :: SystematicMutantSurvivalRates
+  67 src/main/kotlin/atropos/datacenter/atoms/ApiResponseLatency.kt :: ApiResponseLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/SubAgentSpawnDepthAndAmdahlFraction.kt :: SubAgentSpawnDepthAndAmdahlFraction
+  67 src/main/kotlin/atropos/datacenter/atoms/Http429RateLimitTriggers.kt :: Http429RateLimitTriggers
+  67 src/main/kotlin/atropos/datacenter/atoms/VisualDomHierarchyHashes.kt :: VisualDomHierarchyHashes
+  67 src/main/kotlin/atropos/datacenter/atoms/NetworkEgressByteCounts.kt :: NetworkEgressByteCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/SmtLib2Digests.kt :: SmtLib2Digests
+  67 src/main/kotlin/atropos/datacenter/atoms/MultiWaveObligationSatisfactionVector.kt :: MultiWaveObligationSatisfactionVector
+  67 src/main/kotlin/atropos/datacenter/atoms/OperatorGazeOrCursorDwellHeatmap.kt :: OperatorGazeOrCursorDwellHeatmap
+  67 src/main/kotlin/atropos/datacenter/atoms/CasBlobPayloadSizes.kt :: CasBlobPayloadSizes
+  67 src/main/kotlin/atropos/datacenter/atoms/PlanExecutionDivergenceEntropy.kt :: PlanExecutionDivergenceEntropy
+  67 src/main/kotlin/atropos/datacenter/atoms/CacheHitAttribution.kt :: CacheHitAttribution
+  67 src/main/kotlin/atropos/datacenter/atoms/EventSourcingLedgerByteCounts.kt :: EventSourcingLedgerByteCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/ProcessExitSignals.kt :: ProcessExitSignals
+  67 src/main/kotlin/atropos/datacenter/atoms/CyclomaticComplexityDeltas.kt :: CyclomaticComplexityDeltas
+  67 src/main/kotlin/atropos/datacenter/atoms/LuckyPassFlag.kt :: LuckyPassFlag
+  67 src/main/kotlin/atropos/datacenter/atoms/ApprovalSourceTaxonomy.kt :: ApprovalSourceTaxonomy
+  67 src/main/kotlin/atropos/datacenter/atoms/HandoffSummaryFidelity.kt :: HandoffSummaryFidelity
+  67 src/main/kotlin/atropos/datacenter/atoms/SubMillisecondDwellTime.kt :: SubMillisecondDwellTime
+  67 src/main/kotlin/atropos/datacenter/atoms/MockInjectionCounts.kt :: MockInjectionCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/DagDependencyEdgeAdditions.kt :: DagDependencyEdgeAdditions
+  67 src/main/kotlin/atropos/datacenter/atoms/ContinuousAnswerStreamVolatility.kt :: ContinuousAnswerStreamVolatility
+  67 src/main/kotlin/atropos/datacenter/atoms/ClassHierarchyDepthShifts.kt :: ClassHierarchyDepthShifts
+  67 src/main/kotlin/atropos/datacenter/atoms/InvariantViolationNearMissCount.kt :: InvariantViolationNearMissCount
+  67 src/main/kotlin/atropos/datacenter/atoms/ApiSemanticVersionCompatibilityBreakage.kt :: ApiSemanticVersionCompatibilityBreakage
+  67 src/main/kotlin/atropos/datacenter/atoms/WidgetExpansionToggles.kt :: WidgetExpansionToggles
+  67 src/main/kotlin/atropos/datacenter/atoms/SbomDeltaAndNewCveCount.kt :: SbomDeltaAndNewCveCount
+  67 src/main/kotlin/atropos/datacenter/atoms/TokenCompressionRatios.kt :: TokenCompressionRatios
+  67 src/main/kotlin/atropos/datacenter/atoms/InterfaceImplementationMapping.kt :: InterfaceImplementationMapping
+  67 src/main/kotlin/atropos/datacenter/atoms/CpuThreadUtilization.kt :: CpuThreadUtilization
+  67 src/main/kotlin/atropos/datacenter/atoms/ContextDriftScore.kt :: ContextDriftScore
+  67 src/main/kotlin/atropos/datacenter/atoms/TokenBudgetExhaustionEvents.kt :: TokenBudgetExhaustionEvents
+  67 src/main/kotlin/atropos/datacenter/atoms/AssertionFailureCoordinates.kt :: AssertionFailureCoordinates
+  67 src/main/kotlin/atropos/datacenter/atoms/HardKillExecutionCounts.kt :: HardKillExecutionCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/SelfAmendmentProposalRiskScore.kt :: SelfAmendmentProposalRiskScore
+  67 src/main/kotlin/atropos/datacenter/atoms/FlakinessEntropyScores.kt :: FlakinessEntropyScores
+  67 src/main/kotlin/atropos/datacenter/atoms/PromptReformulationEditDistance.kt :: PromptReformulationEditDistance
+  67 src/main/kotlin/atropos/datacenter/atoms/PeakMemoryRssBytes.kt :: PeakMemoryRssBytes
+  67 src/main/kotlin/atropos/datacenter/atoms/DocstringCoverageDeltas.kt :: DocstringCoverageDeltas
+  67 src/main/kotlin/atropos/datacenter/atoms/MagicNumberReplacements.kt :: MagicNumberReplacements
+  67 src/main/kotlin/atropos/datacenter/atoms/TestSuiteExecutionTime.kt :: TestSuiteExecutionTime
+  67 src/main/kotlin/atropos/datacenter/atoms/TarjanSccCycleDetections.kt :: TarjanSccCycleDetections
+  67 src/main/kotlin/atropos/datacenter/atoms/HorizonNormalizedProgressCurve.kt :: HorizonNormalizedProgressCurve
+  67 src/main/kotlin/atropos/datacenter/atoms/AuthorityTerritoryLeaseEvents.kt :: AuthorityTerritoryLeaseEvents
+  67 src/main/kotlin/atropos/datacenter/atoms/MinimalUnsatCores.kt :: MinimalUnsatCores
+  67 src/main/kotlin/atropos/datacenter/atoms/EnergyCarbonPerSuccessfulResolution.kt :: EnergyCarbonPerSuccessfulResolution
+  67 src/main/kotlin/atropos/datacenter/atoms/ManualEditWithin300s.kt :: ManualEditWithin300s
+  67 src/main/kotlin/atropos/datacenter/atoms/TtftAndInterTokenLatency.kt :: TtftAndInterTokenLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/KeystrokeVelocity.kt :: KeystrokeVelocity
+  67 src/main/kotlin/atropos/datacenter/atoms/TerminalWindowResizeDimensions.kt :: TerminalWindowResizeDimensions
+  67 src/main/kotlin/atropos/datacenter/atoms/RaceConditionTriggerFrequencies.kt :: RaceConditionTriggerFrequencies
+  67 src/main/kotlin/atropos/datacenter/atoms/DiagnosticExtractionLocusSizes.kt :: DiagnosticExtractionLocusSizes
+  67 src/main/kotlin/atropos/datacenter/atoms/DwellTimeMs.kt :: DwellTimeMs
+  67 src/main/kotlin/atropos/datacenter/atoms/MultiSurfaceSyncDelays.kt :: MultiSurfaceSyncDelays
+  67 src/main/kotlin/atropos/datacenter/atoms/PerIssueCumulativeCost.kt :: PerIssueCumulativeCost
+  67 src/main/kotlin/atropos/datacenter/atoms/TypeHintResolutionFailures.kt :: TypeHintResolutionFailures
+  67 src/main/kotlin/atropos/datacenter/atoms/StateMachineTransitionVectors.kt :: StateMachineTransitionVectors
+  67 src/main/kotlin/atropos/datacenter/atoms/FuzzingBranchCoverage.kt :: FuzzingBranchCoverage
+  67 src/main/kotlin/atropos/datacenter/atoms/Stdout4kbTruncatedStreams.kt :: Stdout4kbTruncatedStreams
+  67 src/main/kotlin/atropos/datacenter/atoms/HumanApprovalLatency.kt :: HumanApprovalLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/ObligationDagNodeCompletionLatency.kt :: ObligationDagNodeCompletionLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/ContainerStartupLatency.kt :: ContainerStartupLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/StringEntropyChanges.kt :: StringEntropyChanges
+  67 src/main/kotlin/atropos/datacenter/atoms/RollbackTriggerClicks.kt :: RollbackTriggerClicks
+  67 src/main/kotlin/atropos/datacenter/atoms/CatastrophicForgettingIndicator.kt :: CatastrophicForgettingIndicator
+  67 src/main/kotlin/atropos/datacenter/atoms/TrajectoryMatchDistance.kt :: TrajectoryMatchDistance
+  67 src/main/kotlin/atropos/datacenter/atoms/RoleFederationHandoffLatency.kt :: RoleFederationHandoffLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/CdclConflictClauses.kt :: CdclConflictClauses
+  67 src/main/kotlin/atropos/datacenter/atoms/MarginalRewardPerByte.kt :: MarginalRewardPerByte
+  67 src/main/kotlin/atropos/datacenter/atoms/QuarantineObservationSeconds.kt :: QuarantineObservationSeconds
+  67 src/main/kotlin/atropos/datacenter/atoms/EpistemicUncertaintyEstimate.kt :: EpistemicUncertaintyEstimate
+  65 src/main/kotlin/atropos/core/toolchain/RemoteSshExecutionTunnel.kt :: RemoteSshExecutionTunnel,SshConnectionConfig
+  65 src/main/kotlin/atropos/core/worktree/TrackingFetchPrePullGate.kt :: PrePullFetchResult,TrackingFetchPrePullGate
+  64 src/main/kotlin/atropos/core/supremacy/TerminationBound.kt :: TerminationBound
+  64 src/main/kotlin/atropos/core/supremacy/PotentialTerminationEnforcer.kt :: LoopOscillationHaltException,PotentialTerminationEnforcer,SystemEntropyVector
+  64 src/main/kotlin/atropos/core/github/GitHubPullRequestCreationRouter.kt :: GitHubPullRequestCreationRouter,PullRequestCreationRequest,PullRequestRoutingDestination
+  64 src/main/kotlin/atropos/core/security/MainBranchPushProtectionGuard.kt :: BranchPushAuthorization,MainBranchPushProtectionGuard
+  62 src/main/kotlin/atropos/core/endpoint/EndpointManifestRegistry.kt :: EndpointManifestCoverage,EndpointManifestRegistry
+  59 src/main/kotlin/atropos/cli/ui/TerminalHudRenderer.kt :: EngineSixAnswers,TerminalHudRenderer,TerminalStatusLineData
+  59 src/main/kotlin/atropos/core/endpoint/VisualApiRouteTester.kt :: VisualApiRequestSpec,VisualApiResponseView,VisualApiRouteTester
+  58 src/main/kotlin/atropos/core/supremacy/MdlPatchSelector.kt :: MdlPatchSelector,PatchComplexityMetric
+  58 src/main/kotlin/atropos/datacenter/atoms/ConcolicPathInversionResult.kt :: ConcolicPathInversionResult
+  58 src/main/kotlin/atropos/datacenter/atoms/TriModelDisputationVerdict.kt :: TriModelDisputationVerdict
+  58 src/main/kotlin/atropos/datacenter/atoms/ContractLatticeProofObligation.kt :: ContractLatticeProofObligation
+  58 src/main/kotlin/atropos/datacenter/atoms/DifferentialFuzzingLocus.kt :: DifferentialFuzzingLocus
+  58 src/main/kotlin/atropos/datacenter/atoms/PromptCacheCostAvoidance.kt :: PromptCacheCostAvoidance
+  58 src/main/kotlin/atropos/datacenter/atoms/SymbolicConstraintSolution.kt :: SymbolicConstraintSolution
+  58 src/main/kotlin/atropos/datacenter/atoms/TopologicalMutationOrdering.kt :: TopologicalMutationOrdering
+  58 src/main/kotlin/atropos/datacenter/atoms/QuarantineReleaseVerification.kt :: QuarantineReleaseVerification
+  58 src/main/kotlin/atropos/datacenter/atoms/AntiGamingAuditVerdict.kt :: AntiGamingAuditVerdict
+  58 src/main/kotlin/atropos/datacenter/atoms/ArchitectureComplianceReceipt.kt :: ArchitectureComplianceReceipt
+  58 src/main/kotlin/atropos/datacenter/atoms/CompilerDiagnosticRepairStep.kt :: CompilerDiagnosticRepairStep
+  58 src/main/kotlin/atropos/datacenter/atoms/AutonomousWaveBacktrackEvent.kt :: AutonomousWaveBacktrackEvent
+  58 src/main/kotlin/atropos/datacenter/atoms/MemoryCompactionDelta.kt :: MemoryCompactionDelta
+  58 src/main/kotlin/atropos/datacenter/atoms/SubprocessChrootIsolationReceipt.kt :: SubprocessChrootIsolationReceipt
+  58 src/main/kotlin/atropos/datacenter/atoms/BenchmarkReproductionReceipt.kt :: BenchmarkReproductionReceipt
+  58 src/main/kotlin/atropos/datacenter/atoms/SpecGraphRefinementTrace.kt :: SpecGraphRefinementTrace
+  58 src/main/kotlin/atropos/datacenter/atoms/IntentDecompositionTree.kt :: IntentDecompositionTree
+  58 src/main/kotlin/atropos/datacenter/atoms/ZeroEntropyProvenanceAttestation.kt :: ZeroEntropyProvenanceAttestation
+  58 src/main/kotlin/atropos/datacenter/atoms/SelfBuildPromotionGateContract.kt :: SelfBuildPromotionGateContract
+  58 src/main/kotlin/atropos/datacenter/director/DataDirector.kt :: DataDirector
+  55 src/main/kotlin/atropos/core/supremacy/AdversarialSelfPlayHarness.kt :: AdversarialReport,AdversarialSelfPlayHarness,BoundaryInputCase
+  52 src/main/kotlin/atropos/cli/ui/GitStatusBarProgressMonitor.kt :: GitStatusBarProgressMonitor,GitStatusMetrics
+  52 src/main/kotlin/atropos/core/toolchain/ChrootUnshareJail.kt :: ChrootUnshareJail
+  51 src/main/kotlin/atropos/core/telemetry/ZeroInventionMetricsCollector.kt :: OperationalMetricsSnapshot,ZeroInventionMetricsCollector
+  48 src/main/kotlin/atropos/cli/GitRebaseWarningPolicy.kt :: GitRebaseWarningPolicy,RebaseOperationRisk,RebaseWarningVerdict
+  47 src/main/kotlin/atropos/core/telemetry/TaskReproductionAndVerificationHarvester.kt :: TaskReproductionAndVerificationHarvester
+  47 src/main/kotlin/atropos/core/telemetry/ToolchainExecutionTrajectoryHarvester.kt :: ToolchainExecutionTrajectoryHarvester
+  46 src/main/kotlin/atropos/core/integration/McpToolBudgetGuard.kt :: FilteredToolBundle,McpToolBudgetGuard
+  44 src/main/kotlin/atropos/core/platform/WslSubsystemBridgeAdapter.kt :: WslSubsystemBridgeAdapter
+  43 src/main/kotlin/atropos/core/actuation/GatedComputerUseBridge.kt :: ActuationProposal,ActuationTarget,GatedComputerUseBridge
+  40 src/main/kotlin/atropos/core/factory/AppSourceTemplate.kt :: AppSourceTemplateBanAssertion,RequiresContractLatticeSynthesizer
+  28 src/main/kotlin/atropos/core/factory/LanguageScaffold.kt :: LanguageScaffoldEradicated
+  28 src/main/kotlin/atropos/core/mcp/McpVaultCryptoBinding.kt :: McpVaultCryptoBinding
+  24 src/main/kotlin/atropos/datacenter/harvester/NonDestructiveHandoffService.kt :: NonDestructiveHandoffService
+  23 src/main/kotlin/atropos/mcp/ActionProposalBridge.kt :: ActionProposalBridge
+  16 src/main/kotlin/atropos/datacenter/harvester/sources/StackOverflowIssueSource.kt :: StackOverflowIssueSource
+  16 src/main/kotlin/atropos/datacenter/harvester/sources/JiraIssueSource.kt :: JiraIssueSource
+  16 src/main/kotlin/atropos/mcp/catalog/DeclarativeMcpCatalogRegistry.kt :: DeclarativeMcpCatalogRegistry
+  16 src/main/kotlin/atropos/mcp/transport/LocalOnlyRemoteTransportInterceptor.kt :: LocalOnlyRemoteTransportInterceptor
+  15 src/main/kotlin/atropos/mcp/supervisor/ServerHealthProbeSupervisor.kt :: ServerHealthProbeSupervisor
+  15 src/main/kotlin/atropos/mcp/discovery/SafeRegistryDiscoveryTool.kt :: SafeRegistryDiscoveryTool
+  14 src/main/kotlin/atropos/core/certificate/MerkleReleaseCertifier.kt :: MerkleReleaseCertifier
+  9 src/main/kotlin/atropos/core/planning/GraphClaimService.kt :: GraphClaimService
+7e FILES OVER LINE CAPS | >500 hard: 46 | 351-500 soft: 88 | lines|path
+  3989|apps/specgraph-foundry/scripts/build_execution_receipts.py
+  3953|apps/web/src/lib/api/generated.ts
+  3953|apps/specgraph-foundry/apps/web/src/lib/api/generated.ts
+  3214|apps/specgraph-foundry/scripts/build_routing.py
+  3025|apps/specgraph-foundry/scripts/build_hosted_release_audit.py
+  2953|apps/specgraph-foundry/scripts/build_exports.py
+  2257|apps/specgraph-foundry/scripts/build_planning.py
+  2118|apps/specgraph-foundry/scripts/build_pass0.py
+  1987|apps/specgraph-foundry/scripts/build_ingestion.py
+  1839|apps/specgraph-foundry/scripts/build_atoms.py
+  1550|apps/specgraph-foundry/scripts/hosted_release_audit.py
+  1296|src/main/kotlin/atropos/core/orchestration/SpecGraphMultiWavePlanner.kt
+  1182|apps/specgraph-foundry/tests/test_compiler_redesign_suite.py
+  1154|apps/specgraph-foundry/scripts/research_autopilot.py
+  1110|apps/specgraph-foundry/scripts/fix_research_integration.py
+  997|apps/web/src/components/commands/command-category-palette.tsx
+  926|apps/specgraph-foundry/scripts/build_postgres_adapter.py
+  856|apps/specgraph-foundry/tests/test_source_uploads.py
+  853|scripts/codex/_lib.py
+  853|apps/specgraph-foundry/scripts/build_auth_rls.py
+  833|apps/specgraph-foundry/tests/test_idempotency.py
+  826|app/src/main/java/com/atropos/android/app/command/CommandPaletteOverlay.kt
+  821|apps/specgraph-foundry/tests/test_pagination.py
+  775|src/main/kotlin/atropos/cli/help/CommandLeafDocumentation.kt
+  772|apps/specgraph-foundry/tests/test_openapi_parity.py
+  746|app/src/main/java/com/atropos/android/app/console/SovereignConsoleWorkstationScreen.kt
+  741|app/src/main/java/com/atropos/android/app/editor/HexBinaryViewerScreen.kt
+  722|app/src/main/java/com/atropos/android/app/command/CommandCatalogRegistry.kt
+  711|apps/specgraph-foundry/tests/test_execution.py
+  682|apps/web/src/components/governance/governance-policy-editor.tsx
+  650|apps/specgraph-foundry/tests/test_exports.py
+  603|apps/specgraph-foundry/src/specgraph_foundry/core_schema.py
+  599|apps/specgraph-foundry/scripts/check_hosted_audit_contracts.py
+  598|apps/web/src/components/models/model-arena-comparator.tsx
+  598|app/src/main/java/com/atropos/android/app/settings/SettingsMatrixScreen.kt
+  575|apps/web/src/app/(app)/projects/[id]/work/page.tsx
+  569|apps/specgraph-foundry/tests/test_derivation_provenance.py
+  560|app/src/main/java/com/atropos/android/app/network/PacketInspectorScreen.kt
+  544|src/main/kotlin/atropos/core/agent/AgentContextCollector.kt
+  535|apps/specgraph-foundry/tests/test_error_schema.py
+  534|app/src/main/java/com/atropos/android/app/MainActivity.kt
+  517|apps/specgraph-foundry/tests/test_durable_artifacts.py
+  515|apps/web/src/components/ide/sovereign-ide-workstation.tsx
+  513|apps/web/src/components/conversation/sovereign-conversation-workstation.tsx
+  506|app/src/main/java/com/atropos/android/app/swarm/SwarmMeshRadarScreen.kt
+  502|src/main/kotlin/atropos/cli/ui/AnsiTerminalEngine.kt
+  499|src/main/kotlin/atropos/core/security/OwnerAuthorizationService.kt
+  494|src/main/kotlin/atropos/core/integration/McpHostManager.kt
+  494|apps/specgraph-foundry/tests/test_application_workspaces_api.py
+  490|apps/web/src/components/automation/autonomous-workflow-composer.tsx
+  488|src/main/kotlin/atropos/core/factory/FactoryRunEventRecorder.kt
+  488|src/main/kotlin/atropos/cli/CommandRouter.kt
+  488|apps/specgraph-foundry/scripts/hosted_release_runner.py
+  487|src/main/kotlin/atropos/core/factory/FactoryRunOrchestrator.kt
+  487|apps/specgraph-foundry/src/specgraph_foundry/compiler/__init__.py
+  485|apps/web/src/app/(app)/settings/page.tsx
+  481|src/main/kotlin/atropos/bridge/BridgeRoutes.kt
+  479|apps/specgraph-foundry/tests/test_storage_security.py
+  478|apps/web/src/components/settings/system-panel.tsx
+  468|src/main/kotlin/atropos/core/verification/DeterministicChecks.kt
+  467|src/main/kotlin/atropos/core/dag/DagExecutionService.kt
+  465|src/main/kotlin/atropos/cli/ui/CliModalStateMachine.kt
+  463|apps/web/src/components/studio/component-sandbox.tsx
+  462|src/main/kotlin/atropos/cli/commands/SelfHostCommand.kt
+  459|src/main/kotlin/atropos/core/factory/SpecGraphAtomizer.kt
+  457|src/main/kotlin/atropos/cli/input/CommandCatalog.kt
+  452|src/main/kotlin/atropos/core/provider/ModelDiscoveryEngine.kt
+  448|src/main/kotlin/atropos/core/provider/UniversalRequestAdapter.kt
+  447|apps/specgraph-foundry/src/specgraph_foundry/routing.py
+  443|src/main/kotlin/atropos/core/phase20/GovernanceLedger.kt
+  441|src/main/kotlin/atropos/core/orchestration/AutonomousWaveOrchestrator.kt
+  441|apps/web/src/components/ui/command-palette.tsx
+  441|apps/specgraph-foundry/tests/test_bounded_workspaces.py
+  439|apps/specgraph-foundry/src/specgraph_foundry/http_api/gateway_dispatch.py
+  437|src/main/kotlin/atropos/core/provider/ProviderCascadeRouter.kt
+  437|apps/web/src/components/evidence/cryptographic-evidence-explorer.tsx
+  432|src/main/kotlin/atropos/bridge/http/EngineHttpServer.kt
+  428|apps/specgraph-foundry/scripts/specgraph_env_autofix.py
+  423|apps/specgraph-foundry/src/specgraph_foundry/http_api/gateway.py
+  413|src/main/kotlin/atropos/core/worktree/IsolatedWorktreeService.kt
+  413|apps/specgraph-foundry/tests/test_pipeline_end_to_end.py
+  413|apps/specgraph-foundry/src/specgraph_foundry/http_api/source_workspace_document.py
+  409|src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt
+  407|src/main/kotlin/atropos/ast/AstSymbolGraph.kt
+  405|apps/specgraph-foundry/src/specgraph_foundry/routing_route.py
+  403|apps/web/src/components/ui/command-taxonomy-palette.tsx
+  400|apps/specgraph-foundry/src/specgraph_foundry/atom_extraction.py
+  399|apps/specgraph-foundry/tests/test_http_api.py
+  397|src/main/kotlin/atropos/core/provider/SourceBindingFetcher.kt
+  395|apps/specgraph-foundry/src/specgraph_foundry/cli_routing_commands.py
+  392|src/main/kotlin/atropos/core/phase20/Phase20Authorization.kt
+  392|src/main/kotlin/atropos/core/orchestration/KryptonSourceSynthesizer.kt
+  392|app/src/main/java/com/atropos/android/app/bridge/ConversationRepository.kt
+  391|apps/web/src/components/graph/graph-workspace.tsx
+  390|app/src/main/java/com/atropos/android/app/ui/ToolsTimelineSheet.kt
+  389|src/main/kotlin/atropos/core/provider/ProviderActivationService.kt
+  389|src/main/kotlin/atropos/cli/CommandSecondaryDispatcher.kt
+  387|apps/specgraph-foundry/apps/web/src/components/graph/graph-workspace.tsx
+  386|apps/web/src/components/activity/activity-stream-filter-matrix.tsx
+  384|apps/specgraph-foundry/tests/test_routing.py
+  383|src/main/kotlin/atropos/core/agent/SelfHostAutonomousRunner.kt
+  383|app/src/main/java/com/atropos/android/app/quota/TokenBurnTelemetryScreen.kt
+  382|apps/specgraph-foundry/src/specgraph_foundry/api.py
+  380|apps/web/src/components/models/neural-cascade-debugger.tsx
+  378|apps/specgraph-foundry/scripts/repair_planning_integration.py
+  378|app/src/main/java/com/atropos/android/app/about/AboutSovereignManifestScreen.kt
+  374|src/main/kotlin/atropos/core/verification/GitHubActionsCompileRunner.kt
+  374|apps/web/src/components/workbench/reproducibility-panel.tsx
+  374|apps/specgraph-foundry/src/specgraph_foundry/document_ingest.py
+  372|apps/specgraph-foundry/src/specgraph_foundry/http_api/operations.py
+  371|apps/specgraph-foundry/src/specgraph_foundry/database.py
+  370|src/main/kotlin/atropos/core/factory/DeterministicHeuristicRepairEngine.kt
+  370|apps/specgraph-foundry/src/specgraph_foundry/postgres_sql.py
+  369|src/main/kotlin/atropos/dloi/SourceAuthorityIndexer.kt
+  368|src/main/kotlin/atropos/core/agent/AgentRunService.kt
+  368|apps/specgraph-foundry/src/specgraph_foundry/http_api/document_security.py
+  367|src/main/kotlin/atropos/core/factory/AppFactoryRouter.kt
+  366|src/main/kotlin/atropos/core/provider/ProviderOnboarding.kt
+  366|src/main/kotlin/atropos/core/orchestration/WaveBatchExecutionCoordinator.kt
+  366|src/main/kotlin/atropos/cli/ui/HistoryNavigationRenderer.kt
+  366|apps/web/src/components/streaming/message-stream.tsx
+  365|src/main/kotlin/atropos/core/contract/ContractLatticeSynthesizer.kt
+  364|src/main/kotlin/atropos/core/provider/AdversarialResponseNormalizer.kt
+  359|apps/specgraph-foundry/src/specgraph_foundry/routing_providers.py
+  359|app/src/main/java/com/atropos/android/app/ui/VisualComponents.kt
+  358|src/main/kotlin/atropos/core/recovery/RestartCoordinator.kt
+  358|src/main/kotlin/atropos/core/integration/McpConfigParser.kt
+  357|src/main/kotlin/atropos/cli/InteractiveCliRunner.kt
+  356|src/main/kotlin/atropos/dloi/DloiSourceIndexer.kt
+  355|apps/specgraph-foundry/src/specgraph_foundry/execution.py
+  353|src/main/kotlin/atropos/core/auditor/AuditorService.kt
+  353|src/main/kotlin/atropos/cli/shell/ShellCommandRunner.kt
+  352|app/src/main/java/com/atropos/android/app/ide/MobileCodeEditor.kt
+  351|src/main/kotlin/atropos/cli/input/CommandRegistry.kt
+
+== 8. CROSS-AUDIT DIFFERENCES
+8a AUDIT-ERROR AG: SourceDocumentRegistry.kt exists (src/main/kotlin/atropos/dloi/) | TermuxPathResolver.kt exists (dloi/) | BridgeEndpoints.kt exists (core/integration/) | UiCapabilities.kt exists (core/observability/)
+8b AUDIT-ERROR CG: 429-row atom->file check listed 25 SD10 files missing; CL found 24 of 25 present on main (prior session)
+8c STALE AG: read phone checkout = main; reports harvester -1.0, marketing copy, fail-open consent, getOrDefault(1.0), hardcoded orphan auditor, duplicate RewardPenaltyStore/DataAuditor as open; all fixed on branch (sections 2-4)
+8d STALE CG: same base main@a157a8e; G08 fixed on branch; G52 partial
+8e CG-ONLY (AG silent): G01 G02 G04 G05 G09 G10 G11 G12 G14 G15 G16 G17 G18 G19 G20 G21 G22 G23 G24 G25 G26 G27 G28 G29 G30 G31 G32 G33 G34 G35 G36 G37 G38 G39 G40 G41 G42 G43 G44 G45 G46 G47 G48 G49 G50 G51 (AG covers several at item level only)
+8f BOTH: reproducer/verifyPatch (CG G01-02 = AG P0#23) | critique engine (G03 = P0#26) | release gate (G06-07 = P0#3) | consent (G08 = C#1) | DataAuditor (G09-10 = P0#16) | benchmark filter (G13 = P0#17) | Jira/SO/handoff (G34-36 = P0#30) | MCP filter (G47 = item 54) | SpecGraph dag (G14-16,G27,G32 = C#22 + item 42)
+8g AG-ONLY (CG silent): SmtEquivalenceProver, Z3 fallback Sat, 4 AST->SMT translators, TLC harness, ConcolicPathInversion, chaos/heap evaluators, ZeroEntropy verifier + SafeJarSwapGate, Vercel/Netlify/Supabase mocks, AtomSynthesisWorker/AstSurgicalPatcher, 1-2 node boilerplate DAGs, RemoteBenchmarkOrchestrator, QueueInterruptCoordinator, NeuralMemoryDopamineSync, CommandSecondaryDispatcher stubs, web ast-visualizer/deploy guard, DataDirector/DatasetTranslator, seatbelt/proot shims, plaintext secret toggle, SpecGraph branding, web home redirect, MCP defaultEnabled, Android MainActivity, Termux paths, hardcoded Supabase URL+JWT, cosine-RAG, Kotlin 1.9.24 check, localOnly weakening, reward calculator vs SD11, Math Dual invariants, CapabilityEnforcer, manual JSON, Phase20ProposalGate SoD, dashboard role check, six-answers conflict, retention K, AuthorityAttestor hash mismatch, all 11 duplicate owners, full 72-item matrix, all missing workflows/routes/components
+8h CL-ONLY: section 7 lists (145 sham functions, 10 fake tests, 35 duplicate class names, orphan files, file-cap list); no CI ever ran Kotlin unit tests before this branch; test suite did not compile (6 errors, fixed TT-01); ~570 test files without charters; PROGRESS_LEDGER certified phases with zero tests run; AGENTS.md mandate says push to main (conflicts with branch isolation)
+
+== 9. OPEN OWNER DECISIONS
+- APK binding: bridge-only vs in-process AAR; which Android root survives (app/ vs apps/atropos-android/)
+- G11 manager quorum: 3 approvals no hard veto (BOK) vs reject on any no (code)
+- G19 termination rule: BOK items 54 vs 55 contradict
+- six continuous answers: web tuple vs Android tuple
+- storage budget: 1B corpus R2 <=10GB vs Phase 20 map 5GB ~ 900M words
+- similarity search: proposed rule = may rank, never authority, never replaces failed address lookup
+- HUMAN-MANDATORY: private spec store + escrow (RP-02), signing key (RP-03), main history purge (RP-08), machine GitHub account for PR pool (HV-05), HF token for private dataset (HV-07)
+
+== 10. ARE GAPS STILL BEING FOUND? YES
+- every SD12 detector built so far produced new findings on first run: AF-02 145 sham functions; AF-05 10 fake tests; AF-09 35 duplicate class names; AF-03 orphan files; AF-01 oversized files
+- remaining SD12 detectors will add more: AF-06 unused imports/exports, AF-07 claim-vs-change balance, AF-04 worked examples, RP-07 census of requirements vs code
+- prose-only requirements (Mathematical Dual ~1,800 passages, Phase 20 directives ~237, hierarchy research, SD10 prose) are NOT covered by any audit above
+- complete list method: book->tree (every requirement-shaped BOK segment gets attached/superseded/not-a-requirement; complete when 0 undisposed) + tree->code (every behaviour node has a running check; failing = gap; unowned file = missing requirement or dead code) + cross-check (every finding in sections 1-8 must land on a failing node; one that lands nowhere = missing tree branch)
+- that list is the next document (gap audit), built top-down from the approved vision

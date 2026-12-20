@@ -1,0 +1,93 @@
+  448|src/main/kotlin/atropos/core/provider/UniversalRequestAdapter.kt
+  447|apps/specgraph-foundry/src/specgraph_foundry/routing.py
+  443|src/main/kotlin/atropos/core/phase20/GovernanceLedger.kt
+  441|src/main/kotlin/atropos/core/orchestration/AutonomousWaveOrchestrator.kt
+  441|apps/web/src/components/ui/command-palette.tsx
+  441|apps/specgraph-foundry/tests/test_bounded_workspaces.py
+  439|apps/specgraph-foundry/src/specgraph_foundry/http_api/gateway_dispatch.py
+  437|src/main/kotlin/atropos/core/provider/ProviderCascadeRouter.kt
+  437|apps/web/src/components/evidence/cryptographic-evidence-explorer.tsx
+  432|src/main/kotlin/atropos/bridge/http/EngineHttpServer.kt
+  428|apps/specgraph-foundry/scripts/specgraph_env_autofix.py
+  423|apps/specgraph-foundry/src/specgraph_foundry/http_api/gateway.py
+  413|src/main/kotlin/atropos/core/worktree/IsolatedWorktreeService.kt
+  413|apps/specgraph-foundry/tests/test_pipeline_end_to_end.py
+  413|apps/specgraph-foundry/src/specgraph_foundry/http_api/source_workspace_document.py
+  409|src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt
+  407|src/main/kotlin/atropos/ast/AstSymbolGraph.kt
+  405|apps/specgraph-foundry/src/specgraph_foundry/routing_route.py
+  403|apps/web/src/components/ui/command-taxonomy-palette.tsx
+  400|apps/specgraph-foundry/src/specgraph_foundry/atom_extraction.py
+  399|apps/specgraph-foundry/tests/test_http_api.py
+  397|src/main/kotlin/atropos/core/provider/SourceBindingFetcher.kt
+  395|apps/specgraph-foundry/src/specgraph_foundry/cli_routing_commands.py
+  392|src/main/kotlin/atropos/core/phase20/Phase20Authorization.kt
+  392|src/main/kotlin/atropos/core/orchestration/KryptonSourceSynthesizer.kt
+  392|app/src/main/java/com/atropos/android/app/bridge/ConversationRepository.kt
+  391|apps/web/src/components/graph/graph-workspace.tsx
+  390|app/src/main/java/com/atropos/android/app/ui/ToolsTimelineSheet.kt
+  389|src/main/kotlin/atropos/core/provider/ProviderActivationService.kt
+  389|src/main/kotlin/atropos/cli/CommandSecondaryDispatcher.kt
+  387|apps/specgraph-foundry/apps/web/src/components/graph/graph-workspace.tsx
+  386|apps/web/src/components/activity/activity-stream-filter-matrix.tsx
+  384|apps/specgraph-foundry/tests/test_routing.py
+  383|src/main/kotlin/atropos/core/agent/SelfHostAutonomousRunner.kt
+  383|app/src/main/java/com/atropos/android/app/quota/TokenBurnTelemetryScreen.kt
+  382|apps/specgraph-foundry/src/specgraph_foundry/api.py
+  380|apps/web/src/components/models/neural-cascade-debugger.tsx
+  378|apps/specgraph-foundry/scripts/repair_planning_integration.py
+  378|app/src/main/java/com/atropos/android/app/about/AboutSovereignManifestScreen.kt
+  374|src/main/kotlin/atropos/core/verification/GitHubActionsCompileRunner.kt
+  374|apps/web/src/components/workbench/reproducibility-panel.tsx
+  374|apps/specgraph-foundry/src/specgraph_foundry/document_ingest.py
+  372|apps/specgraph-foundry/src/specgraph_foundry/http_api/operations.py
+  371|apps/specgraph-foundry/src/specgraph_foundry/database.py
+  370|src/main/kotlin/atropos/core/factory/DeterministicHeuristicRepairEngine.kt
+  370|apps/specgraph-foundry/src/specgraph_foundry/postgres_sql.py
+  369|src/main/kotlin/atropos/dloi/SourceAuthorityIndexer.kt
+  368|src/main/kotlin/atropos/core/agent/AgentRunService.kt
+  368|apps/specgraph-foundry/src/specgraph_foundry/http_api/document_security.py
+  367|src/main/kotlin/atropos/core/factory/AppFactoryRouter.kt
+  366|src/main/kotlin/atropos/core/provider/ProviderOnboarding.kt
+  366|src/main/kotlin/atropos/core/orchestration/WaveBatchExecutionCoordinator.kt
+  366|src/main/kotlin/atropos/cli/ui/HistoryNavigationRenderer.kt
+  366|apps/web/src/components/streaming/message-stream.tsx
+  365|src/main/kotlin/atropos/core/contract/ContractLatticeSynthesizer.kt
+  364|src/main/kotlin/atropos/core/provider/AdversarialResponseNormalizer.kt
+  359|apps/specgraph-foundry/src/specgraph_foundry/routing_providers.py
+  359|app/src/main/java/com/atropos/android/app/ui/VisualComponents.kt
+  358|src/main/kotlin/atropos/core/recovery/RestartCoordinator.kt
+  358|src/main/kotlin/atropos/core/integration/McpConfigParser.kt
+  357|src/main/kotlin/atropos/cli/InteractiveCliRunner.kt
+  356|src/main/kotlin/atropos/dloi/DloiSourceIndexer.kt
+  355|apps/specgraph-foundry/src/specgraph_foundry/execution.py
+  353|src/main/kotlin/atropos/core/auditor/AuditorService.kt
+  353|src/main/kotlin/atropos/cli/shell/ShellCommandRunner.kt
+  352|app/src/main/java/com/atropos/android/app/ide/MobileCodeEditor.kt
+  351|src/main/kotlin/atropos/cli/input/CommandRegistry.kt
+
+== 8. CROSS-AUDIT DIFFERENCES
+8a AUDIT-ERROR AG: SourceDocumentRegistry.kt exists (src/main/kotlin/atropos/dloi/) | TermuxPathResolver.kt exists (dloi/) | BridgeEndpoints.kt exists (core/integration/) | UiCapabilities.kt exists (core/observability/)
+8b AUDIT-ERROR CG: 429-row atom->file check listed 25 SD10 files missing; CL found 24 of 25 present on main (prior session)
+8c STALE AG: read phone checkout = main; reports harvester -1.0, marketing copy, fail-open consent, getOrDefault(1.0), hardcoded orphan auditor, duplicate RewardPenaltyStore/DataAuditor as open; all fixed on branch (sections 2-4)
+8d STALE CG: same base main@a157a8e; G08 fixed on branch; G52 partial
+8e CG-ONLY (AG silent): G01 G02 G04 G05 G09 G10 G11 G12 G14 G15 G16 G17 G18 G19 G20 G21 G22 G23 G24 G25 G26 G27 G28 G29 G30 G31 G32 G33 G34 G35 G36 G37 G38 G39 G40 G41 G42 G43 G44 G45 G46 G47 G48 G49 G50 G51 (AG covers several at item level only)
+8f BOTH: reproducer/verifyPatch (CG G01-02 = AG P0#23) | critique engine (G03 = P0#26) | release gate (G06-07 = P0#3) | consent (G08 = C#1) | DataAuditor (G09-10 = P0#16) | benchmark filter (G13 = P0#17) | Jira/SO/handoff (G34-36 = P0#30) | MCP filter (G47 = item 54) | SpecGraph dag (G14-16,G27,G32 = C#22 + item 42)
+8g AG-ONLY (CG silent): SmtEquivalenceProver, Z3 fallback Sat, 4 AST->SMT translators, TLC harness, ConcolicPathInversion, chaos/heap evaluators, ZeroEntropy verifier + SafeJarSwapGate, Vercel/Netlify/Supabase mocks, AtomSynthesisWorker/AstSurgicalPatcher, 1-2 node boilerplate DAGs, RemoteBenchmarkOrchestrator, QueueInterruptCoordinator, NeuralMemoryDopamineSync, CommandSecondaryDispatcher stubs, web ast-visualizer/deploy guard, DataDirector/DatasetTranslator, seatbelt/proot shims, plaintext secret toggle, SpecGraph branding, web home redirect, MCP defaultEnabled, Android MainActivity, Termux paths, hardcoded Supabase URL+JWT, cosine-RAG, Kotlin 1.9.24 check, localOnly weakening, reward calculator vs SD11, Math Dual invariants, CapabilityEnforcer, manual JSON, Phase20ProposalGate SoD, dashboard role check, six-answers conflict, retention K, AuthorityAttestor hash mismatch, all 11 duplicate owners, full 72-item matrix, all missing workflows/routes/components
+8h CL-ONLY: section 7 lists (145 sham functions, 10 fake tests, 35 duplicate class names, orphan files, file-cap list); no CI ever ran Kotlin unit tests before this branch; test suite did not compile (6 errors, fixed TT-01); ~570 test files without charters; PROGRESS_LEDGER certified phases with zero tests run; AGENTS.md mandate says push to main (conflicts with branch isolation)
+
+== 9. OPEN OWNER DECISIONS
+- APK binding: bridge-only vs in-process AAR; which Android root survives (app/ vs apps/atropos-android/)
+- G11 manager quorum: 3 approvals no hard veto (BOK) vs reject on any no (code)
+- G19 termination rule: BOK items 54 vs 55 contradict
+- six continuous answers: web tuple vs Android tuple
+- storage budget: 1B corpus R2 <=10GB vs Phase 20 map 5GB ~ 900M words
+- similarity search: proposed rule = may rank, never authority, never replaces failed address lookup
+- HUMAN-MANDATORY: private spec store + escrow (RP-02), signing key (RP-03), main history purge (RP-08), machine GitHub account for PR pool (HV-05), HF token for private dataset (HV-07)
+
+== 10. ARE GAPS STILL BEING FOUND? YES
+- every SD12 detector built so far produced new findings on first run: AF-02 145 sham functions; AF-05 10 fake tests; AF-09 35 duplicate class names; AF-03 orphan files; AF-01 oversized files
+- remaining SD12 detectors will add more: AF-06 unused imports/exports, AF-07 claim-vs-change balance, AF-04 worked examples, RP-07 census of requirements vs code
+- prose-only requirements (Mathematical Dual ~1,800 passages, Phase 20 directives ~237, hierarchy research, SD10 prose) are NOT covered by any audit above
+- complete list method: book->tree (every requirement-shaped BOK segment gets attached/superseded/not-a-requirement; complete when 0 undisposed) + tree->code (every behaviour node has a running check; failing = gap; unowned file = missing requirement or dead code) + cross-check (every finding in sections 1-8 must land on a failing node; one that lands nowhere = missing tree branch)
+- that list is the next document (gap audit), built top-down from the approved vision

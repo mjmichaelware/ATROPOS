@@ -1,0 +1,250 @@
+  67 src/main/kotlin/atropos/dopamine/signals/RewardHackingDetectionScore.kt :: RewardHackingDetectionScore
+  67 src/main/kotlin/atropos/dopamine/signals/SurvivingMutantSignal.kt :: SurvivingMutantSignal
+  67 src/main/kotlin/atropos/core/planning/PlanningGraphPluginRegistry.kt :: PlanningGraphPluginRegistration,PlanningGraphPluginRegistry,PlanningGraphPluginRegistryReport
+  67 src/main/kotlin/atropos/core/artifact/PostCommitWorkflowDispatcher.kt :: PostCommitAction,PostCommitContext,PostCommitExecutionPlan,PostCommitWorkflowDispatcher
+  67 src/main/kotlin/atropos/datacenter/atoms/ContextWindowUtilizationFraction.kt :: ContextWindowUtilizationFraction
+  67 src/main/kotlin/atropos/datacenter/atoms/TokenToRewardEfficiency.kt :: TokenToRewardEfficiency
+  67 src/main/kotlin/atropos/datacenter/atoms/HumanOverrideLatencyAndReason.kt :: HumanOverrideLatencyAndReason
+  67 src/main/kotlin/atropos/datacenter/atoms/MemoryLeakBytesDetected.kt :: MemoryLeakBytesDetected
+  67 src/main/kotlin/atropos/datacenter/atoms/MerkleRootHashUpdates.kt :: MerkleRootHashUpdates
+  67 src/main/kotlin/atropos/datacenter/atoms/CssBoundingBoxDeltas.kt :: CssBoundingBoxDeltas
+  67 src/main/kotlin/atropos/datacenter/atoms/PostMergeErrorBudgetDelta.kt :: PostMergeErrorBudgetDelta
+  67 src/main/kotlin/atropos/datacenter/atoms/ContextBoundaryOverflowCounts.kt :: ContextBoundaryOverflowCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/StackTraceDepth.kt :: StackTraceDepth
+  67 src/main/kotlin/atropos/datacenter/atoms/AriaTreeDepths.kt :: AriaTreeDepths
+  67 src/main/kotlin/atropos/datacenter/atoms/SoftInterruptTriggerFrequencies.kt :: SoftInterruptTriggerFrequencies
+  67 src/main/kotlin/atropos/datacenter/atoms/RoleConflictOrAuthorityViolation.kt :: RoleConflictOrAuthorityViolation
+  67 src/main/kotlin/atropos/datacenter/atoms/StepEfficiencyRatio.kt :: StepEfficiencyRatio
+  67 src/main/kotlin/atropos/datacenter/atoms/ZeroEntropyCertificateBinding.kt :: ZeroEntropyCertificateBinding
+  67 src/main/kotlin/atropos/datacenter/atoms/InlineCommentSemanticDrift.kt :: InlineCommentSemanticDrift
+  67 src/main/kotlin/atropos/datacenter/atoms/VariableScopeShadowingEvents.kt :: VariableScopeShadowingEvents
+  67 src/main/kotlin/atropos/datacenter/atoms/ZombieProcessCounts.kt :: ZombieProcessCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/ImportGraphTopologicalChanges.kt :: ImportGraphTopologicalChanges
+  67 src/main/kotlin/atropos/datacenter/atoms/LogPayloadSizes.kt :: LogPayloadSizes
+  67 src/main/kotlin/atropos/datacenter/atoms/RawFileByteSizeDeltas.kt :: RawFileByteSizeDeltas
+  67 src/main/kotlin/atropos/datacenter/atoms/FrameAccurateTemporalAlignmentHash.kt :: FrameAccurateTemporalAlignmentHash
+  67 src/main/kotlin/atropos/datacenter/atoms/FullPromptLineageMerklePath.kt :: FullPromptLineageMerklePath
+  67 src/main/kotlin/atropos/datacenter/atoms/FirstDivergenceIndex.kt :: FirstDivergenceIndex
+  67 src/main/kotlin/atropos/datacenter/atoms/CanaryLatencyErrorRateDelta.kt :: CanaryLatencyErrorRateDelta
+  67 src/main/kotlin/atropos/datacenter/atoms/CoveragePlateauMetrics.kt :: CoveragePlateauMetrics
+  67 src/main/kotlin/atropos/datacenter/atoms/StepLevelProgressScore.kt :: StepLevelProgressScore
+  67 src/main/kotlin/atropos/datacenter/atoms/TreeSitterNodeMutations.kt :: TreeSitterNodeMutations
+  67 src/main/kotlin/atropos/datacenter/atoms/ExactExitCodes.kt :: ExactExitCodes
+  67 src/main/kotlin/atropos/datacenter/atoms/ConsensusArbitrationOutcome.kt :: ConsensusArbitrationOutcome
+  67 src/main/kotlin/atropos/datacenter/atoms/DiskReadWriteIops.kt :: DiskReadWriteIops
+  67 src/main/kotlin/atropos/datacenter/atoms/PlanCoherenceScore.kt :: PlanCoherenceScore
+  67 src/main/kotlin/atropos/datacenter/atoms/CausalParentPointer.kt :: CausalParentPointer
+  67 src/main/kotlin/atropos/datacenter/atoms/CyclicDependencyBlocks.kt :: CyclicDependencyBlocks
+  67 src/main/kotlin/atropos/datacenter/atoms/CounterfactualActionLog.kt :: CounterfactualActionLog
+  67 src/main/kotlin/atropos/datacenter/atoms/ThermalThrottlingBoolean.kt :: ThermalThrottlingBoolean
+  67 src/main/kotlin/atropos/datacenter/atoms/BatteryJoulesEstimates.kt :: BatteryJoulesEstimates
+  67 src/main/kotlin/atropos/datacenter/atoms/VisualRegressionPixelMetricsLinkedToAst.kt :: VisualRegressionPixelMetricsLinkedToAst
+  67 src/main/kotlin/atropos/datacenter/atoms/LoopOscillationEntropy.kt :: LoopOscillationEntropy
+  67 src/main/kotlin/atropos/datacenter/atoms/LexicalTokenDiffs.kt :: LexicalTokenDiffs
+  67 src/main/kotlin/atropos/datacenter/atoms/SurgicalFixApplicationCounts.kt :: SurgicalFixApplicationCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/CrossSessionSkillRetentionScore.kt :: CrossSessionSkillRetentionScore
+  67 src/main/kotlin/atropos/datacenter/atoms/SessionIdleDurations.kt :: SessionIdleDurations
+  67 src/main/kotlin/atropos/datacenter/atoms/CommandHistoryRepetition.kt :: CommandHistoryRepetition
+  67 src/main/kotlin/atropos/datacenter/atoms/FormattingDeviationScores.kt :: FormattingDeviationScores
+  67 src/main/kotlin/atropos/datacenter/atoms/ManualDiffHunkRejections.kt :: ManualDiffHunkRejections
+  67 src/main/kotlin/atropos/datacenter/atoms/DeadCodeEliminationBytes.kt :: DeadCodeEliminationBytes
+  67 src/main/kotlin/atropos/datacenter/atoms/SharedMemoryWriteConflictOutcome.kt :: SharedMemoryWriteConflictOutcome
+  67 src/main/kotlin/atropos/datacenter/atoms/CliArgumentVectors.kt :: CliArgumentVectors
+  67 src/main/kotlin/atropos/datacenter/atoms/QueueFreezeDurations.kt :: QueueFreezeDurations
+  67 src/main/kotlin/atropos/datacenter/atoms/Phase20SelfAmendmentVotes.kt :: Phase20SelfAmendmentVotes
+  67 src/main/kotlin/atropos/datacenter/atoms/CrossProviderCritiqueRiskScores.kt :: CrossProviderCritiqueRiskScores
+  67 src/main/kotlin/atropos/datacenter/atoms/EphemeralWorkspaceDeltaSizes.kt :: EphemeralWorkspaceDeltaSizes
+  67 src/main/kotlin/atropos/datacenter/atoms/CausalImpactGraphReachabilityBounds.kt :: CausalImpactGraphReachabilityBounds
+  67 src/main/kotlin/atropos/datacenter/atoms/FileHandleLeakCounts.kt :: FileHandleLeakCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/SystematicMutantSurvivalRates.kt :: SystematicMutantSurvivalRates
+  67 src/main/kotlin/atropos/datacenter/atoms/ApiResponseLatency.kt :: ApiResponseLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/SubAgentSpawnDepthAndAmdahlFraction.kt :: SubAgentSpawnDepthAndAmdahlFraction
+  67 src/main/kotlin/atropos/datacenter/atoms/Http429RateLimitTriggers.kt :: Http429RateLimitTriggers
+  67 src/main/kotlin/atropos/datacenter/atoms/VisualDomHierarchyHashes.kt :: VisualDomHierarchyHashes
+  67 src/main/kotlin/atropos/datacenter/atoms/NetworkEgressByteCounts.kt :: NetworkEgressByteCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/SmtLib2Digests.kt :: SmtLib2Digests
+  67 src/main/kotlin/atropos/datacenter/atoms/MultiWaveObligationSatisfactionVector.kt :: MultiWaveObligationSatisfactionVector
+  67 src/main/kotlin/atropos/datacenter/atoms/OperatorGazeOrCursorDwellHeatmap.kt :: OperatorGazeOrCursorDwellHeatmap
+  67 src/main/kotlin/atropos/datacenter/atoms/CasBlobPayloadSizes.kt :: CasBlobPayloadSizes
+  67 src/main/kotlin/atropos/datacenter/atoms/PlanExecutionDivergenceEntropy.kt :: PlanExecutionDivergenceEntropy
+  67 src/main/kotlin/atropos/datacenter/atoms/CacheHitAttribution.kt :: CacheHitAttribution
+  67 src/main/kotlin/atropos/datacenter/atoms/EventSourcingLedgerByteCounts.kt :: EventSourcingLedgerByteCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/ProcessExitSignals.kt :: ProcessExitSignals
+  67 src/main/kotlin/atropos/datacenter/atoms/CyclomaticComplexityDeltas.kt :: CyclomaticComplexityDeltas
+  67 src/main/kotlin/atropos/datacenter/atoms/LuckyPassFlag.kt :: LuckyPassFlag
+  67 src/main/kotlin/atropos/datacenter/atoms/ApprovalSourceTaxonomy.kt :: ApprovalSourceTaxonomy
+  67 src/main/kotlin/atropos/datacenter/atoms/HandoffSummaryFidelity.kt :: HandoffSummaryFidelity
+  67 src/main/kotlin/atropos/datacenter/atoms/SubMillisecondDwellTime.kt :: SubMillisecondDwellTime
+  67 src/main/kotlin/atropos/datacenter/atoms/MockInjectionCounts.kt :: MockInjectionCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/DagDependencyEdgeAdditions.kt :: DagDependencyEdgeAdditions
+  67 src/main/kotlin/atropos/datacenter/atoms/ContinuousAnswerStreamVolatility.kt :: ContinuousAnswerStreamVolatility
+  67 src/main/kotlin/atropos/datacenter/atoms/ClassHierarchyDepthShifts.kt :: ClassHierarchyDepthShifts
+  67 src/main/kotlin/atropos/datacenter/atoms/InvariantViolationNearMissCount.kt :: InvariantViolationNearMissCount
+  67 src/main/kotlin/atropos/datacenter/atoms/ApiSemanticVersionCompatibilityBreakage.kt :: ApiSemanticVersionCompatibilityBreakage
+  67 src/main/kotlin/atropos/datacenter/atoms/WidgetExpansionToggles.kt :: WidgetExpansionToggles
+  67 src/main/kotlin/atropos/datacenter/atoms/SbomDeltaAndNewCveCount.kt :: SbomDeltaAndNewCveCount
+  67 src/main/kotlin/atropos/datacenter/atoms/TokenCompressionRatios.kt :: TokenCompressionRatios
+  67 src/main/kotlin/atropos/datacenter/atoms/InterfaceImplementationMapping.kt :: InterfaceImplementationMapping
+  67 src/main/kotlin/atropos/datacenter/atoms/CpuThreadUtilization.kt :: CpuThreadUtilization
+  67 src/main/kotlin/atropos/datacenter/atoms/ContextDriftScore.kt :: ContextDriftScore
+  67 src/main/kotlin/atropos/datacenter/atoms/TokenBudgetExhaustionEvents.kt :: TokenBudgetExhaustionEvents
+  67 src/main/kotlin/atropos/datacenter/atoms/AssertionFailureCoordinates.kt :: AssertionFailureCoordinates
+  67 src/main/kotlin/atropos/datacenter/atoms/HardKillExecutionCounts.kt :: HardKillExecutionCounts
+  67 src/main/kotlin/atropos/datacenter/atoms/SelfAmendmentProposalRiskScore.kt :: SelfAmendmentProposalRiskScore
+  67 src/main/kotlin/atropos/datacenter/atoms/FlakinessEntropyScores.kt :: FlakinessEntropyScores
+  67 src/main/kotlin/atropos/datacenter/atoms/PromptReformulationEditDistance.kt :: PromptReformulationEditDistance
+  67 src/main/kotlin/atropos/datacenter/atoms/PeakMemoryRssBytes.kt :: PeakMemoryRssBytes
+  67 src/main/kotlin/atropos/datacenter/atoms/DocstringCoverageDeltas.kt :: DocstringCoverageDeltas
+  67 src/main/kotlin/atropos/datacenter/atoms/MagicNumberReplacements.kt :: MagicNumberReplacements
+  67 src/main/kotlin/atropos/datacenter/atoms/TestSuiteExecutionTime.kt :: TestSuiteExecutionTime
+  67 src/main/kotlin/atropos/datacenter/atoms/TarjanSccCycleDetections.kt :: TarjanSccCycleDetections
+  67 src/main/kotlin/atropos/datacenter/atoms/HorizonNormalizedProgressCurve.kt :: HorizonNormalizedProgressCurve
+  67 src/main/kotlin/atropos/datacenter/atoms/AuthorityTerritoryLeaseEvents.kt :: AuthorityTerritoryLeaseEvents
+  67 src/main/kotlin/atropos/datacenter/atoms/MinimalUnsatCores.kt :: MinimalUnsatCores
+  67 src/main/kotlin/atropos/datacenter/atoms/EnergyCarbonPerSuccessfulResolution.kt :: EnergyCarbonPerSuccessfulResolution
+  67 src/main/kotlin/atropos/datacenter/atoms/ManualEditWithin300s.kt :: ManualEditWithin300s
+  67 src/main/kotlin/atropos/datacenter/atoms/TtftAndInterTokenLatency.kt :: TtftAndInterTokenLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/KeystrokeVelocity.kt :: KeystrokeVelocity
+  67 src/main/kotlin/atropos/datacenter/atoms/TerminalWindowResizeDimensions.kt :: TerminalWindowResizeDimensions
+  67 src/main/kotlin/atropos/datacenter/atoms/RaceConditionTriggerFrequencies.kt :: RaceConditionTriggerFrequencies
+  67 src/main/kotlin/atropos/datacenter/atoms/DiagnosticExtractionLocusSizes.kt :: DiagnosticExtractionLocusSizes
+  67 src/main/kotlin/atropos/datacenter/atoms/DwellTimeMs.kt :: DwellTimeMs
+  67 src/main/kotlin/atropos/datacenter/atoms/MultiSurfaceSyncDelays.kt :: MultiSurfaceSyncDelays
+  67 src/main/kotlin/atropos/datacenter/atoms/PerIssueCumulativeCost.kt :: PerIssueCumulativeCost
+  67 src/main/kotlin/atropos/datacenter/atoms/TypeHintResolutionFailures.kt :: TypeHintResolutionFailures
+  67 src/main/kotlin/atropos/datacenter/atoms/StateMachineTransitionVectors.kt :: StateMachineTransitionVectors
+  67 src/main/kotlin/atropos/datacenter/atoms/FuzzingBranchCoverage.kt :: FuzzingBranchCoverage
+  67 src/main/kotlin/atropos/datacenter/atoms/Stdout4kbTruncatedStreams.kt :: Stdout4kbTruncatedStreams
+  67 src/main/kotlin/atropos/datacenter/atoms/HumanApprovalLatency.kt :: HumanApprovalLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/ObligationDagNodeCompletionLatency.kt :: ObligationDagNodeCompletionLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/ContainerStartupLatency.kt :: ContainerStartupLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/StringEntropyChanges.kt :: StringEntropyChanges
+  67 src/main/kotlin/atropos/datacenter/atoms/RollbackTriggerClicks.kt :: RollbackTriggerClicks
+  67 src/main/kotlin/atropos/datacenter/atoms/CatastrophicForgettingIndicator.kt :: CatastrophicForgettingIndicator
+  67 src/main/kotlin/atropos/datacenter/atoms/TrajectoryMatchDistance.kt :: TrajectoryMatchDistance
+  67 src/main/kotlin/atropos/datacenter/atoms/RoleFederationHandoffLatency.kt :: RoleFederationHandoffLatency
+  67 src/main/kotlin/atropos/datacenter/atoms/CdclConflictClauses.kt :: CdclConflictClauses
+  67 src/main/kotlin/atropos/datacenter/atoms/MarginalRewardPerByte.kt :: MarginalRewardPerByte
+  67 src/main/kotlin/atropos/datacenter/atoms/QuarantineObservationSeconds.kt :: QuarantineObservationSeconds
+  67 src/main/kotlin/atropos/datacenter/atoms/EpistemicUncertaintyEstimate.kt :: EpistemicUncertaintyEstimate
+  65 src/main/kotlin/atropos/core/toolchain/RemoteSshExecutionTunnel.kt :: RemoteSshExecutionTunnel,SshConnectionConfig
+  65 src/main/kotlin/atropos/core/worktree/TrackingFetchPrePullGate.kt :: PrePullFetchResult,TrackingFetchPrePullGate
+  64 src/main/kotlin/atropos/core/supremacy/TerminationBound.kt :: TerminationBound
+  64 src/main/kotlin/atropos/core/supremacy/PotentialTerminationEnforcer.kt :: LoopOscillationHaltException,PotentialTerminationEnforcer,SystemEntropyVector
+  64 src/main/kotlin/atropos/core/github/GitHubPullRequestCreationRouter.kt :: GitHubPullRequestCreationRouter,PullRequestCreationRequest,PullRequestRoutingDestination
+  64 src/main/kotlin/atropos/core/security/MainBranchPushProtectionGuard.kt :: BranchPushAuthorization,MainBranchPushProtectionGuard
+  62 src/main/kotlin/atropos/core/endpoint/EndpointManifestRegistry.kt :: EndpointManifestCoverage,EndpointManifestRegistry
+  59 src/main/kotlin/atropos/cli/ui/TerminalHudRenderer.kt :: EngineSixAnswers,TerminalHudRenderer,TerminalStatusLineData
+  59 src/main/kotlin/atropos/core/endpoint/VisualApiRouteTester.kt :: VisualApiRequestSpec,VisualApiResponseView,VisualApiRouteTester
+  58 src/main/kotlin/atropos/core/supremacy/MdlPatchSelector.kt :: MdlPatchSelector,PatchComplexityMetric
+  58 src/main/kotlin/atropos/datacenter/atoms/ConcolicPathInversionResult.kt :: ConcolicPathInversionResult
+  58 src/main/kotlin/atropos/datacenter/atoms/TriModelDisputationVerdict.kt :: TriModelDisputationVerdict
+  58 src/main/kotlin/atropos/datacenter/atoms/ContractLatticeProofObligation.kt :: ContractLatticeProofObligation
+  58 src/main/kotlin/atropos/datacenter/atoms/DifferentialFuzzingLocus.kt :: DifferentialFuzzingLocus
+  58 src/main/kotlin/atropos/datacenter/atoms/PromptCacheCostAvoidance.kt :: PromptCacheCostAvoidance
+  58 src/main/kotlin/atropos/datacenter/atoms/SymbolicConstraintSolution.kt :: SymbolicConstraintSolution
+  58 src/main/kotlin/atropos/datacenter/atoms/TopologicalMutationOrdering.kt :: TopologicalMutationOrdering
+  58 src/main/kotlin/atropos/datacenter/atoms/QuarantineReleaseVerification.kt :: QuarantineReleaseVerification
+  58 src/main/kotlin/atropos/datacenter/atoms/AntiGamingAuditVerdict.kt :: AntiGamingAuditVerdict
+  58 src/main/kotlin/atropos/datacenter/atoms/ArchitectureComplianceReceipt.kt :: ArchitectureComplianceReceipt
+  58 src/main/kotlin/atropos/datacenter/atoms/CompilerDiagnosticRepairStep.kt :: CompilerDiagnosticRepairStep
+  58 src/main/kotlin/atropos/datacenter/atoms/AutonomousWaveBacktrackEvent.kt :: AutonomousWaveBacktrackEvent
+  58 src/main/kotlin/atropos/datacenter/atoms/MemoryCompactionDelta.kt :: MemoryCompactionDelta
+  58 src/main/kotlin/atropos/datacenter/atoms/SubprocessChrootIsolationReceipt.kt :: SubprocessChrootIsolationReceipt
+  58 src/main/kotlin/atropos/datacenter/atoms/BenchmarkReproductionReceipt.kt :: BenchmarkReproductionReceipt
+  58 src/main/kotlin/atropos/datacenter/atoms/SpecGraphRefinementTrace.kt :: SpecGraphRefinementTrace
+  58 src/main/kotlin/atropos/datacenter/atoms/IntentDecompositionTree.kt :: IntentDecompositionTree
+  58 src/main/kotlin/atropos/datacenter/atoms/ZeroEntropyProvenanceAttestation.kt :: ZeroEntropyProvenanceAttestation
+  58 src/main/kotlin/atropos/datacenter/atoms/SelfBuildPromotionGateContract.kt :: SelfBuildPromotionGateContract
+  58 src/main/kotlin/atropos/datacenter/director/DataDirector.kt :: DataDirector
+  55 src/main/kotlin/atropos/core/supremacy/AdversarialSelfPlayHarness.kt :: AdversarialReport,AdversarialSelfPlayHarness,BoundaryInputCase
+  52 src/main/kotlin/atropos/cli/ui/GitStatusBarProgressMonitor.kt :: GitStatusBarProgressMonitor,GitStatusMetrics
+  52 src/main/kotlin/atropos/core/toolchain/ChrootUnshareJail.kt :: ChrootUnshareJail
+  51 src/main/kotlin/atropos/core/telemetry/ZeroInventionMetricsCollector.kt :: OperationalMetricsSnapshot,ZeroInventionMetricsCollector
+  48 src/main/kotlin/atropos/cli/GitRebaseWarningPolicy.kt :: GitRebaseWarningPolicy,RebaseOperationRisk,RebaseWarningVerdict
+  47 src/main/kotlin/atropos/core/telemetry/TaskReproductionAndVerificationHarvester.kt :: TaskReproductionAndVerificationHarvester
+  47 src/main/kotlin/atropos/core/telemetry/ToolchainExecutionTrajectoryHarvester.kt :: ToolchainExecutionTrajectoryHarvester
+  46 src/main/kotlin/atropos/core/integration/McpToolBudgetGuard.kt :: FilteredToolBundle,McpToolBudgetGuard
+  44 src/main/kotlin/atropos/core/platform/WslSubsystemBridgeAdapter.kt :: WslSubsystemBridgeAdapter
+  43 src/main/kotlin/atropos/core/actuation/GatedComputerUseBridge.kt :: ActuationProposal,ActuationTarget,GatedComputerUseBridge
+  40 src/main/kotlin/atropos/core/factory/AppSourceTemplate.kt :: AppSourceTemplateBanAssertion,RequiresContractLatticeSynthesizer
+  28 src/main/kotlin/atropos/core/factory/LanguageScaffold.kt :: LanguageScaffoldEradicated
+  28 src/main/kotlin/atropos/core/mcp/McpVaultCryptoBinding.kt :: McpVaultCryptoBinding
+  24 src/main/kotlin/atropos/datacenter/harvester/NonDestructiveHandoffService.kt :: NonDestructiveHandoffService
+  23 src/main/kotlin/atropos/mcp/ActionProposalBridge.kt :: ActionProposalBridge
+  16 src/main/kotlin/atropos/datacenter/harvester/sources/StackOverflowIssueSource.kt :: StackOverflowIssueSource
+  16 src/main/kotlin/atropos/datacenter/harvester/sources/JiraIssueSource.kt :: JiraIssueSource
+  16 src/main/kotlin/atropos/mcp/catalog/DeclarativeMcpCatalogRegistry.kt :: DeclarativeMcpCatalogRegistry
+  16 src/main/kotlin/atropos/mcp/transport/LocalOnlyRemoteTransportInterceptor.kt :: LocalOnlyRemoteTransportInterceptor
+  15 src/main/kotlin/atropos/mcp/supervisor/ServerHealthProbeSupervisor.kt :: ServerHealthProbeSupervisor
+  15 src/main/kotlin/atropos/mcp/discovery/SafeRegistryDiscoveryTool.kt :: SafeRegistryDiscoveryTool
+  14 src/main/kotlin/atropos/core/certificate/MerkleReleaseCertifier.kt :: MerkleReleaseCertifier
+  9 src/main/kotlin/atropos/core/planning/GraphClaimService.kt :: GraphClaimService
+7e FILES OVER LINE CAPS | >500 hard: 46 | 351-500 soft: 88 | lines|path
+  3989|apps/specgraph-foundry/scripts/build_execution_receipts.py
+  3953|apps/web/src/lib/api/generated.ts
+  3953|apps/specgraph-foundry/apps/web/src/lib/api/generated.ts
+  3214|apps/specgraph-foundry/scripts/build_routing.py
+  3025|apps/specgraph-foundry/scripts/build_hosted_release_audit.py
+  2953|apps/specgraph-foundry/scripts/build_exports.py
+  2257|apps/specgraph-foundry/scripts/build_planning.py
+  2118|apps/specgraph-foundry/scripts/build_pass0.py
+  1987|apps/specgraph-foundry/scripts/build_ingestion.py
+  1839|apps/specgraph-foundry/scripts/build_atoms.py
+  1550|apps/specgraph-foundry/scripts/hosted_release_audit.py
+  1296|src/main/kotlin/atropos/core/orchestration/SpecGraphMultiWavePlanner.kt
+  1182|apps/specgraph-foundry/tests/test_compiler_redesign_suite.py
+  1154|apps/specgraph-foundry/scripts/research_autopilot.py
+  1110|apps/specgraph-foundry/scripts/fix_research_integration.py
+  997|apps/web/src/components/commands/command-category-palette.tsx
+  926|apps/specgraph-foundry/scripts/build_postgres_adapter.py
+  856|apps/specgraph-foundry/tests/test_source_uploads.py
+  853|scripts/codex/_lib.py
+  853|apps/specgraph-foundry/scripts/build_auth_rls.py
+  833|apps/specgraph-foundry/tests/test_idempotency.py
+  826|app/src/main/java/com/atropos/android/app/command/CommandPaletteOverlay.kt
+  821|apps/specgraph-foundry/tests/test_pagination.py
+  775|src/main/kotlin/atropos/cli/help/CommandLeafDocumentation.kt
+  772|apps/specgraph-foundry/tests/test_openapi_parity.py
+  746|app/src/main/java/com/atropos/android/app/console/SovereignConsoleWorkstationScreen.kt
+  741|app/src/main/java/com/atropos/android/app/editor/HexBinaryViewerScreen.kt
+  722|app/src/main/java/com/atropos/android/app/command/CommandCatalogRegistry.kt
+  711|apps/specgraph-foundry/tests/test_execution.py
+  682|apps/web/src/components/governance/governance-policy-editor.tsx
+  650|apps/specgraph-foundry/tests/test_exports.py
+  603|apps/specgraph-foundry/src/specgraph_foundry/core_schema.py
+  599|apps/specgraph-foundry/scripts/check_hosted_audit_contracts.py
+  598|apps/web/src/components/models/model-arena-comparator.tsx
+  598|app/src/main/java/com/atropos/android/app/settings/SettingsMatrixScreen.kt
+  575|apps/web/src/app/(app)/projects/[id]/work/page.tsx
+  569|apps/specgraph-foundry/tests/test_derivation_provenance.py
+  560|app/src/main/java/com/atropos/android/app/network/PacketInspectorScreen.kt
+  544|src/main/kotlin/atropos/core/agent/AgentContextCollector.kt
+  535|apps/specgraph-foundry/tests/test_error_schema.py
+  534|app/src/main/java/com/atropos/android/app/MainActivity.kt
+  517|apps/specgraph-foundry/tests/test_durable_artifacts.py
+  515|apps/web/src/components/ide/sovereign-ide-workstation.tsx
+  513|apps/web/src/components/conversation/sovereign-conversation-workstation.tsx
+  506|app/src/main/java/com/atropos/android/app/swarm/SwarmMeshRadarScreen.kt
+  502|src/main/kotlin/atropos/cli/ui/AnsiTerminalEngine.kt
+  499|src/main/kotlin/atropos/core/security/OwnerAuthorizationService.kt
+  494|src/main/kotlin/atropos/core/integration/McpHostManager.kt
+  494|apps/specgraph-foundry/tests/test_application_workspaces_api.py
+  490|apps/web/src/components/automation/autonomous-workflow-composer.tsx
+  488|src/main/kotlin/atropos/core/factory/FactoryRunEventRecorder.kt
+  488|src/main/kotlin/atropos/cli/CommandRouter.kt
+  488|apps/specgraph-foundry/scripts/hosted_release_runner.py
+  487|src/main/kotlin/atropos/core/factory/FactoryRunOrchestrator.kt
+  487|apps/specgraph-foundry/src/specgraph_foundry/compiler/__init__.py
+  485|apps/web/src/app/(app)/settings/page.tsx
+  481|src/main/kotlin/atropos/bridge/BridgeRoutes.kt
+  479|apps/specgraph-foundry/tests/test_storage_security.py
+  478|apps/web/src/components/settings/system-panel.tsx
+  468|src/main/kotlin/atropos/core/verification/DeterministicChecks.kt
+  467|src/main/kotlin/atropos/core/dag/DagExecutionService.kt
+  465|src/main/kotlin/atropos/cli/ui/CliModalStateMachine.kt
+  463|apps/web/src/components/studio/component-sandbox.tsx
+  462|src/main/kotlin/atropos/cli/commands/SelfHostCommand.kt
+  459|src/main/kotlin/atropos/core/factory/SpecGraphAtomizer.kt
+  457|src/main/kotlin/atropos/cli/input/CommandCatalog.kt
+  452|src/main/kotlin/atropos/core/provider/ModelDiscoveryEngine.kt
