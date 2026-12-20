@@ -318,7 +318,8 @@ class AutonomousOrchestrator(
     private fun executeCustodianClean(task: AutonomousTask): String {
         val clean = custodian.cleanTempFiles()
         val prune = custodian.pruneDeadSnapshots()
-        return "Custodian: ${clean.summary}; ${prune.summary}"
+        val imports = custodian.scheduleCleanup()
+        return "Custodian: ${clean.summary}; ${prune.summary}; imports: ${imports.reason}"
     }
 
     private fun executeVerificationGate(task: AutonomousTask): String {

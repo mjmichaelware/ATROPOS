@@ -16,6 +16,14 @@ class CustodianCommandHandler(
     fun handle(args: List<String>): String = when (args.firstOrNull()) {
         "clean" -> custodian.cleanTempFiles().summary
         "prune" -> custodian.pruneDeadSnapshots().summary
-        else -> "usage: /custodian clean|prune"
+        "imports" -> custodian.cleanupNow(dryRun = true).let { o ->
+            "unused imports: ${o.unusedImports}; unused exports: ${o.unusedExports.size}" +
+                o.unusedExports.take(20).joinToString("") { "\n  ${it.path}: ${it.name}" }
+        }
+        "tidy" -> custodian.cleanupNow(dryRun = false).let { o ->
+            "${o.reason}: ${o.cleanedFiles.size} file(s) cleaned, ${o.skippedDirtyFiles.size} skipped (uncommitted work)" +
+                (o.commit?.let { ", commit $it" } ?: "")
+        }
+        else -> "usage: /custodian clean|prune|imports|tidy"
     }
 }

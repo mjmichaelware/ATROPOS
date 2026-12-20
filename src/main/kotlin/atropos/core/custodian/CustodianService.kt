@@ -1,6 +1,10 @@
 package atropos.core.custodian
 
 import atropos.core.AtroposRepoRootLocator
+import atropos.core.custodian.cleanup.CleanupOutcome
+import atropos.core.custodian.cleanup.CleanupWindowLog
+import atropos.core.custodian.cleanup.CustodianCleanup
+import atropos.core.custodian.cleanup.QuietWindow
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -89,6 +93,24 @@ class CustodianService(
         }
         return CustodianReport(actions, totalFreed, "pruned ${actions.size} snapshots, freed ${formatBytes(totalFreed)}")
     }
+
+    /**
+     * SD12-AF-06: clears unused imports in a quiet window, at most once per window occurrence, as
+     * one commit under the custodian's identity. Outside the window, or when this occurrence has
+     * already run, nothing is touched. The record of runs survives restarts.
+     */
+    fun scheduleCleanup(window: QuietWindow = QuietWindow.NIGHTLY, now: Instant = Instant.now()): CleanupOutcome {
+        if (!window.contains(now)) return CleanupOutcome(false, "outside quiet window ${window.startHour}-${window.endHour}")
+        val occurrence = window.occurrenceId(now)
+        val log = CleanupWindowLog(repoRoot.resolve(".atropos/custodian/cleanup-windows.log"))
+        if (log.hasRun(occurrence)) return CleanupOutcome(false, "already cleaned in window $occurrence")
+        val outcome = CustodianCleanup(repoRoot).run()
+        if (outcome.ran) log.record(occurrence, "${outcome.reason} imports=${outcome.unusedImports} commit=${outcome.commit ?: "-"}")
+        return outcome
+    }
+
+    /** Operator-requested pass; [dryRun] reports without touching any file. */
+    fun cleanupNow(dryRun: Boolean): CleanupOutcome = CustodianCleanup(repoRoot).run(dryRun)
 
     private fun isSafeDirectory(path: Path): Boolean {
         if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return false
