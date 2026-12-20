@@ -41,6 +41,10 @@ import java.io.FileInputStream
 const val ATROPOS_HEALTH_MARKER = "ATROPOS_HEALTHY"
 
 fun main(args: Array<String>) {
+    // SD12-RP-03: provenance checks run offline from the JAR, before any credentials or config.
+    if (args.firstOrNull() == "provenance") {
+        exitProcess(atropos.cli.commands.ProvenanceCommand.cli(args.drop(1)))
+    }
     // SD12-AF-08: the range audit reads only git; it must not need credentials, config or providers.
     if (args.firstOrNull() == "audit" && "--range" in args) {
         exitProcess(atropos.core.auditor.range.RangeAudit.cli(args.drop(1)))

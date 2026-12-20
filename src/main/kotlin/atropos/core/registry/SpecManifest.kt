@@ -11,7 +11,7 @@ data class SpecDocument(val documentId: String, val sha256: String)
  * documents themselves live only in the private spec store; the manifest lets a judge confirm a
  * checked-out store is the one the registry was built from.
  */
-class SpecManifest(val documents: List<SpecDocument>) {
+class SpecManifest(val documents: List<SpecDocument>, val recordedRoot: String? = null) {
     private val byId = documents.associateBy { it.documentId }
 
     fun byId(documentId: String): SpecDocument? = byId[documentId]
@@ -23,6 +23,8 @@ class SpecManifest(val documents: List<SpecDocument>) {
             if (!SHA256.matches(d.sha256)) add(RegistryDefect(d.documentId, "sha256 is not 64 lowercase hex"))
             if (d.documentId.startsWith("/") || d.documentId.split('/').any { it == ".." }) add(RegistryDefect(d.documentId, "path escapes the store"))
         }
+        val computed = ManifestMerkle.root(this)
+        if (recordedRoot != null && recordedRoot != computed) add(RegistryDefect("root", "recorded root ${recordedRoot.take(12)} differs from computed ${computed.take(12)}"))
     }
 
     companion object {
@@ -37,11 +39,12 @@ class SpecManifest(val documents: List<SpecDocument>) {
         }
 
         fun parse(json: String): SpecManifest {
-            val arr = JSONObject(json).getJSONArray("documents")
+            val obj = JSONObject(json)
+            val arr = obj.getJSONArray("documents")
             return SpecManifest((0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 SpecDocument(o.getString("documentId"), o.getString("sha256").lowercase())
-            })
+            }, obj.optString("root").takeIf { it.isNotBlank() }?.lowercase())
         }
     }
 }

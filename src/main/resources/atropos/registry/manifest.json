@@ -1,6 +1,7 @@
 {
  "version": 1,
  "store": "atropos-evals@spec",
+ "root": "d198c0b8daaee94fae76c0b861ba754dbae7e55e4fd79684864845b5eec9a6b7",
  "documents": [
   {
    "documentId": "documents/01-source-document-1-lakehouse-master-address-map-source-00-dloi-aligned.txt",
