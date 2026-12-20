@@ -182,3 +182,24 @@ internal fun testRealityFindings(repoRoot: java.nio.file.Path, paths: List<java.
         }
     }
 }
+
+/**
+ * SD12-AF-04: grade every registered formula. [grader] must be an auditor role other than
+ * [implementer]; the hidden examples are revealed only for this grading. A formula with no hidden
+ * examples sealed is a WARNING (the exam has not been written yet), never a pass on its own.
+ */
+fun AuditorService.auditFormulas(
+    grader: String,
+    implementer: String,
+    vault: atropos.core.verification.formula.HiddenExampleVault = atropos.core.verification.formula.HiddenExampleVault()
+): List<AuditFinding> = record(atropos.core.verification.formula.FormulaRegistry.grade(vault, grader, implementer).map { v ->
+    val severity = when {
+        !v.passed -> AuditSeverity.FAILURE
+        v.hiddenGraded == 0 -> AuditSeverity.WARNING
+        else -> AuditSeverity.PASS
+    }
+    AuditFinding(check = "formula", severity = severity, file = v.formulaId,
+        message = if (!v.passed) v.failures.joinToString("; ")
+        else if (v.hiddenGraded == 0) "worked examples, units and responsiveness pass; no hidden examples sealed yet"
+        else "worked examples, ${v.hiddenGraded} hidden example(s), units and responsiveness pass")
+})

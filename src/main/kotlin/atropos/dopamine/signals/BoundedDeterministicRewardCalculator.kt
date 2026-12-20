@@ -40,45 +40,51 @@ class BoundedDeterministicRewardCalculator(
         developmentalPhaseGain: Double = 1.0,
         trajectoryTokenLength: Int = 100
     ): RewardFactorVector {
-        // 1. Base outcome term B(e)
-        val baseOutcome = when {
-            isFraudOrDomainViolation -> -10.0
-            isPermanentFix -> +1.0
-            isRejectedOrSurvivingMutant -> -1.5
-            else -> 0.1
-        }
-
-        // 2. Connectivity Density term C(e) = tanh(alpha * |E| / max(1, deg_avg))
-        val normConn = connectedEdgesCount.toDouble() / Math.max(1.0, averageDegree)
-        val connectivityDensity = Math.tanh(0.75 * normConn)
-
-        // 3. Habituation Term H(e) = exp(-eta * N_identical)
         val nIdentical = actionFrequencies.computeIfAbsent(actionKey) { AtomicInteger(0) }.incrementAndGet()
-        val habituation = Math.exp(-etaDecay * (nIdentical - 1))
-
-        // 4. Myelination Term M(e) = 1.0 + 0.2 * log(1 + myelinationFactor)
         val pathwaySuccess = if (isPermanentFix) {
             myelinationCounters.computeIfAbsent(actionKey) { AtomicInteger(0) }.incrementAndGet()
         } else {
             myelinationCounters.computeIfAbsent(actionKey) { AtomicInteger(0) }.get()
         }
-        val myelination = 1.0 + 0.2 * Math.log(1.0 + pathwaySuccess)
-
-        // 5. Developmental Phase Gate D(e)
-        val developmentalGain = developmentalPhaseGain.coerceIn(0.1, 2.0)
-
-        // 6. Pain / Sensitization Term P(e) (Tanh-clamped to prevent gradient blowup)
-        val pain = if (!isPermanentFix && isRejectedOrSurvivingMutant) {
-            val recurrences = faultRecurrences.computeIfAbsent(actionKey) { AtomicInteger(0) }.incrementAndGet()
-            -3.0 * Math.tanh(0.3 * recurrences)
+        val recurrences = if (!isPermanentFix && isRejectedOrSurvivingMutant) {
+            faultRecurrences.computeIfAbsent(actionKey) { AtomicInteger(0) }.incrementAndGet()
         } else {
-            0.0
+            0
         }
+        return compose(
+            baseOutcome = baseOutcome(isPermanentFix, isRejectedOrSurvivingMutant, isFraudOrDomainViolation),
+            connectedEdges = connectedEdgesCount.toDouble(),
+            averageDegree = averageDegree,
+            priorIdentical = (nIdentical - 1).toDouble(),
+            pathwaySuccess = pathwaySuccess.toDouble(),
+            developmentalPhaseGain = developmentalPhaseGain,
+            recurrences = recurrences.toDouble(),
+            trajectoryTokens = trajectoryTokenLength.toDouble()
+        )
+    }
 
-        // 7. Length Penalty L(e) combats verbosity hacking
-        val lengthPenalty = (trajectoryTokenLength * lengthPenaltyAlpha).coerceAtMost(0.5)
-
-        // Composite scalar reward calculation
+    /**
+     * The reward formula itself, computed from its inputs alone (SD12-AF-04 checks it against worked
+     * and hidden examples): R = B·C·H·M·D + P − L, where
+     * C = tanh(0.75·E / max(1, deg)), H = exp(−η·n), M = 1 + 0.2·ln(1 + s), D = clamp(g, 0.1, 2),
+     * P = −3·tanh(0.3·r) (0 when r = 0), L = min(α·T, 0.5).
+     */
+    fun compose(
+        baseOutcome: Double,
+        connectedEdges: Double,
+        averageDegree: Double,
+        priorIdentical: Double,
+        pathwaySuccess: Double,
+        developmentalPhaseGain: Double,
+        recurrences: Double,
+        trajectoryTokens: Double
+    ): RewardFactorVector {
+        val connectivityDensity = Math.tanh(0.75 * connectedEdges / Math.max(1.0, averageDegree))
+        val habituation = Math.exp(-etaDecay * priorIdentical)
+        val myelination = 1.0 + 0.2 * Math.log(1.0 + pathwaySuccess)
+        val developmentalGain = developmentalPhaseGain.coerceIn(0.1, 2.0)
+        val pain = if (recurrences > 0.0) -3.0 * Math.tanh(0.3 * recurrences) else 0.0
+        val lengthPenalty = (trajectoryTokens * lengthPenaltyAlpha).coerceAtMost(0.5)
         val composite = (baseOutcome * connectivityDensity * habituation * myelination * developmentalGain) + pain - lengthPenalty
 
         return RewardFactorVector(
@@ -94,6 +100,14 @@ class BoundedDeterministicRewardCalculator(
     }
 
     companion object {
+        /** B(e): fraud dominates, then a permanent fix, then a rejected change or surviving mutant. */
+        fun baseOutcome(isPermanentFix: Boolean, isRejectedOrSurvivingMutant: Boolean, isFraudOrDomainViolation: Boolean): Double = when {
+            isFraudOrDomainViolation -> -10.0
+            isPermanentFix -> +1.0
+            isRejectedOrSurvivingMutant -> -1.5
+            else -> 0.1
+        }
+
         val defaultCalculator = BoundedDeterministicRewardCalculator()
     }
 }

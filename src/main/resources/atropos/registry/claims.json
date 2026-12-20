@@ -11,7 +11,11 @@
         "necessity proof": "atropos.core.phase20.ImprovementProposal.necessity"
       },
       "links": [
-        {"target": "src/main/kotlin/atropos/core/phase20/ImprovementProposal.kt", "evidence": "DEFINES_GLOSSARY_SYMBOL", "proposedBy": "claude-builder"}
+        {
+          "target": "src/main/kotlin/atropos/core/phase20/ImprovementProposal.kt",
+          "evidence": "DEFINES_GLOSSARY_SYMBOL",
+          "proposedBy": "claude-builder"
+        }
       ]
     },
     {
@@ -23,7 +27,11 @@
         "proposal": "atropos.core.verification.Proposal"
       },
       "links": [
-        {"target": "src/main/kotlin/atropos/core/verification/ProposalSixFields.kt", "evidence": "DEFINES_GLOSSARY_SYMBOL", "proposedBy": "claude-builder"}
+        {
+          "target": "src/main/kotlin/atropos/core/verification/ProposalSixFields.kt",
+          "evidence": "DEFINES_GLOSSARY_SYMBOL",
+          "proposedBy": "claude-builder"
+        }
       ]
     },
     {
@@ -34,8 +42,29 @@
         "proposer and approver": "atropos.core.phase20.Phase20Laws.validateSeparationOfDuties"
       },
       "links": [
-        {"target": "src/main/kotlin/atropos/core/phase20/Phase20Laws.kt", "evidence": "DEFINES_GLOSSARY_SYMBOL", "proposedBy": "claude-builder"}
+        {
+          "target": "src/main/kotlin/atropos/core/phase20/Phase20Laws.kt",
+          "evidence": "DEFINES_GLOSSARY_SYMBOL",
+          "proposedBy": "claude-builder"
+        }
       ]
+    },
+    {
+      "id": "SD11-C-001",
+      "document": "Source Document 11, Data Center / Dopamine Reward upgrade, composite reward",
+      "statement": "If an outcome is rewarded, then the reward must be computed as R = B·C·H·M·D + P − L from its factors, not displayed beside a constant.",
+      "glossary": {
+        "reward": "atropos.dopamine.signals.BoundedDeterministicRewardCalculator",
+        "formula": "atropos.dopamine.signals.RewardFormulaSpec"
+      },
+      "links": [
+        {
+          "target": "src/main/kotlin/atropos/dopamine/signals/BoundedDeterministicRewardCalculator.kt",
+          "evidence": "DEFINES_GLOSSARY_SYMBOL",
+          "proposedBy": "claude-builder"
+        }
+      ],
+      "check": "formula:dopamine-composite-reward"
     }
   ]
 }

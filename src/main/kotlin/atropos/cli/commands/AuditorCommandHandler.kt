@@ -11,6 +11,7 @@ import atropos.core.auditor.auditParents
 import atropos.core.auditor.auditUx
 import atropos.core.auditor.auditReachability
 import atropos.core.auditor.auditShamProbes
+import atropos.core.auditor.auditFormulas
 import atropos.core.auditor.assignBabysitters
 import atropos.core.verification.oversight.OversightLedger
 import atropos.core.auditor.proposeClaimLinks
@@ -67,6 +68,11 @@ class AuditorCommandHandler(
         if (args.firstOrNull() == "sham") {
             val findings = auditor.auditShamProbes()
             return "Sham probes:\n" + findings.joinToString("\n") { "  [${it.severity}] ${it.file} ${it.message}" }
+        }
+        if (args.firstOrNull() == "formulas") {
+            val implementer = args.getOrNull(1) ?: return "usage: /auditor formulas <implementer> [grader]"
+            val findings = auditor.auditFormulas(grader = args.getOrNull(2) ?: "auditor", implementer = implementer)
+            return "Formulas:\n" + findings.joinToString("\n") { "  [${it.severity}] ${it.file} ${it.message}" }
         }
         if (args.firstOrNull() == "reach") {
             val findings = auditor.auditReachability(args.drop(1).toSet())
