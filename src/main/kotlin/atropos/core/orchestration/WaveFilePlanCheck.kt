@@ -34,7 +34,7 @@ object WaveFilePlanCheck {
         if (isEmpty()) cycle(plan)?.let(::add)
     }
 
-    private fun isProjectPath(path: String): Boolean {
+    fun isProjectPath(path: String): Boolean {
         val parts = path.split('/')
         return path.isNotBlank() && '\\' !in path && !path.endsWith("/") && !Path.of(path).isAbsolute &&
             parts.none { it.isBlank() || it == "." || it == ".." } && parts.first() !in RESERVED

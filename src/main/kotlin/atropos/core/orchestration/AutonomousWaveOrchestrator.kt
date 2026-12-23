@@ -15,7 +15,6 @@ import atropos.core.factory.FactoryObligationLoop
 import atropos.core.factory.FactoryTerminationBudget
 import atropos.core.factory.FactoryProgressGuard
 import atropos.core.factory.FactoryRepairRouter
-import atropos.core.factory.ProjectLanguage
 import atropos.core.factory.TargetPlatform
 import atropos.core.memory.LocalMemoryStore
 import atropos.core.ops.VercelDeploymentDriver
@@ -299,13 +298,12 @@ class AutonomousWaveOrchestrator(
         }
 
         val repairRouter = repairRouter()
-        val language = ProjectLanguage.layoutFor(ProjectLanguage.detect(request.projectSpec.prompt))
 
         val loopResult = obligationLoop.executeUntilSettled(
             dagId = createdDag.id,
             freeze = freeze,
             repairHandler = { dagId: String, failedNode: DagNode, errorLog: String, attempt: Int ->
-                repairRouter.repair(dagId, failedNode, errorLog, attempt, request.targetDirectory, language)
+                repairRouter.repair(dagId, failedNode, errorLog, attempt, request.targetDirectory, request)
             },
             executeWave = executeWave
         )
@@ -388,13 +386,12 @@ class AutonomousWaveOrchestrator(
         ))
 
         val repairRouter = repairRouter()
-        val language = ProjectLanguage.layoutFor(ProjectLanguage.detect(request.projectSpec.prompt))
 
         val loopResult = obligationLoop.executeUntilSettled(
             dagId = dagId,
             freeze = freeze,
             repairHandler = { dId: String, failedNode: DagNode, errorLog: String, attempt: Int ->
-                repairRouter.repair(dId, failedNode, errorLog, attempt, request.targetDirectory, language)
+                repairRouter.repair(dId, failedNode, errorLog, attempt, request.targetDirectory, request)
             },
             executeWave = { readyNodes ->
                 waveBatchCoordinator.executeWaveBatch(readyNodes, request, freeze)

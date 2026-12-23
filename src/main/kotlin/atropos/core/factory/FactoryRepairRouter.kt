@@ -1,23 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.factory
 
-import atropos.core.AtroposConfig
 import atropos.core.ProviderFactory
 import atropos.core.dag.DagNode
 import atropos.core.dag.DagNodeAction
 import atropos.core.dag.DagNodeState
 import atropos.core.dag.DagStore
 import atropos.core.memory.LocalMemoryStore
-import atropos.core.provider.ModelDiscoveryEngine
+import atropos.core.orchestration.ProviderWaveModel
+import atropos.core.orchestration.RepairDialogue
+import atropos.core.orchestration.WaveExecutionRequest
 import atropos.core.provider.ProviderCascadeRouter
-import atropos.core.provider.ProviderTokenBudgeter
 import atropos.core.dopamine.ProviderDopamineRewardTracker
-import atropos.core.provider.AdversarialResponseNormalizer
-import atropos.core.provider.PatchApplicationResult
 import atropos.core.thinking.Thinking
-import atropos.core.verification.DiagnosticSymbolSlicer
-import java.nio.charset.StandardCharsets
-import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 
@@ -80,16 +75,18 @@ class FactoryRepairRouter(
     private val cascadeRouter: ProviderCascadeRouter = ProviderCascadeRouter(
         factory = ProviderFactory()
     ),
-    private val normalizer: AdversarialResponseNormalizer = AdversarialResponseNormalizer(),
     private val dopamineTracker: ProviderDopamineRewardTracker = ProviderDopamineRewardTracker.SHARED
 ) {
+    private val dialogue = RepairDialogue(ProviderWaveModel(cascadeRouter))
+
     fun repair(
         dagId: String,
         failedNode: DagNode,
         errorLog: String,
         attempt: Int,
         targetDir: Path = repoRoot,
-        language: ProjectLanguage? = null
+        /** What the project is measured against. Without it no test can be ruled wrong. */
+        request: WaveExecutionRequest? = null
     ): RepairAtomResult {
         val repairAtom = RepairAtom.spawn(failedNode, errorLog, attempt)
         val dagDir = repoRoot.resolve(".atropos/dag/execution/definitions").resolve(dagId)
@@ -98,6 +95,13 @@ class FactoryRepairRouter(
         Thinking.outline("repair", "Spawning RepairAtom [${repairAtom.id}] for failed node ${failedNode.id}")
         Thinking.step("repair", "Writing repair atom to DAG obligation store (attempt $attempt)")
         runCatching { dagStore.writeNode(repairNode) }
+
+        // A file that was not written has nothing in it to repair. Its author is asked again.
+        if (failedNode.action == DagNodeAction.CREATE_FILE) {
+            val again = "${failedNode.id} is run again: $errorLog"
+            runCatching { dagStore.writeNode(repairNode.copy(state = DagNodeState.COMPLETE, result = again, finishedAt = Instant.now())) }
+            return RepairAtomResult(success = true, repairAtom = repairAtom, message = again)
+        }
 
         // Step 3: Zero-LLM Deterministic Heuristic Repair Gate
         val heuristic = DeterministicHeuristicRepairEngine.attemptDeterministicRepair(targetDir, failedNode, errorLog)
@@ -116,117 +120,32 @@ class FactoryRepairRouter(
             )
         }
 
-        ModelDiscoveryEngine.ensureDiscovered()
-        val activeProvider = ModelDiscoveryEngine.resolveActiveProvider("default")
-        Thinking.detail("repair", "Active verified provider resolved for repair: $activeProvider")
-
-        // Step 2: AST Symbol Slicing & Diagnostic Error Distillation
-        val sliced = DiagnosticSymbolSlicer.slice(targetDir, errorLog, failedNode.label)
-        val prompt = if (sliced.compressedPrompt.isNotBlank() && sliced.compressedPrompt.length < 1000) {
-            sliced.compressedPrompt
-        } else {
-            val sourceFiles = collectSourceFiles(targetDir)
-            buildRepairPrompt(failedNode, errorLog, attempt, sourceFiles)
-        }
-
-        // Step 1: Dynamic Token Budgeting for Repair Atom
-        val targetFileLines = sliced.targetFile?.let { rel ->
-            val file = targetDir.resolve(rel)
-            if (Files.isRegularFile(file)) Files.readAllLines(file).size else null
-        } ?: 50
-        val repairBudget = ProviderTokenBudgeter.calculateRepairBudget(targetFileLines)
-        Thinking.detail("repair", "Calculated repair token budget for ${sliced.targetFile}: $repairBudget tokens")
-
-        val detectedProjectLanguage = language ?: when {
-            Files.exists(targetDir.resolve("package.json")) || Files.exists(targetDir.resolve("tsconfig.json")) -> ProjectLanguage.TYPESCRIPT
-            Files.exists(targetDir.resolve("build.gradle.kts")) || Files.exists(targetDir.resolve("pom.xml")) -> ProjectLanguage.KOTLIN
-            Files.exists(targetDir.resolve("pyproject.toml")) -> ProjectLanguage.PYTHON
-            else -> ProjectLanguage.TYPESCRIPT
-        }
-
-        val cascadeResult = try {
-            Thinking.step("repair", "Querying provider cascade ($activeProvider) with distilled diagnostic (${prompt.length} chars)")
-            cascadeRouter.completeWithCascade(
-                requestedProvider = activeProvider,
-                prompt = prompt,
-                context = sliced.assertionError,
-                acceptResponse = { candidateText ->
-                    if (candidateText.isBlank()) false else {
-                        try {
-                            atropos.core.synthesis.PreParserInterceptor.validate(
-                                rawResponse = candidateText,
-                                language = detectedProjectLanguage,
-                                provider = activeProvider,
-                                dopamineTracker = dopamineTracker
-                            )
-                            true
-                        } catch (mismatch: atropos.core.synthesis.PayloadLanguageMismatchException) {
-                            Thinking.step("repair", "PreParserInterceptor rejected candidate from $activeProvider: ${mismatch.message}")
-                            false
-                        } catch (other: Exception) {
-                            Thinking.detail("repair", "Validation error during repair candidate evaluation: ${other.message}")
-                            false
-                        }
-                    }
-                }
-            )
-        } catch (e: Exception) {
-            Thinking.detail("repair", "Provider repair call failed: ${e.message}")
-            dopamineTracker.recordFailure(
-                provider = activeProvider,
-                action = "factory.repair",
-                errorType = "PROVIDER_CALL_CRASH",
-                exactMistake = e.message ?: "provider call crashed"
-            )
-            dagStore.writeNode(repairNode.copy(
-                state = DagNodeState.FAILED,
-                result = "Provider repair call crashed: ${e.message}",
-                failureReason = e.message ?: "call failed",
-                finishedAt = Instant.now()
-            ))
-            return RepairAtomResult(
-                success = false,
-                repairAtom = repairAtom,
-                message = "Provider call failed: ${e.message}"
-            )
-        }
-
-        val patchOutcome = normalizer.applyValidatedPatches(
-            rawResponse = cascadeResult.response,
-            targetDir = targetDir,
-            language = detectedProjectLanguage,
-            provider = cascadeResult.providerName
-        )
-        val success = patchOutcome is PatchApplicationResult.Success
-        val patched = if (patchOutcome is PatchApplicationResult.Success) patchOutcome.patchedFiles else emptyList()
-
-        if (success) {
-            dopamineTracker.recordSuccess(
-                provider = cascadeResult.providerName,
-                action = "factory.repair",
-                rewardValue = ProviderDopamineRewardTracker.REWARD_DEFAULT,
-                details = "AST pre-flight passed; successfully patched ${patched.size} file(s)"
-            )
-        } else {
-            val failureDetail = (patchOutcome as PatchApplicationResult.Failure).let { fail ->
-                "${fail.reason}${if (fail.violations.isNotEmpty()) " -> Violations: " + fail.violations.joinToString("; ") else ""}"
+        Thinking.step("repair", "asking a model to repair ${failedNode.id}")
+        val outcome = dialogue.repair(targetDir, failedNode, errorLog, request)
+        val success = outcome.problem == null
+        val patched = outcome.files
+        outcome.author?.let { author ->
+            if (success) {
+                dopamineTracker.recordSuccess(
+                    provider = author,
+                    action = "factory.repair",
+                    rewardValue = ProviderDopamineRewardTracker.REWARD_DEFAULT,
+                    details = "a usable repair of ${patched.size} file(s)"
+                )
+            } else {
+                dopamineTracker.recordFailure(
+                    provider = author,
+                    action = "factory.repair",
+                    errorType = "AST_SYNTAX_OR_PATCH_FAILURE",
+                    exactMistake = outcome.problem.orEmpty()
+                )
             }
-            dopamineTracker.recordFailure(
-                provider = cascadeResult.providerName,
-                action = "factory.repair",
-                errorType = "AST_SYNTAX_OR_PATCH_FAILURE",
-                exactMistake = failureDetail
-            )
         }
 
         val finalNode = repairNode.copy(
             state = if (success) DagNodeState.COMPLETE else DagNodeState.FAILED,
-            result = if (success) {
-                "Successfully patched ${patched.size} file(s) with verified AST syntax: ${patched.joinToString(", ")}"
-            } else {
-                "Provider response rejected by adversarial AST normalizer: ${(patchOutcome as PatchApplicationResult.Failure).reason}"
-            },
-            failureReason = if (success) null else (patchOutcome as PatchApplicationResult.Failure).reason,
+            result = if (success) "repaired by ${outcome.author}: ${patched.joinToString(", ")}" else "not repaired: ${outcome.problem}",
+            failureReason = outcome.problem,
             finishedAt = Instant.now()
         )
         runCatching { dagStore.writeNode(finalNode) }
@@ -236,13 +155,13 @@ class FactoryRepairRouter(
             memoryStore?.rememberDetailed(
                 kind = atropos.core.memory.MemoryKind.NOTE,
                 title = "repair applied for ${failedNode.id}",
-                body = "files=${patched.joinToString(", ")} provider=${cascadeResult.providerName}",
+                body = "files=${patched.joinToString(", ")} provider=${outcome.author}",
                 tags = listOf("repair", "success", failedNode.id),
                 subjectType = "repair_atom",
                 subjectId = repairAtom.id
             )
         } else {
-            Thinking.step("repair", "RepairAtom [${repairAtom.id}] rejected invalid patch from [${cascadeResult.providerName}]")
+            Thinking.step("repair", "RepairAtom [${repairAtom.id}] failed: ${outcome.problem}")
         }
 
         return RepairAtomResult(
@@ -251,65 +170,5 @@ class FactoryRepairRouter(
             message = finalNode.result ?: "repair completed",
             patchedFiles = patched
         )
-    }
-
-    private fun collectSourceFiles(targetDir: Path): Map<String, String> {
-        val files = mutableMapOf<String, String>()
-        if (!Files.exists(targetDir)) return files
-        Files.walk(targetDir).use { paths ->
-            paths.filter { file ->
-                Files.isRegularFile(file) && isSourceTextFile(targetDir, file)
-            }.forEach { file ->
-                val rel = targetDir.relativize(file).toString().replace('\\', '/')
-                val content = runCatching {
-                    Files.readString(file, StandardCharsets.UTF_8)
-                }.getOrElse {
-                    runCatching {
-                        String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1)
-                    }.getOrNull()
-                }
-                if (content != null) {
-                    files[rel] = content
-                }
-            }
-        }
-        return files
-    }
-
-    private fun isSourceTextFile(targetDir: Path, path: Path): Boolean {
-        val rel = targetDir.relativize(path).toString().replace('\\', '/')
-        val segments = rel.split('/')
-        if (segments.any { it in AppFactoryRouter.IGNORED_DIRECTORY_SEGMENTS }) return false
-        val ext = path.fileName.toString().substringAfterLast('.', "").lowercase()
-        return ext !in AppFactoryRouter.BINARY_EXTENSIONS
-    }
-
-    private fun buildRepairPrompt(
-        failedNode: DagNode,
-        errorLog: String,
-        attempt: Int,
-        sourceFiles: Map<String, String>
-    ): String = buildString {
-        appendLine("[FACTORY DAG REPAIR GATE]")
-        appendLine("Failed Atom: ${failedNode.label} (${failedNode.id})")
-        appendLine("Verification Command: ${failedNode.actionPayload ?: "test suite"}")
-        appendLine("Attempt: $attempt / 3")
-        appendLine()
-        appendLine("[FAILURE DIAGNOSTIC / STACK TRACE / ERROR LOGS]")
-        appendLine(errorLog.take(2000))
-        appendLine()
-        appendLine("[CURRENT PROJECT SOURCE FILES]")
-        sourceFiles.entries.take(8).forEach { (path, code) ->
-            appendLine("--- FILE: $path ---")
-            appendLine(code.take(1500))
-            appendLine("--- END FILE ---")
-            appendLine()
-        }
-        appendLine("[INSTRUCTION]")
-        appendLine("Analyze the failure diagnostic and provide the complete corrected file content for the file(s) that need fixing.")
-        appendLine("Format every modified or created file strictly as:")
-        appendLine("--- FILE: <relative_path> ---")
-        appendLine("<complete code>")
-        appendLine("--- END FILE ---")
     }
 }

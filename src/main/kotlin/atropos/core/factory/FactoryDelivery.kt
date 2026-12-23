@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.factory
 
+import atropos.core.orchestration.RepairDialogue
 import atropos.core.orchestration.WaveExecutionRequest
 import atropos.core.orchestration.WaveExecutionResult
 import atropos.core.worktree.GitWorktreeOperation
@@ -69,6 +70,8 @@ class FactoryDelivery(
         appendLine("tree_sha256=$tree")
         appendLine("verification_exit=0")
         proof.lines().filter { it.startsWith("verification_output_") }.forEach { appendLine(it) }
+        val rulings = request.targetDirectory.resolve(RepairDialogue.RULINGS)
+        if (Files.isRegularFile(rulings)) Files.readAllLines(rulings).forEach { appendLine("disputed_test=$it") }
         // Said outright, because the project's own tests are not a second pair of eyes.
         appendLine("independent_audit=not_run")
         hashes.forEach { (path, hash) -> appendLine("file.$path=$hash") }
