@@ -928,3 +928,43 @@ After every coherent batch:
 - Known and not fixed here: GenericMcpHostManager is a second host nothing uses, with no gate and no time limit; the documents name it, so the audit comparison decides. No agent is offered a tool from a server yet. Every server is asked for its health before each call.
 - New overall estimate: unchanged.
 - Fingerprints: c8e8b721 and the commit that carries this row.
+
+### 2026-12-23T19:10:00Z · Agent: Claude Code · Batch: SD12-AF-02 the first runs with a real model
+- Paths touched: new scripts/ci/real_run/** and .github/workflows/real-run.yml; core/provider/{UniversalRequestAdapter,ProviderAnswerReader,WholeAnswer,ProviderContextWindow,ProviderTokenBudgeter,ModelDiscoveryEngine}.kt; core/integration/InboundToolRequest.kt; cli/CommandLexer.kt; cli/input/PastedInputSplitter.kt; core/hierarchy/HierarchyRegistry.kt; core/orchestration/{WaveFilePlan,WaveFilePlanner,WaveFilePlanCheck,RepairSteps,RepairAnswer}.kt; tests for each.
+- Atoms / phases affected: SD12-AF-02, SD12-AF-08; Phase 2, Phase 11, Phase 14, Phase 19.
+- Predicate moved: CI builds the jar, starts it with a free local model, asks for a small program in one sentence and judges what the program prints. That had never been tried.
+- % delta: unchanged.
+- Why the delta is justified: six rounds, each showing faults no test had: quotation marks and line breaks were stripped from a request; no manager could take a job; a plan in a slightly different form ended the run; an answer cut off at the token limit was saved as a finished file; a local model silently lost the start of a long request. All fixed, each with a charter first. In run 51402682329 both models wrote a program that does exactly what was asked, and both runs still failed on the tests the models had written for it. No run has passed yet.
+- Known and not fixed here: the same model may write the program, its tests, the repair and the ruling on a disputed test.
+- New overall estimate: unchanged.
+- Fingerprints: e6e6bf08, 962774da, b509d6bd, e414f449, e9cc41d8, 3a27ba04.
+
+### 2026-12-23T19:10:01Z · Agent: Claude Code · Batch: SD12-AF-02, SD12-AF-05 what can be proven about a file without a model
+- Paths touched: new resources/atropos/python/source_check.py, core/parser/PythonSourceCheck.kt, core/orchestration/TestFileCheck.kt; core/orchestration/{WaveFileAuthor,WaveFileBrief,RepairDialogue}.kt; core/factory/FactoryRequirementStatements.kt; tests for each.
+- Atoms / phases affected: SD12-AF-02, SD12-AF-05; Phase 7, Phase 8, Phase 19.
+- Predicate moved: undefined names, calls that do not fit, parts of the standard library that do not exist, tests that are never run, tests that never touch the program and tests that read files nobody wrote are named by a script with their line, and the author gets them back. Nobody has to be believed for it. The requirements of a run are the sentences of the request, no longer its first twelve words ("The cli MUST support called.").
+- % delta: unchanged.
+- Why the delta is justified: 3,000 files of other projects gave one report, a real fault. On cba091cd eleven tests failed because the script had outgrown the length of an argument and the refusal was swallowed; it runs from a file since 814cb685, says when it did not run, and all six ordinary workflows passed on 245d2b1d.
+- Known and not fixed here: a wrong number expected by a test cannot be found this way.
+- New overall estimate: unchanged.
+- Fingerprints: 4572e5b9, de0d2634, cba091cd, 814cb685, 245d2b1d, c00d59cb.
+
+### 2026-12-23T19:10:02Z · Agent: Claude Code · Batch: SD12-AF-02, SD12-AF-03 the SpecGraph Foundry's web server
+- Paths touched: apps/specgraph-foundry/src/specgraph_foundry/{api_server,exports,research}.py, http_api/{application,operation_handler_context,server,server_handler,server_origins,server_request_handling,server_responses,workspace}.py; new tests/test_http_server.py; new scripts/ci/python_names.py; .github/workflows/foundry-tests.yml.
+- Atoms / phases affected: SD12-AF-02, SD12-AF-03; Phase 6, Phase 19.
+- Predicate moved: the server starts and answers. CI names every undefined name in every tracked Python file.
+- % delta: unchanged.
+- Why the delta is justified: the split of 2026-08-15 left ten names behind in eight files. The hosted application could not be built, the server could not start, and no answer could be sent. The new check reports all ten on the old code and none on this one; eight tests ask the server over a real socket; the Foundry's 447 tests pass.
+- Known and not fixed here: whether this is why the hosted container failed to start is likely, not proven. The preview address it accepts is written into the code.
+- New overall estimate: unchanged.
+- Fingerprints: 46ec8a17.
+
+### 2026-12-23T19:10:03Z · Agent: Claude Code · Batch: SD12-HV-01, SD12-AF-07, SD12-AF-08 keys, rewards, repairs, schedules and hostile input
+- Paths touched: core/provider/{StaticProviderDescriptorRegistry,RoutePolicy,QuotaLedger,ProviderOnboarding,ProviderCascadeRouter}.kt; core/dopamine/ProviderDopamineRewardTracker.kt; core/factory/{FactoryObligationLoop,FactoryRepairRouter}.kt, new core/factory/ProjectStart.kt; core/security/CredentialVault.kt; core/policy/BoundedProcessRunner.kt; core/neurosymbolic/{ChaosDigitalTwinRunner,ChaosWorkloadDriver}.kt; the surgical patcher, the healing loop, the scheduler, the orphan doctor and the atom worker; tests for each.
+- Atoms / phases affected: SD12-HV-01, SD12-AF-07, SD12-AF-08, SD7-T-150; Phase 1, Phase 3, Phase 4, Phase 10, Phase 11.
+- Predicate moved: every provider is asked for its own key; a reward needs a check that passed; a round that achieves nothing ends the run instead of being repeated up to 64 times; a patch leaves the rest of the file alone; a scheduled task runs at its time; a program that never reads its input cannot hold the engine; the chaos run starts the finished program.
+- % delta: unchanged.
+- Why the delta is justified: each was shown on the old code first. Charters are in the commits before the changes.
+- Known and not fixed here: the chaos run reports and does not decide; it starts Python and TypeScript programs only. ClockLatencyChaosInjector and TransactionalMemoryLeakDetector act on nothing and are used by nothing. Nothing can switch on the permission every network feature asks for; that is the owner's decision.
+- New overall estimate: unchanged.
+- Fingerprints: 942b6aef, 4c16ecc6, fe6ab9e9, f5e7aa1d, bc450b96, f3c048a1, 7dd7ea18, 0dc0a414.
