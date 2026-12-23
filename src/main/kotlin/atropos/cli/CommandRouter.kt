@@ -469,9 +469,7 @@ class CommandRouter(
 
     fun run(args: List<String>) {
         if (args.contains("--web")) {
-            val mirror = atropos.bridge.web.TerminalMirrorSocketServer(8787)
-            mirror.start()
-            uiEngine.renderNotice("terminal mirror socket listening on ws://127.0.0.1:8787")
+            uiEngine.renderNotice(atropos.bridge.web.BrowserTerminalMirror.open())
         }
         val line = args.filterNot { it == "--web" }.joinToString(" ")
         if (line.isNotBlank()) {

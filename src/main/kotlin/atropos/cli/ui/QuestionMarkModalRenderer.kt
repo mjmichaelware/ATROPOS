@@ -158,18 +158,18 @@ class QuestionMarkModalRenderer(
             "/memory" to "Lakehouse episodic memory and learned heuristic recall",
             "/governance" to "Cryptographic policy gates, audit, and custodian",
             "/toolchain" to "Cross-platform compiler doctor, testing, and MCP",
-            "/session" to "Context compact, transcript export, and web teleport",
+            "/session" to "Session history and a browser mirror of this terminal",
             "/system" to "Theme selection, verbosity levels, aliases, and config",
             "/verify" to "Deterministic verification gate and test suite runner",
             "/help" to "Hierarchical command taxonomy and interactive guides",
             "/plan" to "Read-only plan mode without filesystem mutations",
-            "/architect" to "2-model planner gate: plan vs verify",
-            "/goal" to "Set long-horizon target and autonomous goal bounds",
-            "/compact" to "LLM context reduction and context window pruning",
-            "/batch" to "Schedule parallel wave lanes with disjoint locks",
-            "/simplify" to "Refactor AST for complexity reduction",
-            "/map" to "Semantic repository map across AST symbol lattices",
-            "/lint" to "Execute syntax and AST linters emitting diagnostic vectors"
+            "/architect" to "Not built yet: have a second model check a plan",
+            "/goal" to "Start a long-horizon goal",
+            "/compact" to "Not built yet: shorten a conversation",
+            "/batch" to "Not built yet: schedule parallel work",
+            "/simplify" to "Not built yet: simplify code",
+            "/map" to "List the packages and names the Kotlin source declares",
+            "/lint" to "Check tracked files against the architecture rules"
         )
 
         val rendered = mostUsedHeaderRenderer.render(commands, selectedIndex, innerWidth)

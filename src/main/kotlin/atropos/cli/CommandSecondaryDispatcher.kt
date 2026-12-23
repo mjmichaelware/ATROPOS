@@ -3,6 +3,8 @@ package atropos.cli
 
 import atropos.cli.commands.CheckpointCommandHandler
 import atropos.cli.commands.HierarchyCommand
+import atropos.cli.commands.UnbuiltCommands
+import atropos.cli.commands.WorkspaceReports
 import atropos.cli.ui.AnsiTerminalEngine
 import atropos.cli.ui.ClipboardService
 import atropos.cli.ui.FirstRunGuide
@@ -12,6 +14,7 @@ import atropos.cli.ui.ShortcutsRenderer
 import atropos.cli.ui.TerminalTheme
 import atropos.core.AtroposConfig
 import atropos.core.ProviderFactory
+import atropos.core.config.AtroposUnifiedConfig
 import atropos.core.provider.ProviderCascadeRouter
 import atropos.core.provider.ProviderOnboardingService
 import atropos.core.security.TokenIsolationVault
@@ -54,6 +57,7 @@ class CommandSecondaryDispatcher(
     private val scavengeRenderer = ScavengeRenderer(theme)
     private val firstRunGuide = FirstRunGuide(theme)
     private val shortcutsRenderer = ShortcutsRenderer(theme)
+    private val workspaceReports by lazy { WorkspaceReports() }
     private val settingsModalRenderer = atropos.cli.ui.SettingsModalRenderer(theme)
 
     private val sideConversation = SideConversationService(
@@ -67,6 +71,22 @@ class CommandSecondaryDispatcher(
         ),
         activeProvider = currentProviderName
     )
+
+    private fun unbuilt(command: String): RouterOutcome {
+        uiEngine.renderError(UnbuiltCommands.answer(command))
+        return RouterOutcome.CONTINUE
+    }
+
+    private fun show(title: String, lines: List<String>): RouterOutcome {
+        uiEngine.renderNotice((listOf(title) + lines).joinToString("\n"))
+        return RouterOutcome.CONTINUE
+    }
+
+    private fun savedNotice(config: AtroposUnifiedConfig, key: String, value: String): String = when {
+        !config.get(key).equals(value, ignoreCase = true) -> "$key was not changed: '$value' isn't one of its options"
+        key in AtroposUnifiedConfig.OBEYED -> "config updated: $key = ${config.get(key)}"
+        else -> "saved $key = ${config.get(key)}, but nothing in ATROPOS uses this setting yet"
+    }
 
     fun dispatch(verb: String, tokens: List<String>, original: String): RouterOutcome? = when (verb) {
         "/pipeline" -> {
@@ -209,7 +229,7 @@ class CommandSecondaryDispatcher(
 
         "/config", "/settings" -> {
             val sub = tokens.drop(1)
-            val unified = atropos.core.config.AtroposUnifiedConfig.load()
+            val unified = AtroposUnifiedConfig.load()
             if (sub.isEmpty()) {
                 uiEngine.renderBlock(settingsModalRenderer.render(unified, 0, uiEngine.viewportWidth))
             } else if (sub.first().lowercase() == "set" && sub.size >= 3) {
@@ -218,9 +238,9 @@ class CommandSecondaryDispatcher(
                 val ok = unified.set(key, value)
                 if (ok) {
                     unified.save()
-                    uiEngine.renderNotice("config updated: $key = $value")
+                    uiEngine.renderNotice(savedNotice(unified, key, value))
                 } else {
-                    val allowed = atropos.core.config.AtroposUnifiedConfig.ALLOWED_OPTIONS[key]?.joinToString("|")
+                    val allowed = AtroposUnifiedConfig.ALLOWED_OPTIONS[key]?.joinToString("|")
                     uiEngine.renderNotice("invalid config key or value. Allowed for '$key': ${allowed ?: "unknown key"}")
                 }
             } else if (sub.first().lowercase() == "get" && sub.size >= 2) {
@@ -257,75 +277,43 @@ class CommandSecondaryDispatcher(
         }
 
         "/plan" -> {
-            val unified = atropos.core.config.AtroposUnifiedConfig.load()
-            unified.set("Agent_Mode", "plan-only")
+            val unified = AtroposUnifiedConfig.load()
+            unified.set("Agent_Mode", atropos.core.policy.AgentMode.PLAN_ONLY)
             unified.save()
-            uiEngine.renderNotice("Agent mode set to plan-only (read-only plan mode without filesystem mutations)")
+            uiEngine.renderNotice("plan-only mode is on: changes, commands and builds are refused until /config set Agent_Mode supervised")
             RouterOutcome.CONTINUE
         }
 
-        "/architect" -> {
-            uiEngine.renderNotice("2-model planner gate activated (plan vs verify dual-model architecture)")
-            RouterOutcome.CONTINUE
-        }
+        "/architect", "/compact", "/batch", "/simplify" -> unbuilt(verb)
 
         "/goal" -> {
-            val goalText = tokens.drop(1).joinToString(" ")
+            val goalText = original.trim().substringAfter(' ', "").trim()
             if (goalText.isBlank()) {
                 uiEngine.renderNotice("usage: /goal <target description>")
+                RouterOutcome.CONTINUE
             } else {
-                uiEngine.renderNotice("Autonomous goal target set: $goalText")
+                handleSingleInput("/agent self-host start $goalText")
             }
-            RouterOutcome.CONTINUE
         }
 
-        "/compact" -> {
-            uiEngine.renderNotice("Context compacted: LLM context reduction complete")
-            RouterOutcome.CONTINUE
-        }
+        "/map" -> show("REPOSITORY MAP", workspaceReports.map(tokens.drop(1).joinToString(" ")))
 
-        "/batch" -> {
-            uiEngine.renderNotice("Batch dispatch: parallel wave lanes scheduled with disjoint locks")
-            RouterOutcome.CONTINUE
-        }
-
-        "/simplify" -> {
-            uiEngine.renderNotice("AST simplification: refactoring AST for complexity reduction")
-            RouterOutcome.CONTINUE
-        }
-
-        "/map" -> {
-            uiEngine.renderNotice("Repository map: semantic AST symbol lattice traversed")
-            RouterOutcome.CONTINUE
-        }
-
-        "/lint" -> {
-            uiEngine.renderNotice("Toolchain lint: syntax and AST linters executed with 0 diagnostic vectors")
-            RouterOutcome.CONTINUE
-        }
+        "/lint" -> show("LINT", workspaceReports.lint())
 
         "/test" -> testsCommand.execute(tokens)
 
-        "/rewind", "/rollback" -> {
-            val hash = tokens.drop(1).firstOrNull() ?: "HEAD~1"
-            uiEngine.renderNotice("Repo rollback: reverting tree to checkpoint $hash")
-            RouterOutcome.CONTINUE
-        }
+        "/rewind", "/rollback" -> unbuilt("/rewind")
 
-        "/repo" -> {
-            val sub = tokens.drop(1).firstOrNull()?.lowercase()
-            when (sub) {
-                "rollback", "rewind" -> {
-                    val hash = tokens.drop(2).firstOrNull() ?: "HEAD~1"
-                    uiEngine.renderNotice("Repo rollback: reverting tree to checkpoint $hash")
-                }
-                "status" -> uiEngine.renderNotice("Repo status: SSD verified against CAS root")
-                "diff" -> diffCommand.execute(tokens.drop(1))
-                "map" -> uiEngine.renderNotice("Repository map: semantic AST symbol lattice traversed")
-                "log" -> historyCommand.execute(tokens.drop(1))
-                else -> uiEngine.renderNotice("usage: /repo [status|diff|log|map|rollback|stage|commit]")
+        "/repo" -> when (tokens.drop(1).firstOrNull()?.lowercase()) {
+            "rollback", "rewind" -> unbuilt("/rewind")
+            "status" -> handleSingleInput("/git status")
+            "diff" -> diffCommand.execute(tokens.drop(1))
+            "map" -> show("REPOSITORY MAP", workspaceReports.map(tokens.drop(2).joinToString(" ")))
+            "log" -> historyCommand.execute(tokens.drop(1))
+            else -> {
+                uiEngine.renderNotice("usage: /repo [status|diff|log|map]")
+                RouterOutcome.CONTINUE
             }
-            RouterOutcome.CONTINUE
         }
 
         "/system" -> {
@@ -334,23 +322,19 @@ class CommandSecondaryDispatcher(
                 "theme" -> themeCommand.execute(tokens.drop(1))
                 "verbosity" -> {
                     val level = tokens.drop(2).firstOrNull() ?: "L2-standard"
-                    val unified = atropos.core.config.AtroposUnifiedConfig.load()
-                    unified.set("Verbosity", level)
-                    unified.save()
-                    uiEngine.renderNotice("Verbosity adjusted to $level")
+                    val unified = AtroposUnifiedConfig.load()
+                    if (unified.set("Verbosity", level)) unified.save()
+                    uiEngine.renderNotice(savedNotice(unified, "Verbosity", level))
                 }
                 "config" -> {
-                    val unified = atropos.core.config.AtroposUnifiedConfig.load()
+                    val unified = AtroposUnifiedConfig.load()
                     uiEngine.renderBlock(settingsModalRenderer.render(unified, 0, uiEngine.viewportWidth))
                 }
                 "alias" -> {
                     val mgr = atropos.cli.input.KeybindingManager()
                     uiEngine.renderBlock(mgr.renderMenu(uiEngine.viewportWidth).lines())
                 }
-                "grep" -> {
-                    val pattern = tokens.drop(2).joinToString(" ")
-                    uiEngine.renderNotice("Bounded regex grep executed for: $pattern")
-                }
+                "grep" -> show("SEARCH", workspaceReports.grep(tokens.drop(2).joinToString(" ")))
                 else -> uiEngine.renderNotice("usage: /system [theme|verbosity|config|alias|grep]")
             }
             RouterOutcome.CONTINUE
@@ -361,24 +345,15 @@ class CommandSecondaryDispatcher(
             when (sub) {
                 "exit", "quit" -> RouterOutcome.EXIT
                 "teleport" -> {
-                    uiEngine.renderNotice("Terminal teleport: bound to WebSocket cockpit on port 8787")
+                    uiEngine.renderNotice(atropos.bridge.web.BrowserTerminalMirror.open())
                     RouterOutcome.CONTINUE
                 }
-                "fork" -> {
-                    uiEngine.renderNotice("Session fork: conversation state branched to new CAS lane")
-                    RouterOutcome.CONTINUE
-                }
-                "compact" -> {
-                    uiEngine.renderNotice("Context compacted: LLM context reduction complete")
-                    RouterOutcome.CONTINUE
-                }
+                "fork" -> unbuilt("/session fork")
+                "compact" -> unbuilt("/compact")
                 "history" -> historyCommand.execute(tokens.drop(1))
-                "clear" -> {
-                    uiEngine.renderNotice("Session context buffer cleared")
-                    RouterOutcome.CONTINUE
-                }
+                "clear" -> unbuilt("/session clear")
                 else -> {
-                    uiEngine.renderNotice("usage: /session [status|history|compact|fork|clear|teleport|exit]")
+                    uiEngine.renderNotice("usage: /session [history|teleport|exit]")
                     RouterOutcome.CONTINUE
                 }
             }

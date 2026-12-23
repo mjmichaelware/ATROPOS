@@ -5,8 +5,11 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
@@ -24,21 +27,26 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private val clientSockets = CopyOnWriteArrayList<Socket>()
+    private val sending = Any()
     private val pipedOutput = PipedOutputStream()
     private val pipedInput = PipedInputStream(pipedOutput)
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
 
-        val server = ServerSocket(port)
+        val server = try {
+            // Whoever connects sees the terminal, so only this device may.
+            ServerSocket(port, 50, InetAddress.getLoopbackAddress())
+        } catch (failure: java.io.IOException) {
+            running.set(false)
+            throw failure
+        }
         serverSocket = server
 
         val acceptorThread = Thread({
             while (running.get() && !server.isClosed) {
                 try {
-                    val client = server.accept()
-                    clientSockets.add(client)
-                    handleClient(client)
+                    handleClient(server.accept())
                 } catch (_: Exception) {
                     // Socket closed or connection interrupted
                 }
@@ -49,31 +57,37 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
     }
 
     fun broadcastFrame(frameData: ByteArray) {
-        if (frameData.isEmpty() || clientSockets.isEmpty()) return
+        if (frameData.isEmpty()) return
         val frame = encodeWebSocketBinaryFrame(frameData)
-        for (client in clientSockets) {
-            try {
-                if (!client.isClosed) {
-                    val out = client.getOutputStream()
-                    out.write(frame)
-                    out.flush()
-                }
-            } catch (_: Exception) {
-                try { client.close() } catch (_: Exception) {}
-                clientSockets.remove(client)
+        synchronized(sending) { clientSockets.forEach { send(frame, it) } }
+    }
+
+    private fun send(frame: ByteArray, client: Socket) {
+        try {
+            client.getOutputStream().apply {
+                write(frame)
+                flush()
             }
+        } catch (_: java.io.IOException) {
+            runCatching { client.close() }
+            clientSockets.remove(client)
         }
     }
 
     fun receiveInput(): InputStream = pipedInput
 
+    /** Where the mirror listens, once started. */
+    val address: InetSocketAddress? get() = serverSocket?.localSocketAddress as? InetSocketAddress
+
+    fun disconnectAll() {
+        clientSockets.forEach { runCatching { it.close() } }
+        clientSockets.clear()
+    }
+
     fun stop() {
         running.set(false)
         try { serverSocket?.close() } catch (_: Exception) {}
-        for (client in clientSockets) {
-            try { client.close() } catch (_: Exception) {}
-        }
-        clientSockets.clear()
+        disconnectAll()
         try { pipedOutput.close() } catch (_: Exception) {}
     }
 
@@ -83,7 +97,7 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
                 val input = socket.getInputStream()
                 val output = socket.getOutputStream()
 
-                if (performHandshake(input, output)) {
+                if (performHandshake(socket, input, output)) {
                     val buffer = ByteArray(4096)
                     while (running.get() && !socket.isClosed) {
                         val firstByte = input.read()
@@ -111,12 +125,13 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
                             payloadLen = len
                         }
 
+                        if (payloadLen !in 0L..MAX_MESSAGE) break
                         val mask = ByteArray(4)
                         if (isMasked) {
                             input.readNBytes(mask, 0, 4)
                         }
 
-                        val payload = ByteArray(payloadLen.toInt().coerceAtMost(65536))
+                        val payload = ByteArray(payloadLen.toInt())
                         var readSoFar = 0
                         while (readSoFar < payload.size) {
                             val count = input.read(payload, readSoFar, payload.size - readSoFar)
@@ -131,7 +146,7 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
                         }
 
                         // Pipe client keystrokes directly into engine input stream
-                        if (readSoFar > 0) {
+                        if (readSoFar > 0 && opcode <= 0x02) {
                             pipedOutput.write(payload, 0, readSoFar)
                             pipedOutput.flush()
                         }
@@ -148,20 +163,14 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
         clientThread.start()
     }
 
-    private fun performHandshake(input: InputStream, output: OutputStream): Boolean {
-        val reader = input.bufferedReader()
-        var line: String? = reader.readLine() ?: return false
-        var secKey: String? = null
-
-        while (!line.isNullOrBlank()) {
-            val lower = line.lowercase()
-            if (lower.startsWith("sec-websocket-key:")) {
-                secKey = line.substringAfter(":").trim()
-            }
-            line = reader.readLine()
+    private fun performHandshake(socket: Socket, input: InputStream, output: OutputStream): Boolean {
+        val headers = readHeaders(input) ?: return false
+        val secKey = headers["sec-websocket-key"] ?: return false
+        if (!fromThisDevice(headers["origin"])) {
+            output.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.UTF_8))
+            output.flush()
+            return false
         }
-
-        if (secKey == null) return false
 
         val magic = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         val digest = MessageDigest.getInstance("SHA-1")
@@ -173,10 +182,31 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
             "Connection: Upgrade\r\n" +
             "Sec-WebSocket-Accept: $accept\r\n\r\n"
 
-        output.write(response.toByteArray(Charsets.UTF_8))
-        output.flush()
+        // Not before this point: until now it isn't known whether this client may watch. The lock keeps output
+        // that is shown from here on from being missed or sent ahead of the answer.
+        synchronized(sending) {
+            output.write(response.toByteArray(Charsets.UTF_8))
+            output.flush()
+            clientSockets.add(socket)
+        }
         return true
     }
+
+    /** Reads up to the blank line and no further: what follows already belongs to the first message. */
+    private fun readHeaders(input: InputStream): Map<String, String>? {
+        val text = StringBuilder()
+        while (!text.endsWith("\r\n\r\n")) {
+            val next = input.read()
+            if (next == -1 || text.length >= MAX_HEADERS) return null
+            text.append(next.toChar())
+        }
+        return text.lines().drop(1).filter { ':' in it }
+            .associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
+    }
+
+    /** A browser names the page that asks. Any page on the web can reach this port, so others are refused. */
+    private fun fromThisDevice(origin: String?): Boolean =
+        origin == null || runCatching { URI(origin).host }.getOrNull() in setOf("127.0.0.1", "localhost", "[::1]")
 
     private fun encodeWebSocketBinaryFrame(data: ByteArray): ByteArray {
         val len = data.size
@@ -206,5 +236,10 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
                 header + data
             }
         }
+    }
+
+    private companion object {
+        const val MAX_MESSAGE = 65_536L
+        const val MAX_HEADERS = 16_384
     }
 }

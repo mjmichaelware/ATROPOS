@@ -79,7 +79,8 @@ class SettingsModalRenderer(
             val optionsStr = allowedList.joinToString(" | ") { opt ->
                 if (opt.equals(currentVal, ignoreCase = true)) "*$opt*" else opt
             }
-            val optionsFormatted = theme.subdued("<$optionsStr>")
+            val unused = if (key in AtroposUnifiedConfig.OBEYED) "" else "not used yet  "
+            val optionsFormatted = theme.subdued("$unused<$optionsStr>")
 
             val row = "$cursor$keyCol $valCol  $optionsFormatted"
             lines.add("│ " + TerminalText.ellipsize(row, innerWidth).padEnd(innerWidth) + " │")

@@ -10,7 +10,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-data class IngestedDocument(
+data class ConvertedDocument(
     val originalPath: Path,
     val markdownText: String,
     val casHash: String,
@@ -47,7 +47,7 @@ class MarkItDownIngestService(
         return ext in supportedExts
     }
 
-    fun ingestToMarkdown(file: Path): IngestedDocument {
+    fun ingestToMarkdown(file: Path): ConvertedDocument {
         require(Files.exists(file)) { "Source document does not exist: $file" }
         val ext = file.fileName.toString().substringAfterLast('.', "").lowercase()
 
@@ -66,7 +66,7 @@ class MarkItDownIngestService(
 
         atropos.core.thinking.Thinking.step("mcp", "MarkItDown ingested ${file.fileName} into CAS")
         atropos.core.thinking.Thinking.detail("mcp", "Document converted to markdown: hash=${hash.take(12)}... (${mdBytes.size} bytes)")
-        return IngestedDocument(file, markdown, hash, mdBytes.size.toLong())
+        return ConvertedDocument(file, markdown, hash, mdBytes.size.toLong())
     }
 
     fun ingest(sourcePath: String): MarkItDownIngestResult {

@@ -1,10 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.bridge.ipc
 
+import atropos.core.verification.charter.Charter
+import java.net.ConnectException
+import java.net.InetAddress
+import java.net.Socket
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
+import kotlin.test.assertFailsWith
 
+@Charter(
+    id = "CH-packet-terminal-01",
+    guards = ["SD12-AF-09"],
+    statement = "If a packet starts with a type byte, then both ends read the same type from it, and a stopped server takes no connections.",
+    hit = "Each of the four type bytes maps to its type and back; after shutdown a connection is refused.",
+    miss = "Input is read as output, or a stopped server still answers.",
+    reviewBy = "2027-06-23"
+)
 class TerminalMirrorSocketServerTest {
 
     @Test
@@ -21,9 +33,13 @@ class TerminalMirrorSocketServerTest {
     }
 
     @Test
-    fun `server instantiates and shuts down cleanly`() {
-        val server = TerminalMirrorSocketServer(bindPort = 18787)
-        assertNotNull(server)
+    fun `nobody can connect after shutdown`() {
+        val server = PacketTerminalServer(bindPort = 18788)
+        server.startListening()
+        Socket(InetAddress.getLoopbackAddress(), 18788).close()
+
         server.shutdown()
+
+        assertFailsWith<ConnectException> { Socket(InetAddress.getLoopbackAddress(), 18788).close() }
     }
 }

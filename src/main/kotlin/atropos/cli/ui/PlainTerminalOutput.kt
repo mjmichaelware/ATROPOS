@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets
 
 class PlainTerminalOutput(
     val out: PrintStream =
-        PrintStream(FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8),
+        PrintStream(TerminalOutputTap.over(FileOutputStream(FileDescriptor.out)), true, StandardCharsets.UTF_8),
     val errors: PrintStream =
         PrintStream(FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8)
 ) {

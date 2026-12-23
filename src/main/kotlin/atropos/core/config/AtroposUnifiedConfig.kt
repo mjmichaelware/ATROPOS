@@ -60,6 +60,9 @@ class AtroposUnifiedConfig(
             "Tool_Confirmation_Threshold" to listOf("all", "mutating-only", "dangerous-only", "none")
         )
 
+        /** Settings something in the engine reads. The others are stored and shown, and change nothing yet. */
+        val OBEYED: Set<String> = setOf("Agent_Mode", "Animation_Speed", "Tool_Permission")
+
         fun defaultValues(): Map<String, String> = linkedMapOf(
             "Agent_Mode" to "supervised",
             "Animation_Speed" to "fast",
@@ -119,17 +122,20 @@ class AtroposUnifiedConfig(
             val text = runCatching { file.readText() }.getOrNull() ?: return config
             for ((key, _) in ALLOWED_OPTIONS) {
                 val pattern = Regex("\"$key\"\\s*:\\s*\"([^\"]+)\"")
-                pattern.find(text)?.groupValues?.get(1)?.let { rawVal ->
-                    config.set(key, rawVal)
-                }
+                pattern.find(text)?.groupValues?.get(1)?.let { config.restore(key, it) }
             }
             return config
         }
     }
 
-    private val memoryLattice = atropos.core.memory.MemoryLayerLattice()
+    private val memoryLattice by lazy { atropos.core.memory.MemoryLayerLattice() }
 
     fun get(key: String): String = values[key] ?: defaultValues()[key].orEmpty()
+
+    /** Takes over a stored value. Reading a file changes nothing, so it leaves no change receipt. */
+    private fun restore(key: String, value: String) {
+        ALLOWED_OPTIONS[key]?.firstOrNull { it.equals(value, ignoreCase = true) }?.let { values[key] = it }
+    }
 
     fun set(key: String, value: String): Boolean {
         val allowed = ALLOWED_OPTIONS[key] ?: return false

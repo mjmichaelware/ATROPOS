@@ -36,6 +36,9 @@ enum class TelemetryKind {
     CAS_MERKLE_RECEIPT
 }
 
+/** Text as a JSON string. Paths, messages and diffs hold backslashes and line breaks, not only quotes. */
+private fun quoted(text: String): String = org.json.JSONObject.quote(text)
+
 sealed interface TelemetryPayload {
     fun kind(): TelemetryKind
     fun toJson(): String
@@ -48,7 +51,7 @@ data class HumanPreferenceDelta(
     val tokenDelta: Int
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.HUMAN_PREFERENCE_DELTA
-    override fun toJson(): String = """{"dwellTimeMs":$dwellTimeMs,"approved":$approved,"diffHunk":"${diffHunk.replace("\"", "\\\"")}","tokenDelta":$tokenDelta}"""
+    override fun toJson(): String = """{"dwellTimeMs":$dwellTimeMs,"approved":$approved,"diffHunk":${quoted(diffHunk)},"tokenDelta":$tokenDelta}"""
 }
 
 data class ThoughtTraceProcessGraph(
@@ -62,7 +65,7 @@ data class ThoughtTraceProcessGraph(
     val stepHash: String
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.THOUGHT_TRACE_PROCESS_GRAPH
-    override fun toJson(): String = """{"traceId":"$traceId","stepIndex":$stepIndex,"premiseTokens":$premiseTokens,"deductionTokens":$deductionTokens,"confidence":$confidence,"backtracks":$backtracks,"stepHash":"$stepHash"}"""
+    override fun toJson(): String = """{"traceId":${quoted(traceId)},"stepIndex":$stepIndex,"premiseTokens":$premiseTokens,"deductionTokens":$deductionTokens,"confidence":$confidence,"backtracks":$backtracks,"stepHash":${quoted(stepHash)}}"""
 }
 
 data class AgenticShellExecution(
@@ -73,7 +76,7 @@ data class AgenticShellExecution(
     val durationMs: Long
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.AGENTIC_SHELL_EXECUTION
-    override fun toJson(): String = """{"argv":${argv.map { "\"$it\"" }},"exitCode":$exitCode,"durationMs":$durationMs}"""
+    override fun toJson(): String = """{"argv":${argv.map(::quoted)},"exitCode":$exitCode,"durationMs":$durationMs}"""
 }
 
 data class AstMutationRecord(
@@ -84,7 +87,7 @@ data class AstMutationRecord(
     val structuralDistance: Double
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.AST_MUTATION
-    override fun toJson(): String = """{"filePath":"$filePath","nodesAdded":$nodesAdded,"nodesDeleted":$nodesDeleted,"nodesModified":$nodesModified,"structuralDistance":$structuralDistance}"""
+    override fun toJson(): String = """{"filePath":${quoted(filePath)},"nodesAdded":$nodesAdded,"nodesDeleted":$nodesDeleted,"nodesModified":$nodesModified,"structuralDistance":$structuralDistance}"""
 }
 
 data class CompilerDiagnosticRecord(
@@ -97,7 +100,7 @@ data class CompilerDiagnosticRecord(
     val fixSuggestions: List<String> = emptyList()
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.COMPILER_DIAGNOSTIC
-    override fun toJson(): String = """{"errorCode":"$errorCode","filePath":"$filePath","line":$line,"column":$column,"symbol":"$enclosingSymbol","message":"${message.replace("\"", "\\\"")}"}"""
+    override fun toJson(): String = """{"errorCode":${quoted(errorCode)},"filePath":${quoted(filePath)},"line":$line,"column":$column,"symbol":${quoted(enclosingSymbol)},"message":${quoted(message)}}"""
 }
 
 data class StaticAnalysisDefectRecord(
@@ -109,7 +112,7 @@ data class StaticAnalysisDefectRecord(
     val penalty: Double
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.STATIC_ANALYSIS_DEFECT
-    override fun toJson(): String = """{"linter":"$linter","ruleId":"$ruleId","severity":"$severity","complexityMetrics":$complexityMetrics,"unsafe":$unsafeFlag,"penalty":$penalty}"""
+    override fun toJson(): String = """{"linter":${quoted(linter)},"ruleId":${quoted(ruleId)},"severity":${quoted(severity)},"complexityMetrics":$complexityMetrics,"unsafe":$unsafeFlag,"penalty":$penalty}"""
 }
 
 data class TestAssertionDiffRecord(
@@ -120,7 +123,7 @@ data class TestAssertionDiffRecord(
     val stackTraceSnippet: String
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.TEST_ASSERTION_DIFF
-    override fun toJson(): String = """{"testName":"$testName","assertionType":"$assertionType","expected":"${expectedSnippet.take(100).replace("\"", "\\\"")}","actual":"${actualSnippet.take(100).replace("\"", "\\\"")}"}"""
+    override fun toJson(): String = """{"testName":${quoted(testName)},"assertionType":${quoted(assertionType)},"expected":${quoted(expectedSnippet.take(100))},"actual":${quoted(actualSnippet.take(100))}}"""
 }
 
 data class MutationKillRatioRecord(
@@ -142,7 +145,7 @@ data class DomAccessibilityTreeRecord(
     val failedNetworkRequests: Int
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.DOM_ACCESSIBILITY_TREE
-    override fun toJson(): String = """{"domHash":"$domHashHierarchy","ariaHash":"$ariaTreeHash","bboxes":$boundingBoxCount,"consoleErrors":$consoleErrorCount}"""
+    override fun toJson(): String = """{"domHash":${quoted(domHashHierarchy)},"ariaHash":${quoted(ariaTreeHash)},"bboxes":$boundingBoxCount,"consoleErrors":$consoleErrorCount}"""
     private val domHashHierarchy: String get() = domHierarchyHash
 }
 
@@ -154,7 +157,7 @@ data class ResourceGasExpenditureRecord(
     val hostArch: String
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.RESOURCE_GAS_EXPENDITURE
-    override fun toJson(): String = """{"cpuMs":$cpuMonotonicMs,"peakRssBytes":$peakRssBytes,"joules":$estimatedJoules,"thermalState":"$thermalState","arch":"$hostArch"}"""
+    override fun toJson(): String = """{"cpuMs":$cpuMonotonicMs,"peakRssBytes":$peakRssBytes,"joules":$estimatedJoules,"thermalState":${quoted(thermalState)},"arch":${quoted(hostArch)}}"""
 }
 
 data class CdclConflictClauseRecord(
@@ -165,7 +168,7 @@ data class CdclConflictClauseRecord(
     val memoryBytes: Long
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.CDCL_CONFLICT_CLAUSE
-    override fun toJson(): String = """{"clauseDigest":"$clauseDigest","unsatCoreSize":$minimalUnsatCoreSize,"solveTimeMs":$solveTimeMs}"""
+    override fun toJson(): String = """{"clauseDigest":${quoted(clauseDigest)},"unsatCoreSize":$minimalUnsatCoreSize,"solveTimeMs":$solveTimeMs}"""
 }
 
 data class CasMerkleReceiptRecord(
@@ -176,7 +179,7 @@ data class CasMerkleReceiptRecord(
     val timestampMs: Long = System.currentTimeMillis()
 ) : TelemetryPayload {
     override fun kind(): TelemetryKind = TelemetryKind.CAS_MERKLE_RECEIPT
-    override fun toJson(): String = """{"h0":"$h0PromptHash","chunkRoot":"$chunkMerkleRoot","leafCount":$leafCount,"casPointer":"$casEvidencePointer"}"""
+    override fun toJson(): String = """{"h0":${quoted(h0PromptHash)},"chunkRoot":${quoted(chunkMerkleRoot)},"leafCount":$leafCount,"casPointer":${quoted(casEvidencePointer)}}"""
 }
 
 /**
@@ -195,10 +198,10 @@ data class FrontierSweTelemetryRecord(
 ) {
     fun canonicalJson(): String = buildString {
         append("{")
-        append("\"recordId\":\"$recordId\",")
+        append("\"recordId\":${quoted(recordId)},")
         append("\"timestamp\":$timestampEpochMs,")
-        append("\"instanceId\":\"$instanceId\",")
-        append("\"h0Lineage\":\"$h0PromptLineage\",")
+        append("\"instanceId\":${quoted(instanceId)},")
+        append("\"h0Lineage\":${quoted(h0PromptLineage)},")
         append("\"kind\":\"${kind.name}\",")
         append("\"reward\":$rewardSignal,")
         append("\"payloadHash\":\"$payloadHash\",")

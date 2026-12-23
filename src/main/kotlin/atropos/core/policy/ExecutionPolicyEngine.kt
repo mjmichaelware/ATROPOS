@@ -122,7 +122,8 @@ open class ExecutionPolicyEngine(
     private val auditStore: ExecutionPolicyAuditStore = ExecutionPolicyAuditStore(repoRoot),
     private val redactionFilter: RedactionFilter = RedactionFilter(),
     private val localOnly: Boolean = AtroposConfig.load().runtime.localOnly,
-    private val paidGate: EmergencyPaidGate = EmergencyPaidGate()
+    private val paidGate: EmergencyPaidGate = EmergencyPaidGate(),
+    private val agentMode: () -> String = AgentMode::current
 ) {
     open fun evaluate(request: ExecutionPolicyRequest): ExecutionPolicyDecision {
         val decision = decide(request)
@@ -161,6 +162,8 @@ open class ExecutionPolicyEngine(
         if (request.command.any { it.contains('\n') || it.contains('\r') }) {
             return deny("multiline commands are not allowed")
         }
+
+        AgentMode.refusal(agentMode(), request)?.let { return deny(it) }
 
         val isFactory = request.metadata["mode"] == "factory" || request.metadata["factory_mode"] == "true"
         val globalCeiling = GlobalByteCeilingPolicy.resolveByteCeiling(isFactory)

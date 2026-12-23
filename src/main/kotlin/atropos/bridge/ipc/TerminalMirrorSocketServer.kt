@@ -3,6 +3,7 @@ package atropos.bridge.ipc
 
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -21,7 +22,12 @@ enum class IpcFrameType(val opcode: Byte) {
 
 data class TerminalWindowSize(val columns: Int, val rows: Int)
 
-class TerminalMirrorSocketServer(
+/**
+ * The terminal server that wraps output, input and window size in typed packets. The documents call it
+ * TerminalMirrorSocketServer, as they do the one in bridge/web that sends the terminal's bytes unwrapped.
+ * It goes by its own name until the owner picks one of the two; nothing starts it yet.
+ */
+class PacketTerminalServer(
     val bindPort: Int = 8787,
     val processStream: InputStream = InputStream.nullInputStream(),
     val processSink: OutputStream = OutputStream.nullOutputStream()
@@ -33,7 +39,7 @@ class TerminalMirrorSocketServer(
     fun startListening() {
         if (!running.compareAndSet(false, true)) return
 
-        val server = ServerSocket(bindPort)
+        val server = ServerSocket(bindPort, 50, InetAddress.getLoopbackAddress())
         server.reuseAddress = true
         serverSocket = server
 
