@@ -47,6 +47,27 @@ class ProviderOnboardingTest {
     }
 
     @Test
+    fun a_local_model_that_answers_is_usable_without_a_key() {
+        fun summary(answered: Set<String>) = ProviderOnboardingService(
+            root = Files.createTempDirectory("provider-onboarding-local"), environment = emptyMap(), hasAnswered = answered::contains
+        ).renderLaunchSummary()
+        assertTrue("healthy=1 cascade_candidates=ollama" in summary(setOf("ollama")), summary(setOf("ollama")))
+        assertTrue("or start Ollama" in summary(emptySet()))
+    }
+
+    @Test
+    fun a_variable_of_another_program_is_not_a_key() {
+        val records = ProviderOnboardingService(
+            root = Files.createTempDirectory("provider-onboarding-others"),
+            environment = mapOf("AZURE_EXTENSION_DIR" to "/opt/az", "GOOGLE_MAPS_API_KEY" to "maps", "GOOGLE_CLOUD_PROJECT" to "p")
+        ).refresh().associateBy { it.providerId }
+        listOf("azure_openai", "gemini").forEach {
+            assertEquals(emptyList(), records.getValue(it).matchedEnvNames, it)
+            assertEquals(CheapProviderHealth.UNTESTED, records.getValue(it).health, it)
+        }
+    }
+
+    @Test
     fun launch_summary_refreshes_environment_even_when_metadata_already_exists() {
         val root = Files.createTempDirectory("provider-onboarding-launch-refresh")
         val first = ProviderOnboardingService(root = root, environment = emptyMap())

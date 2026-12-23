@@ -81,9 +81,10 @@ class ProviderDaemon(
 
     /** Blocking health check with timeout. */
     private fun checkProviderHealthBlocking(descriptor: ProviderDescriptor): ProviderHealth {
-        // Ollama is local-only, check process
+        // Ollama needs no key. It can be used when it has answered, on this machine or another one.
         if (descriptor.id == "ollama") {
-            return checkOllamaHealth()
+            val answered = ModelDiscoveryEngine.hasDiscoveredModels(descriptor.id)
+            return ProviderHealth(descriptor.id, if (answered) ProviderAvailabilityState.READY else ProviderAvailabilityState.OFFLINE)
         }
 
         // For remote providers, check if we have valid credentials
@@ -146,27 +147,6 @@ class ProviderDaemon(
         "ANTHROPIC_API_KEY" -> config.keys.anthropic.isNotBlank()
         "XAI_API_KEY" -> config.keys.xai.isNotBlank()
         else -> false
-    }
-
-    private fun checkOllamaHealth(): ProviderHealth {
-        try {
-            val process = ProcessBuilder("ollama", "list")
-                .redirectErrorStream(true)
-                .start()
-            val finished = process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
-            if (finished && process.exitValue() == 0) {
-                return ProviderHealth(
-                    providerId = "ollama",
-                    state = ProviderAvailabilityState.READY
-                )
-            }
-        } catch (_: Exception) {
-            // Ollama not available
-        }
-        return ProviderHealth(
-            providerId = "ollama",
-            state = ProviderAvailabilityState.OFFLINE
-        )
     }
 }
 

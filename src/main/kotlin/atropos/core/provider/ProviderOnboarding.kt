@@ -27,7 +27,9 @@ class ProviderOnboardingService(
     /** Null selects the installed user-local config root; tests/workspace callers may pin a root. */
     private val root: Path? = null,
     private val environment: Map<String, String> = System.getenv(),
-    private val registry: ProviderDescriptorRegistry = StaticProviderDescriptorRegistry()
+    private val registry: ProviderDescriptorRegistry = StaticProviderDescriptorRegistry(),
+    /** Whether a provider answered with its models since this program started. */
+    private val hasAnswered: (String) -> Boolean = ModelDiscoveryEngine::hasDiscoveredModels
 ) {
     private val configRoot = root?.resolve(".atropos") ?: AtroposConfig.configRoot()
     private val configDir = configRoot.resolve("provider").normalize()
@@ -38,8 +40,8 @@ class ProviderOnboardingService(
         "anthropic" to listOf("CLAUDE_"),
         "xai" to listOf("GROK_"),
         "openai" to listOf("OPENAI_"),
-        "gemini" to listOf("GOOGLE_GEMINI_", "GOOGLE_"),
-        "azure_openai" to listOf("AZURE_"),
+        "gemini" to listOf("GOOGLE_GEMINI_"),
+        "azure_openai" to listOf("AZURE_OPENAI_"),
         "aws_bedrock" to listOf("AWS_")
     )
 
@@ -65,7 +67,7 @@ class ProviderOnboardingService(
                 prior[id]?.disabled == true -> CheapProviderHealth.UNHEALTHY
                 descriptor == null -> CheapProviderHealth.UNTESTED
                 malformedCredential -> CheapProviderHealth.UNHEALTHY
-                descriptor?.billingClass() == BillingClass.FREE && descriptor.requiredEnv.any { it == "OLLAMA_HOST" || it == "OLLAMA_MODEL" } -> CheapProviderHealth.HEALTHY
+                hasAnswered(id) -> CheapProviderHealth.HEALTHY
                 hasCredential -> CheapProviderHealth.HEALTHY
                 names.isNotEmpty() -> CheapProviderHealth.UNTESTED
                 else -> CheapProviderHealth.UNTESTED
@@ -193,7 +195,7 @@ class ProviderOnboardingService(
                 "${if (record.preferred) "preferred " else ""}${if (record.disabled) "disabled" else ""}".trim())
         }
         if (rows.none { it.health == CheapProviderHealth.HEALTHY && !it.disabled }) {
-            appendLine("  no healthy providers; set one key, for example: export GROQ_API_KEY=…")
+            appendLine("  no healthy providers; set one key, for example: export GROQ_API_KEY=…, or start Ollama")
         }
     }.trimEnd()
 
@@ -223,7 +225,7 @@ class ProviderOnboardingService(
             append("cascade_candidates=$candidates")
             if (paidApproval.isNotBlank()) append(" paid_approval=$paidApproval")
             if (healthy.isEmpty()) {
-                append("; no healthy providers; set one key, for example: export GROQ_API_KEY=…")
+                append("; no healthy providers; set one key, for example: export GROQ_API_KEY=…, or start Ollama")
             }
         }
     }
