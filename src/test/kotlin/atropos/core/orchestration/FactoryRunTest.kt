@@ -41,8 +41,12 @@ class FactoryRunTest {
     private val test = "import unittest\nfrom main import add\n\n\nclass AddTest(unittest.TestCase):\n" +
         "    def test_adds(self):\n        self.assertEqual(add(2, 3), 5)\n"
 
-    /** Writes a wrong program first, then answers every request for a repair with [repair]. */
-    private fun run(repair: String): WaveExecutionResult {
+    /**
+     * Writes a wrong program first, then answers every request for a repair with [repair]. As in
+     * AppFactoryRouter.runLocal, the worker is given its folder before anything else, if [granted].
+     */
+    private fun run(repair: String, granted: Boolean = true): WaveExecutionResult {
+        if (granted) AppProjectMutationGate(root).requireAllowed(root, project)
         val cascade = ProviderCascadeRouter(
             factory = ProviderFactory(),
             localHealth = { false },
@@ -82,6 +86,14 @@ class FactoryRunTest {
         assertContains(manifest, "commit=$head")
         assertContains(manifest, "file.main.py=${GeneratedTree.hashes(project).getValue("main.py")}")
         assertFalse(Files.exists(root.resolve("apps")))
+    }
+
+    @Test
+    fun `a worker without a grant for its folder delivers nothing`() {
+        val result = run(file("main.py", right), granted = false)
+        assertTrue(result.success, result.message)
+        assertContains(assertFailsWith<IllegalStateException> { deliver(result) }.message.orEmpty(), "holds no grant")
+        assertFalse(Files.exists(project.resolve(".git")))
     }
 
     @Test

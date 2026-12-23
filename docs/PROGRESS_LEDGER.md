@@ -858,3 +858,23 @@ After every coherent batch:
 - Known and not fixed here: 47 required classes are declared and used by nothing; 20 class names are still declared in more than one package; the test-author and stub-runner slots have nothing connected.
 - New overall estimate: unchanged.
 - Fingerprints: 9d816c74, 893a48f5, 81f0ebd5, 80032be4, e06c8a4c, 07c114b8.
+
+### 2026-12-23T16:05:00Z · Agent: Claude Code · Batch: SD12-AF-02 commands, settings and the local bridge
+- Paths touched: cli/{CommandRouter,CommandSecondaryDispatcher}.kt; cli/commands/{UnbuiltCommands,WorkspaceReports}.kt; cli/input/CommandCatalog.kt; cli/ui/*; core/policy/{AgentMode,ExecutionPolicyEngine}.kt; core/config/AtroposUnifiedConfig.kt; core/telemetry/FrontierSweTelemetryRecord.kt; bridge/web/{BrowserTerminalMirror,TerminalMirrorFeed,TerminalMirrorSocketServer}.kt; bridge/ipc/TerminalMirrorSocketServer.kt; bridge/http/{LocalCaller,HttpRequestAuthenticator}.kt; server/; tests for each. +1160/−190 L.
+- Atoms / phases affected: SD12-AF-02, SD12-AF-03, SD12-AF-08; HOE CLI, Phase 4, Phase 10.
+- Predicate moved: about 15 commands that only printed success now do the work or say they are not built; a command in the menu runs itself and not a synonym; plan-only mode is enforced by the policy engine; a setting that nothing reads says so; the local bridge answers only the device it runs on unless the bridge password is given.
+- % delta: unchanged.
+- Why the delta is justified: charters first; every workflow passed on 031763e8.
+- Known and not fixed here: 39 of 42 settings are still read by nothing; a hosted web cockpit now needs the bridge password; two terminal servers and two lists of 13 verbs wait for the owner's choice.
+- New overall estimate: unchanged.
+- Fingerprints: cf222dd2, 9d334834, 7544f0fc, 8fdae227, 031763e8.
+
+### 2026-12-23T16:06:00Z · Agent: Claude Code · Batch: SD7-T1-003, SD7-T-014, SD12-AF-02 the app factory writes what was asked for
+- Paths touched: new core/orchestration/{WaveModel,WaveFileBrief,WaveFileAuthor,WaveOutcome}.kt and core/factory/{GeneratedTree,ProjectEntryFiles,FactoryDelivery}.kt; core/orchestration/{WaveNodeSynthesizer,WaveBatchExecutionCoordinator,AutonomousWaveOrchestrator,WaveExecutionRequest}.kt; core/factory/{AppFactoryRouter,RepoScaffold,FactoryRepairRouter,DeterministicHeuristicRepairEngine,AppProjectMutationGate}.kt; core/dag/DagExecutionService.kt; core/util/CodeFenceExtractor.kt; tests. About +850/−560 L.
+- Atoms / phases affected: SD7-T1-003, SD7-T-014, SD12-AF-02; Phase 19.
+- Predicate moved: no template path is reachable from a factory run. Two pre-made apps were brought up by keywords and every other request got an empty stub; now a connected model writes each file from the request, or the step fails and says why. The project's check runs, fails when no test ran, and cannot be replaced by a repair. A refusal or a failed step ends the run instead of being recorded as PASSED. The delivered commit and hashes are the real ones.
+- % delta: unchanged. Phase 19 was counted at 20% while it produced canned output, so this makes the count truer first.
+- Why the delta is justified: the tests run a whole factory run with a stand-in model: a wrong Python program is repaired where it is checked, then committed. No run with a real model has been made yet.
+- Known and not fixed here: every request is still planned as one program file, one test file and one check, so a large document is not yet broken into its atoms; the same model writes the program and its tests; no independent audit runs, and the manifest says so; the hierarchy lease of a run is never completed; the unreachable pre-made app files are still in the repository until the owner agrees to delete them.
+- New overall estimate: unchanged.
+- Fingerprints: f0343a23, c3ec49bb, and the commit that carries this row.
