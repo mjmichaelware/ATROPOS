@@ -19,7 +19,6 @@ import {
   ChevronRight,
   HelpCircle,
   X,
-  Terminal,
   FolderGit2,
   Cpu,
   Bot,

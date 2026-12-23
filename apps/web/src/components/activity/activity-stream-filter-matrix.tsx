@@ -4,7 +4,6 @@
 import React, { useState, useMemo, useEffect, FC } from 'react';
 import {
   Activity,
-  Filter,
   Search,
   CheckCircle2,
   XCircle,
@@ -12,12 +11,7 @@ import {
   Clock,
   Download,
   Shield,
-  Layers,
   ArrowRight,
-  Terminal,
-  Zap,
-  RotateCcw,
-  Sliders
 } from 'lucide-react';
 
 export type ActivityEventKind =

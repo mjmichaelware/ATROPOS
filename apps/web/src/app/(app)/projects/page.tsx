@@ -1,15 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
-import { Plus, Folder } from 'lucide-react';
-import { SixAnswersPanel, SixAnswer } from '@/components/ui/six-answers-panel';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { WhyHowEvidence } from '@/components/ui/why-how-evidence';
-import { globalRoutes } from '@/components/navigation/routes';
 import { EngineProjects } from '@/components/projects/engine-projects';
-import { useAppContext } from '@/lib/contexts/app-context';
-import type { CanonicalStatus } from '@/lib/status-system';
-import Link from 'next/link';
 
 export default function ProjectsPage() {
   return (

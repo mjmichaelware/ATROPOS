@@ -1,15 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  Terminal as TerminalIcon,
-  Play,
-  Trash2,
-  Copy,
-  Check,
-  Maximize2,
-  CornerDownLeft
-} from 'lucide-react';
+import { Terminal as TerminalIcon, Trash2, Copy, Check, CornerDownLeft } from 'lucide-react';
 import { engine } from '@/lib/engine/client';
 
 export interface TerminalLine {

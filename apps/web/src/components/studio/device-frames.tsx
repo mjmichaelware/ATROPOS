@@ -1,16 +1,7 @@
 'use client';
 
 import React, { ReactNode } from 'react';
-import {
-  Wifi,
-  Battery,
-  Signal,
-  RotateCw,
-  Maximize2,
-  Smartphone,
-  Tablet,
-  Monitor
-} from 'lucide-react';
+import { Wifi, Battery, Signal } from 'lucide-react';
 
 export type DevicePreset =
   | 'iphone-16-pro'

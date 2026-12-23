@@ -1,18 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  Sliders,
-  Sparkles,
-  Palette,
-  Eye,
-  Copy,
-  Check,
-  RotateCcw,
-  Sun,
-  Moon,
-  Laptop
-} from 'lucide-react';
+import { Sparkles, Palette, Copy, Check, RotateCcw } from 'lucide-react';
 
 export interface CyberThemeConfig {
   blurIntensity: number; // in px

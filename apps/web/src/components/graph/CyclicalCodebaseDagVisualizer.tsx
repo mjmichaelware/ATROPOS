@@ -13,15 +13,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import {
-  AlertTriangle,
-  GitCommit,
-  Network,
-  Maximize2,
-  RefreshCw,
-  Layers,
-  ArrowRight
-} from 'lucide-react';
+import { AlertTriangle, Network, ArrowRight } from 'lucide-react';
 
 export interface DagNodeMetadata {
   id: string;
@@ -54,7 +46,6 @@ export function CyclicalCodebaseDagVisualizer({
   const analysis = useMemo<CyclicDependencyReport>(() => {
     const cycles: string[][] = [];
     const orphanList: string[] = [];
-    const nodeIds = new Set(nodes.map((n) => n.id));
     const incomingEdgeCount = new Map<string, number>();
 
     nodes.forEach((n) => {

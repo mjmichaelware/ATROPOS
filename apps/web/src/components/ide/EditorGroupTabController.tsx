@@ -12,17 +12,8 @@
 
 'use client';
 
-import React, { useState, useCallback } from 'react';
-import {
-  X,
-  Columns,
-  Rows,
-  ChevronRight,
-  Circle,
-  FileCode,
-  Maximize2
-} from 'lucide-react';
-import type { MonacoCodeEditorProps } from './monaco-code-editor';
+import React from 'react';
+import { X, Columns, Rows, ChevronRight, Circle, FileCode } from 'lucide-react';
 
 export interface EditorTabModel {
   id: string;

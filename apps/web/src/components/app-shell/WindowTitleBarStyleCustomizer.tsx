@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 
 /**
  * ATOM W15: TITLE BAR PRESENTATION STYLE SWITCHER
@@ -54,22 +54,24 @@ export class WindowStyleManager {
   }
 }
 
+const neverChanges = () => () => {};
+
 export const WindowTitleBarStyleCustomizer: React.FC<WindowTitleBarStyleCustomizerProps> = ({
   initialStyle = 'custom',
   onStyleChange,
   title = 'ATROPOS',
   children,
 }) => {
-  const [style, setStyle] = useState<TitleBarStyle>(initialStyle);
+  const stored = useSyncExternalStore(neverChanges, WindowStyleManager.getStoredStyle, () => initialStyle);
+  const [chosen, setChosen] = useState<TitleBarStyle | null>(null);
+  const style = chosen ?? stored;
 
   useEffect(() => {
-    const stored = WindowStyleManager.getStoredStyle();
-    setStyle(stored);
     WindowStyleManager.persistStyle(stored);
-  }, []);
+  }, [stored]);
 
   const handleToggleStyle = (newStyle: TitleBarStyle) => {
-    setStyle(newStyle);
+    setChosen(newStyle);
     WindowStyleManager.persistStyle(newStyle);
     onStyleChange?.(newStyle);
   };

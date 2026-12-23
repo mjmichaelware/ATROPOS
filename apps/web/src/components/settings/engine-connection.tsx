@@ -14,7 +14,7 @@ export function EngineConnection() {
       <AddressSetting
         id="engine-address"
         label="Engine address"
-        note="An engine on another machine needs an https address; browsers block plain http there."
+        note="The engine only answers pages opened on its own device. Change this if yours uses another port."
         current={engineBaseUrl}
         save={saveEngineAddress}
         onSaved={health.reload}

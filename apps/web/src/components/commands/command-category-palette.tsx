@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   X,
@@ -15,11 +15,6 @@ import {
   Activity,
   Layers,
   Info,
-  Play,
-  Copy,
-  CheckCircle2,
-  ShieldCheck,
-  AlertTriangle
 } from 'lucide-react';
 
 export interface WebCommandSpec {
@@ -382,40 +377,34 @@ type Unit = void;
  * - If category contains > 8 commands, shows subcategories first
  * - Detailed information drawer available for every command
  */
-export function CommandCategoryPalette({
-  isOpen,
-  onClose,
-  onSelectCommand,
-  onExecuteCommand
-}: CommandCategoryPaletteProps) {
+export function CommandCategoryPalette({ isOpen, ...palette }: CommandCategoryPaletteProps) {
+  return isOpen ? <OpenPalette {...palette} /> : null;
+}
+
+/** Closing removes it, so every opening starts at the categories. */
+function OpenPalette({ onClose, onSelectCommand, onExecuteCommand }: Omit<CommandCategoryPaletteProps, 'isOpen'>) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedSubcategory, setSelectedSubcategory] = useState<string | null>(null);
   const [detailCommand, setDetailCommand] = useState<WebCommandSpec | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  // The highlighted row belongs to one list; another list starts at its first row.
+  const list = `${selectedCategory}|${selectedSubcategory}|${searchQuery}|${detailCommand?.name}`;
+  const [highlight, setHighlight] = useState({ list, index: 0 });
+  const selectedIndex = highlight.list === list ? highlight.index : 0;
+  const setSelectedIndex = useCallback(
+    (move: (index: number) => number) =>
+      setHighlight((last) => ({ list, index: move(last.list === list ? last.index : 0) })),
+    [list],
+  );
   const [argValues, setArgValues] = useState<Record<string, string>>({});
   const [flagValues, setFlagValues] = useState<Record<string, boolean>>({});
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => searchInputRef.current?.focus(), 50);
-    } else {
-      setSelectedCategory(null);
-      setSelectedSubcategory(null);
-      setDetailCommand(null);
-      setSearchQuery('');
-      setSelectedIndex(0);
-      setArgValues({});
-      setFlagValues({});
-    }
-  }, [isOpen]);
-
-  // Reset selectedIndex whenever navigation level changes
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [selectedCategory, selectedSubcategory, searchQuery, detailCommand]);
+    const focus = setTimeout(() => searchInputRef.current?.focus(), 50);
+    return () => clearTimeout(focus);
+  }, []);
 
   // Filter commands by search or active category
   const filteredCommands = useMemo(() => {
@@ -483,7 +472,6 @@ export function CommandCategoryPalette({
 
   // Keyboard navigation handler
   useEffect(() => {
-    if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -553,18 +541,15 @@ export function CommandCategoryPalette({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, detailCommand, selectedSubcategory, selectedCategory, searchQuery, currentItemCount, selectedIndex, filteredCommands, availableSubcategories, onClose]);
+  }, [setSelectedIndex, detailCommand, selectedSubcategory, selectedCategory, searchQuery, currentItemCount, selectedIndex, filteredCommands, availableSubcategories, onClose]);
 
   // Auto-scroll selected element into view
   useEffect(() => {
-    if (!isOpen) return;
     const el = document.querySelector('[data-palette-selected="true"]');
     if (el) {
       el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-  }, [selectedIndex, selectedCategory, selectedSubcategory, isOpen]);
-
-  if (!isOpen) return null;
+  }, [selectedIndex, selectedCategory, selectedSubcategory]);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">

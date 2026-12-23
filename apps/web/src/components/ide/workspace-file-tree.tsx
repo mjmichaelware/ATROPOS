@@ -1,18 +1,16 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   Folder,
   FolderOpen,
   FileCode,
   FileText,
-  File,
   Search,
   RefreshCw,
-  Plus,
   ChevronRight,
   ChevronDown,
-  Layers
+  Layers,
 } from 'lucide-react';
 
 import { HierarchicalExplorerPane, type ExplorerFileNode, type GitStatusBadge } from './HierarchicalExplorerPane';

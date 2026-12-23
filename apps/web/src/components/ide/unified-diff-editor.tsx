@@ -1,16 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import {
-  GitCommit,
-  ArrowRight,
-  Check,
-  X,
-  FileCode,
-  Copy,
-  ChevronDown,
-  ChevronUp
-} from 'lucide-react';
+import { Check, X, FileCode } from 'lucide-react';
 
 export interface UnifiedDiffEditorProps {
   filePath?: string;

@@ -3,7 +3,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import { ProgressiveDisclosure } from '@/components/ui/progressive-disclosure'
-import { decideApproval, type ApprovalCard } from '@/lib/approvals/client'
+import { type ApprovalCard } from '@/lib/approvals/client'
 
 /**
  * F-WEB-011: copy affordance for one streamed response.

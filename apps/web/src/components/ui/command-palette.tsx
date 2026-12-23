@@ -68,15 +68,6 @@ export function CommandPalette() {
     return () => window.removeEventListener('keydown', handleSlash);
   }, [open, showCategoryModal]);
 
-  // When search starts with '/', switch to the Category Palette
-  useEffect(() => {
-    if (search === '/') {
-      setOpen(false);
-      setSearch('');
-      setShowCategoryModal(true);
-    }
-  }, [search]);
-
   // Navigation commands
   //
   // §5.4 requires the palette to reach every primary action. It is derived
@@ -326,6 +317,13 @@ export function CommandPalette() {
               placeholder="Search projects, commands..."
               value={search}
               onChange={(e) => {
+                // '/' alone means the command categories, not a search.
+                if (e.target.value === '/') {
+                  setOpen(false);
+                  setSearch('');
+                  setShowCategoryModal(true);
+                  return;
+                }
                 setSearch(e.target.value);
                 setSelectedIndex(0);
               }}
@@ -380,7 +378,7 @@ export function CommandPalette() {
                     <div className="px-4 py-2 text-xs font-semibold text-sg-neutral-600 dark:text-sg-neutral-400 uppercase tracking-wider">
                       {category}
                     </div>
-                    {commands.map((cmd, idx) => {
+                    {commands.map((cmd) => {
                       const isSelected =
                         filteredCommands.indexOf(cmd) === selectedIndex;
                       return (

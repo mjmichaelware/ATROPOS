@@ -12,8 +12,6 @@
 
 'use client';
 
-import React from 'react';
-import { Sliders, Maximize, Minimize } from 'lucide-react';
 
 export type TabSizingMode = 'fit' | 'shrink' | 'fixed';
 

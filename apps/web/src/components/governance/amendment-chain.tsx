@@ -61,7 +61,7 @@ export function AmendmentChain() {
     <section className="space-y-3" data-testid="amendment-chain">
       <h3 className="wb-pane-title">Amendment chain</h3>
       <ol className="space-y-2">
-        {amendments.map((amendment, idx) => (
+        {amendments.map((amendment) => (
           <li key={amendment.id} className="rounded-lg border border-sg-neutral-200 p-4 dark:border-sg-neutral-800">
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-mono text-sm text-sg-neutral-900 dark:text-sg-neutral-100">

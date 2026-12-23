@@ -10,7 +10,7 @@ export type { SyncedPreferenceState };
 export interface SessionState {
   activeProjectId: string | null;
   openTabs: string[];
-  viewportState: Record<string, any>;
+  viewportState: Record<string, unknown>;
   simpleModeEnabled: boolean;
   /** §2.10: Developer Tools are hidden until the operator opts in. */
   developerToolsEnabled: boolean;
@@ -34,7 +34,7 @@ interface SessionStateContextType {
   setActiveProject: (projectId: string | null) => void;
   addTab: (projectId: string) => void;
   removeTab: (projectId: string) => void;
-  setViewportState: (projectId: string, state: any) => void;
+  setViewportState: (projectId: string, state: unknown) => void;
   setSimpleMode: (enabled: boolean) => void;
   setDeveloperTools: (enabled: boolean) => void;
   setInformationLevel: (level: 1 | 2 | 3 | 4) => void;
@@ -87,9 +87,9 @@ export function SessionStateProvider({ children }: { children: React.ReactNode }
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot hydration-safe restore from localStorage
       setSession(result.session);
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reports what that restore actually recovered
+    // Reports what that restore actually recovered.
     setRecovery(result.report);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- gates the persist effect until the restore has run
+    // Gates the persist effect until the restore has run.
     setIsLoaded(true);
   }, []);
 
@@ -101,6 +101,7 @@ export function SessionStateProvider({ children }: { children: React.ReactNode }
     } catch (error) {
       // A failed write means the next reload silently loses this session, so
       // it is reported on the same channel as a failed read.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the failure is only known after the write
       setRecovery({
         restored: false,
         dropped: 0,
@@ -142,7 +143,7 @@ export function SessionStateProvider({ children }: { children: React.ReactNode }
     });
   }, []);
 
-  const setViewportState = useCallback((projectId: string, state: any) => {
+  const setViewportState = useCallback((projectId: string, state: unknown) => {
     setSession((prev) => ({
       ...prev,
       viewportState: {

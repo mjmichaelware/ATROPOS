@@ -2,7 +2,7 @@
 "use client";
 
 import React, { FC, useState } from "react";
-import { Download, ShieldCheck, Check, AlertCircle } from "lucide-react";
+import { Download, ShieldCheck, Check } from "lucide-react";
 
 export interface HandoffExportProps {
   projectId: string;

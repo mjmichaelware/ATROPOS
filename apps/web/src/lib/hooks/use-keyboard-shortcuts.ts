@@ -51,7 +51,9 @@ export function useKeyboardShortcuts(shortcuts: KeyboardAction[]) {
   // Held in a ref so callers do not have to memoise the array to avoid
   // rebinding the listener on every render.
   const latest = useRef(shortcuts);
-  latest.current = shortcuts;
+  useEffect(() => {
+    latest.current = shortcuts;
+  });
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

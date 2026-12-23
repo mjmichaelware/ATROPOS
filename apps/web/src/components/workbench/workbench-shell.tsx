@@ -26,14 +26,12 @@
  */
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 export { IntegratedPanelLocationSelector } from './IntegratedPanelLocationSelector';
 export type { PanelDockLocation } from './IntegratedPanelLocationSelector';
 import {
   DEFAULT_SPLITTER_DIMENSIONS,
   DEFAULT_WORKBENCH_PANE_VISIBILITY,
-  type SplitterDimensions,
-  type WorkbenchPaneVisibility,
 } from './workbench-layout-controller';
 
 export interface WorkbenchSlots {
@@ -52,13 +50,8 @@ export interface WorkbenchSlots {
 const EMPTY = <></>;
 
 export function WorkbenchShell({ explorer, editor, logs, aiRail, terminal }: WorkbenchSlots) {
-  const [visibility, setVisibility] = useState<WorkbenchPaneVisibility>(DEFAULT_WORKBENCH_PANE_VISIBILITY);
-  const [dimensions, setDimensions] = useState<SplitterDimensions>(DEFAULT_SPLITTER_DIMENSIONS);
-
-  const toggleExplorer = () => setVisibility((prev) => ({ ...prev, explorer: !prev.explorer }));
-  const toggleTerminal = () => setVisibility((prev) => ({ ...prev, terminal: !prev.terminal }));
-  const toggleLogs = () => setVisibility((prev) => ({ ...prev, logs: !prev.logs }));
-  const toggleAiRail = () => setVisibility((prev) => ({ ...prev, aiRail: !prev.aiRail }));
+  const visibility = DEFAULT_WORKBENCH_PANE_VISIBILITY;
+  const dimensions = DEFAULT_SPLITTER_DIMENSIONS;
 
   return (
     <div

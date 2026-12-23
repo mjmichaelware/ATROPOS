@@ -2,7 +2,7 @@
 "use client";
 
 import React, { FC } from "react";
-import { PieChart, Server, Layers } from "lucide-react";
+import { Server } from "lucide-react";
 
 export interface StorageCategoryAllocation {
   category: string;

@@ -14,7 +14,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { uploadFile, listFiles, getDefaultSessionId, type UploadedFile } from '@/lib/files/client';
+import { getDefaultSessionId } from '@/lib/files/client';
 
 interface FileUploadResult {
   filename: string;

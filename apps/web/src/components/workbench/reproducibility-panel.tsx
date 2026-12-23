@@ -11,8 +11,8 @@
 
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { writeEngine, readEngine } from '@/lib/engine/client';
+import { useCallback, useState } from 'react';
+import { writeEngine } from '@/lib/engine/client';
 
 export interface ReproducibilityPredicate {
   name: string;

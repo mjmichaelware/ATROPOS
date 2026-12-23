@@ -13,7 +13,7 @@
 'use client';
 
 import React from 'react';
-import { ChevronRight, Code2 } from 'lucide-react';
+import { Code2 } from 'lucide-react';
 
 export interface ScopeSignature {
   line: number;

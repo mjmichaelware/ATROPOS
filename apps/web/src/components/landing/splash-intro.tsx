@@ -26,7 +26,6 @@ export function SplashIntro({ onDismiss, autoDismissMs }: SplashIntroProps = {})
 
   useEffect(() => {
     if (reducedMotion) {
-      setDismissed(true);
       onDismiss?.();
       return;
     }
@@ -64,7 +63,7 @@ export function SplashIntro({ onDismiss, autoDismissMs }: SplashIntroProps = {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dismissed]);
 
-  if (dismissed) {
+  if (dismissed || reducedMotion) {
     return null;
   }
 

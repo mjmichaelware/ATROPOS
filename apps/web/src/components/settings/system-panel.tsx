@@ -40,10 +40,6 @@ export function formatBytes(bytes: number): string {
   return `${text} ${units[unit]}`;
 }
 
-/** ADD-W-006's intensity roles applied off storage pressure. */
-function storageStrength(fractionUsed: number): 'sharp' | 'soft' {
-  return fractionUsed >= 0.85 ? 'sharp' : 'soft';
-}
 
 /** ADD-W-012: retention tier display from the engine's storage report. */
 interface RetentionTierView {
@@ -294,10 +290,6 @@ export function SystemPanel() {
     return `${text} ${units[unit]}`;
   }
 
-  /** ADD-W-006's intensity roles applied off storage pressure. */
-  function storageStrength(fractionUsed: number): 'sharp' | 'soft' {
-    return fractionUsed >= 0.85 ? 'sharp' : 'soft';
-  }
 
   return (
     <section aria-label="System and authority" className="space-y-4" data-testid="system-panel">
@@ -397,7 +389,6 @@ export function SystemPanel() {
       </div>
 
       {/* ── Cascade snapshot ── */}
-      <CascadeView data={{ ok: true, keys: [] }} />
       {cascade.kind === 'ready' && <CascadeView data={cascade.data} />}
       {cascade.kind === 'fault' && (
         <div className="rounded-lg border border-sg-neutral-200 p-4 dark:border-sg-neutral-800">
@@ -410,7 +401,6 @@ export function SystemPanel() {
       )}
 
       {/* ── Quarantine ── */}
-      <QuarantineView data={{ ok: true, count: 0, observationCount: 0, items: [], observation: [] }} />
       {quarantine.kind === 'ready' && <QuarantineView data={quarantine.data} />}
       {quarantine.kind === 'fault' && (
         <div className="rounded-lg border border-sg-neutral-200 p-4 dark:border-sg-neutral-800">
@@ -423,7 +413,6 @@ export function SystemPanel() {
       )}
 
       {/* ── Evidence list ── */}
-      <EvidenceListView data={{ ok: true, items: [] }} />
       {evidenceList.kind === 'ready' && <EvidenceListView data={evidenceList.data} />}
       {evidenceList.kind === 'fault' && (
         <div className="rounded-lg border border-sg-neutral-200 p-4 dark:border-sg-neutral-800">
@@ -436,7 +425,6 @@ export function SystemPanel() {
       )}
 
       {/* ── Delta register ── */}
-      <DeltaRegisterView data={{ ok: true, entries: [] }} />
       {deltaRegister.kind === 'ready' && <DeltaRegisterView data={deltaRegister.data} />}
       {deltaRegister.kind === 'fault' && (
         <div className="rounded-lg border border-sg-neutral-200 p-4 dark:border-sg-neutral-800">
@@ -449,7 +437,6 @@ export function SystemPanel() {
       )}
 
       {/* ── Quota ── */}
-      <QuotaView data={{ ok: true, used: 0, limit: 0, remaining: 0, fractionUsed: 0, resetAt: null }} />
       {quota.kind === 'ready' && <QuotaView data={quota.data} />}
       {quota.kind === 'fault' && (
         <div className="rounded-lg border border-sg-neutral-200 p-4 dark:border-sg-neutral-800">

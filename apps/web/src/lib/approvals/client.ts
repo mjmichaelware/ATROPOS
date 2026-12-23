@@ -21,7 +21,7 @@ export type { ApprovalCard } from '@atropos/web-contracts';
  */
 
 export type ApprovalsResult =
-  | { ok: true; data: ApprovalCard[] }
+  | { ok: true; data: ApprovalCard[]; /** Requests that arrived but cannot be shown as a decision. */ unreadable: number }
   | ({ ok: false } & Omit<EngineFailure, 'ok'>);
 
 export async function readPendingApprovals(): Promise<ApprovalsResult> {
@@ -34,12 +34,12 @@ export async function readPendingApprovals(): Promise<ApprovalsResult> {
   // a card that fails its own contract cannot be rendered as a decision the
   // operator is asked to make.
   const cards: ApprovalCard[] = [];
-  let dropped = 0;
+  let unreadable = 0;
   for (const row of result.data.pending ?? []) {
     if (isApprovalCard(row)) cards.push(row);
-    else dropped += 1;
+    else unreadable += 1;
   }
-  return { ok: true, data: cards };
+  return { ok: true, data: cards, unreadable };
 }
 
 export interface DecideResult {

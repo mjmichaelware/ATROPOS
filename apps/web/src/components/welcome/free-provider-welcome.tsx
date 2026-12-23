@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+'use client';
 
 import { useEffect, useState } from 'react';
 import { quota, stateOf } from '@/lib/quota/client';
 
 const SEEN_STORAGE_KEY = 'atropos.free-provider-welcome.seen';
+const CONTENT_ID = 'free-provider-welcome-v1';
 
 interface FreeProviderWelcomePayload {
   show: boolean;
@@ -29,9 +31,8 @@ export function FreeProviderWelcome({ onDismiss }: { onDismiss?: () => void }) {
     void (async () => {
       try {
         // Check if already seen this exact welcome content
-        const contentId = 'free-provider-welcome-v1';
         if (typeof window !== 'undefined') {
-          const seen = localStorage.getItem('atropos.free-provider-welcome.seen') === contentId;
+          const seen = localStorage.getItem(SEEN_STORAGE_KEY) === CONTENT_ID;
           if (seen) {
             if (!cancelled) setPayload({ show: false, reason: 'already-seen' });
             setLoading(false);
@@ -74,19 +75,18 @@ export function FreeProviderWelcome({ onDismiss }: { onDismiss?: () => void }) {
         if (!cancelled) setLoading(false);
       }
 
-      return () => { cancelled = true; };
     })();
+    return () => { cancelled = true; };
   }, []);
 
   if (loading) return null;
   if (!payload.show) return null;
 
-  const contentId = 'free-provider-welcome-v1';
-
   const handleDismiss = () => {
     if (typeof window !== 'undefined') {
-      localStorage.setItem('atropos.free-provider-welcome.seen', contentId);
+      localStorage.setItem(SEEN_STORAGE_KEY, CONTENT_ID);
     }
+    setPayload({ show: false, reason: 'dismissed' });
     onDismiss?.();
   };
 
@@ -125,13 +125,4 @@ export function FreeProviderWelcome({ onDismiss }: { onDismiss?: () => void }) {
       </button>
     </div>
   );
-}
-
-function isContentSeen(contentId: string): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return localStorage.getItem('atropos.free-provider-welcome.seen') === contentId;
-  } catch {
-    return false;
-  }
 }

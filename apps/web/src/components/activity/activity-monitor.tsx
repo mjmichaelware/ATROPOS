@@ -34,7 +34,7 @@ export function ActivityMonitor() {
           setPayload((prev) => mergeEvents(prev, events));
           setLoading(false);
         }
-      } catch (error) {
+      } catch {
         if (!cancelled) {
           setFailure({
             detail: 'Event stream unavailable',

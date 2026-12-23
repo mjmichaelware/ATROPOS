@@ -1,13 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use client';
 
-import { FC, useMemo, useState } from 'react';
-import { globalRoutes, navigationSpine, HOE_A02_SPINE_ORDER } from '@/components/navigation/routes';
+import { FC, useState } from 'react';
+import { globalRoutes, navigationSpine } from '@/components/navigation/routes';
 import { useNavItems } from '@/components/navigation/use-nav-items';
 import { useOptionalSessionState } from '@/lib/contexts/session-state-context';
-import { GlobalSection } from '@/components/workspace/global-section';
-import { SixAnswersPanel, SixAnswer } from '@/components/ui/six-answers-panel';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { EngineStatusBanner } from '@/components/atropos/engine-status-banner';
 import { RecoveryRibbon } from '@/components/atropos/recovery-ribbon';
 import { CheckpointRail } from '@/components/checkpoint/checkpoint-rail';

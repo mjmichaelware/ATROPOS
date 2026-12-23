@@ -2,16 +2,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  Users,
-  Cpu,
-  Shield,
-  Layers,
-  X,
-  Plus,
-  CheckCircle2,
-  AlertTriangle
-} from 'lucide-react';
+import { Users, X, Plus } from 'lucide-react';
 
 export interface AgentAssignmentData {
   name: string;

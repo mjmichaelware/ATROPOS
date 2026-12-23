@@ -106,7 +106,7 @@ export function EvidenceLinking({
       </div>
 
       <div className="space-y-2">
-        {displayed.map((item, idx) => (
+        {displayed.map((item) => (
           <button
             key={item.id}
             onClick={() => linkToPage?.(item)}

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 /**
  * ADD-W-004: Independent Surface Verbosity Channel & Local Disclosure State
@@ -65,22 +65,24 @@ const UNMOUNTED: WebDisclosureContextValue = {
 
 const WebDisclosureContext = createContext<WebDisclosureContextValue | null>(null);
 
-export function WebDisclosureProvider({ children }: { children: ReactNode }) {
-  const [level, setLevelState] = useState<DisclosureLevel>(DisclosureLevel.STANDARD);
+const neverChanges = () => () => {};
 
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        setLevelState(coerceDisclosureLevel(stored));
-      }
-    } catch {
-      // Ignore localStorage restrictions
-    }
-  }, []);
+function storedLevel(): DisclosureLevel {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored ? coerceDisclosureLevel(stored) : DisclosureLevel.STANDARD;
+  } catch {
+    return DisclosureLevel.STANDARD;
+  }
+}
+
+export function WebDisclosureProvider({ children }: { children: ReactNode }) {
+  const stored = useSyncExternalStore(neverChanges, storedLevel, () => DisclosureLevel.STANDARD);
+  const [chosen, setChosen] = useState<DisclosureLevel | null>(null);
+  const level = chosen ?? stored;
 
   const setLevel = (newLevel: DisclosureLevel) => {
-    setLevelState(newLevel);
+    setChosen(newLevel);
     try {
       localStorage.setItem(STORAGE_KEY, String(newLevel));
     } catch {

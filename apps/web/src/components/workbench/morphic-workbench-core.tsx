@@ -3,7 +3,7 @@
 
 import React, { FC, useState } from "react";
 import { resolveOpticalStanding, OpticalStanding } from "@/lib/design/territory-optical-focus";
-import { File, Folder, Terminal, Code2, AlertTriangle } from "lucide-react";
+import { File, Folder, Terminal, Code2 } from "lucide-react";
 
 export interface WorkbenchFileNode {
   path: string;

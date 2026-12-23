@@ -13,7 +13,7 @@
 
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   checkTerritoryMembership,
   listTerritoryAssignments,
@@ -34,39 +34,24 @@ interface TerritoryFocusState {
  * Hook that tracks territory membership for a given path.
  */
 export function useTerritoryFocus(path: string): TerritoryFocusState {
-  const [state, setState] = useState<TerritoryFocusState>({
-    inside: true, // Default to inside (sharp) while loading
-    loading: true,
-    path,
-    known: false,
-  });
-
-  const check = useCallback(async () => {
-    if (!path) {
-      setState({ inside: true, loading: false, path: '', known: false });
-      return;
-    }
-    setState((prev) => ({ ...prev, loading: true }));
-    try {
-      const result = await checkTerritoryMembership(path);
-      setState({ inside: result.anyAllowed, loading: false, path, known: true });
-    } catch {
-      // On error, default to inside (sharp) so we don't obscure content
-      setState({ inside: true, loading: false, path, known: false });
-    }
-  }, [path]);
+  const [answer, setAnswer] = useState<TerritoryFocusState | null>(null);
 
   useEffect(() => {
+    if (!path) return;
     let cancelled = false;
-    void check().then(() => {
-      if (cancelled) return;
-    });
+    checkTerritoryMembership(path)
+      .then((result) => ({ inside: result.anyAllowed, known: true }))
+      // Drawn as inside, so that an engine which does not answer hides no content.
+      .catch(() => ({ inside: true, known: false }))
+      .then((found) => {
+        if (!cancelled) setAnswer({ ...found, loading: false, path });
+      });
     return () => {
       cancelled = true;
     };
-  }, [check]);
+  }, [path]);
 
-  return state;
+  return answer?.path === path ? answer : { inside: true, loading: path !== '', path, known: false };
 }
 
 /**

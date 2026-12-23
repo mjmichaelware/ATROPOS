@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, ReactNode } from 'react';
 import { AlertTriangle, RotateCcw, Book } from 'lucide-react';
 
 export interface ErrorInfo {

@@ -1,7 +1,6 @@
 'use client';
 
-import { AlertCircle, CheckCircle2, Clock, RotateCcw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { AlertCircle, Clock, RotateCcw } from 'lucide-react';
 
 export interface RecoveredCheckpoint {
   id: string;

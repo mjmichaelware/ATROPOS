@@ -17,15 +17,13 @@ import {
   FileCode,
   FileText,
   FileJson,
-  FileSpreadsheet,
   FileArchive,
   File,
   Folder,
   FolderOpen,
   GitBranch,
   Terminal,
-  Settings,
-  Shield
+  Shield,
 } from 'lucide-react';
 
 export class FileIconThemeEngine {

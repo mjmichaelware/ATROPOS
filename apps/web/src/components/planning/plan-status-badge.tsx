@@ -1,4 +1,4 @@
-import { Circle, AlertCircle, CheckCircle2, XCircle, HelpCircle, Lightbulb } from 'lucide-react';
+import { AlertCircle, CheckCircle2, XCircle, HelpCircle, Lightbulb } from 'lucide-react';
 import { normalizePlanStatus } from '@/lib/planning/status';
 
 type PlanStatus = 'DRAFT' | 'BLOCKED' | 'INVALID' | 'VERIFIED' | 'UNKNOWN';

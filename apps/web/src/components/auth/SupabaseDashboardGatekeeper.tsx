@@ -13,10 +13,17 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, ShieldAlert, Lock, UserCheck } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/auth/browser';
 
 export type AuthRolePermission = 'viewer' | 'developer' | 'operator' | 'owner';
+
+const ROLES: readonly AuthRolePermission[] = ['viewer', 'developer', 'operator', 'owner'];
+
+/** The role the server recorded. `user_metadata` is not read: a user can change their own. */
+function roleOf(metadata: Record<string, unknown> | undefined): AuthRolePermission {
+  return ROLES.find((role) => role === metadata?.role) ?? 'viewer';
+}
 
 export interface SupabaseDashboardGatekeeperProps {
   requiredRole?: AuthRolePermission;
@@ -41,8 +48,7 @@ export function SupabaseDashboardGatekeeper({
         if (!active) return;
         if (data.session?.user) {
           setIsAuthenticated(true);
-          const role = (data.session.user.user_metadata?.role as AuthRolePermission) ?? 'developer';
-          setUserRole(role);
+          setUserRole(roleOf(data.session.user.app_metadata));
         } else {
           setIsAuthenticated(false);
         }
@@ -65,7 +71,7 @@ export function SupabaseDashboardGatekeeper({
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || ROLES.indexOf(userRole) < ROLES.indexOf(requiredRole)) {
     if (fallback) return <>{fallback}</>;
     return (
       <div className="p-6 border border-dashed border-red-500/30 rounded-lg bg-red-950/20 text-red-300 font-mono text-xs">

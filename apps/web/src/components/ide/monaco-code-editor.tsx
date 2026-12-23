@@ -1,19 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import {
-  Save,
-  RotateCcw,
-  Search,
-  Check,
-  Code2,
-  FileCode,
-  Sparkles,
-  Copy,
-  ChevronRight,
-  Maximize2,
-  Minimize2
-} from 'lucide-react';
+import { Save, RotateCcw, Search, Check, FileCode, Copy, Maximize2, Minimize2 } from 'lucide-react';
 
 import { EditorGroupTabController, type EditorTabModel, type SplitDirection } from './EditorGroupTabController';
 export { EditorFormatOnSaveAutomation } from './EditorFormatOnSaveAutomation';

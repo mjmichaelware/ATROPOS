@@ -1,25 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use client';
 
-import React, { useState, useEffect, useMemo, FC } from 'react';
+import React, { useState, useMemo, FC } from 'react';
 import {
   ShieldCheck,
-  ShieldAlert,
-  Binary,
   Layers,
-  Database,
   Search,
   CheckCircle2,
   XCircle,
   Copy,
   Check,
-  ArrowRight,
-  GitCommit,
   RefreshCw,
   Download,
   Lock,
   FileCode,
-  Hash
 } from 'lucide-react';
 
 export interface MerkleProofNode {

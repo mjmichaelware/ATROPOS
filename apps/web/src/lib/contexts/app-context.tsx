@@ -19,6 +19,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [errors, setErrors] = useState<AppError[]>([]);
 
+  const removeNotification = useCallback((id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  }, []);
+
   const addNotification = useCallback(
     (notification: Omit<Notification, 'id' | 'timestamp' | 'read'>) => {
       const id = `notif-${Date.now()}-${Math.random()}`;
@@ -37,12 +41,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }, 5000);
       }
     },
-    []
+    [removeNotification]
   );
-
-  const removeNotification = useCallback((id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-  }, []);
 
   const addError = useCallback((error: Omit<AppError, 'id' | 'timestamp'>) => {
     const id = `err-${Date.now()}-${Math.random()}`;

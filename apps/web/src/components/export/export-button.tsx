@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { useEffect, useState } from 'react';
-import { exports, type ExportPayload, type LandingZone, canExport, defaultZone, availableZones, unavailableZones } from '@/lib/export/client';
+import { exports, canExport, defaultZone, availableZones, unavailableZones } from '@/lib/export/client';
 import { useSessionState } from '@/lib/contexts/session-state-context';
 
 /**

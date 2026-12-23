@@ -70,7 +70,7 @@ export function ComponentSandbox() {
   const [selectedId, setSelectedId] = useState<SandboxComponentType>('six-answers-radar');
   const [healthStatus, setHealthStatus] = useState<'HEALTHY' | 'DEGRADED' | 'CRITICAL'>('HEALTHY');
   const [progressPercent, setProgressPercent] = useState<number>(68);
-  const [activeStage, setActiveStage] = useState<string>('Compiling AST passes');
+  const activeStage = 'Compiling AST passes';
   const [tokenBurnRate, setTokenBurnRate] = useState<number>(420);
   const [approvalDecided, setApprovalDecided] = useState<boolean | null>(null);
 

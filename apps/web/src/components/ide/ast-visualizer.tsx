@@ -3,17 +3,7 @@
 import React, { useState } from 'react';
 export { ContextualCodeLensProvider } from './ContextualCodeLensProvider';
 export type { CodeLensItem } from './ContextualCodeLensProvider';
-import {
-  Code2,
-  ChevronRight,
-  ChevronDown,
-  Layers,
-  Sparkles,
-  Search,
-  CheckCircle2,
-  AlertTriangle,
-  Info
-} from 'lucide-react';
+import { Code2, ChevronRight, ChevronDown, Info } from 'lucide-react';
 
 export interface AstNode {
   id: string;

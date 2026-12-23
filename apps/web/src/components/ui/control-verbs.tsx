@@ -8,14 +8,12 @@ import {
   Play,
   X,
   ChevronRight,
-  Shuffle,
   Split,
   Merge,
   Archive,
   Download,
   Zap,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 
 export type ControlVerb =
   | 'approve'

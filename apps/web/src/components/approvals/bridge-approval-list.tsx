@@ -24,7 +24,7 @@ import type { ApprovalCard } from '@atropos/web-contracts';
 type LoadState =
   | { kind: 'loading' }
   | { kind: 'fault'; detail: string; remedy: string }
-  | { kind: 'ready'; cards: ApprovalCard[] };
+  | { kind: 'ready'; cards: ApprovalCard[]; unreadable: number };
 
 /** Current surface identity for self-approval blocking (W1-02). */
 const WEB_SURFACE_IDENTITY = 'web-cockpit';
@@ -57,7 +57,7 @@ function getDecisionSurface(card: ApprovalCard): string | null {
   return card.decision?.surface ?? null;
 }
 
-export function BridgeApprovalList({ onChanged }: { onChanged?: () => void }) {
+export function BridgeApprovalList() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [decisionFault, setDecisionFault] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export function BridgeApprovalList({ onChanged }: { onChanged?: () => void }) {
       setState({ kind: 'fault', detail: result.detail, remedy: result.remedy });
       return;
     }
-    setState({ kind: 'ready', cards: result.data });
+    setState({ kind: 'ready', cards: result.data, unreadable: result.unreadable });
   }, []);
 
   useEffect(() => {
@@ -79,7 +79,7 @@ export function BridgeApprovalList({ onChanged }: { onChanged?: () => void }) {
       if (!result.ok) {
         setState({ kind: 'fault', detail: result.detail, remedy: result.remedy });
       } else {
-        setState({ kind: 'ready', cards: result.data });
+        setState({ kind: 'ready', cards: result.data, unreadable: result.unreadable });
       }
     })();
     return () => {
@@ -115,7 +115,13 @@ export function BridgeApprovalList({ onChanged }: { onChanged?: () => void }) {
           <p className="wb-pane-note">{state.remedy}</p>
         </div>
       )}
-      {state.kind === 'ready' && state.cards.length === 0 && (
+      {state.kind === 'ready' && state.unreadable > 0 && (
+        <p role="alert" className="wb-fault">
+          {state.unreadable} waiting {state.unreadable === 1 ? 'request' : 'requests'} could not be read here. Decide in the
+          terminal with /approvals.
+        </p>
+      )}
+      {state.kind === 'ready' && state.cards.length === 0 && state.unreadable === 0 && (
         <p className="wb-pane-note">Nothing waiting on a human decision.</p>
       )}
       {decisionFault && (
@@ -129,7 +135,6 @@ export function BridgeApprovalList({ onChanged }: { onChanged?: () => void }) {
           const status = getDecisionStatus(card);
           const approver = getApprover(card);
           const decidedAt = getDecidedAt(card);
-          const surface = getDecisionSurface(card);
 
           return (
             <article key={card.id} className={`wb-approval-card ${decided ? 'wb-approval-decided' : ''}`}>

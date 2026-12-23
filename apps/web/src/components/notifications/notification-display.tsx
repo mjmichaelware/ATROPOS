@@ -2,7 +2,7 @@
 
 import { useAppContext } from '@/lib/contexts/app-context';
 import { AlertCircle, CheckCircle2, Info, AlertTriangle, Eye, Lightbulb, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
 const notificationIcons = {
   information: Info,
@@ -25,13 +25,12 @@ const notificationColors = {
     'bg-sg-green-50 dark:bg-sg-green-900/20 border-sg-green-200 dark:border-sg-green-800 text-sg-green-900 dark:text-sg-green-100',
 };
 
+const neverChanges = () => () => {};
+
 export function NotificationDisplay() {
   const { notifications, errors, removeNotification, removeError } = useAppContext();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  // Notifications exist only in the browser, so the server draws none.
+  const mounted = useSyncExternalStore(neverChanges, () => true, () => false);
 
   if (!mounted) return null;
 

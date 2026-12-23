@@ -24,12 +24,14 @@ export function useEngineStatus(): EngineStatusState {
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
-  const refresh = useCallback(() => setNonce((value) => value + 1), []);
+  const refresh = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setNonce((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
 
     fetch('/api/atropos/status')
       .then(async (response) => {

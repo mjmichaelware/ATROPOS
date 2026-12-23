@@ -14,16 +14,8 @@
 
 'use client';
 
-import React, { useState } from 'react';
-import {
-  CreditCard,
-  Zap,
-  CheckCircle,
-  ExternalLink,
-  Shield,
-  Layers,
-  Sparkles
-} from 'lucide-react';
+import React from 'react';
+import { CreditCard, Shield } from 'lucide-react';
 
 export interface BillingQuotaDescriptor {
   tierName: 'Community' | 'Developer Pro' | 'Enterprise Sovereign';

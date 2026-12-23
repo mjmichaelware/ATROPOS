@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { GitMerge, Check, ArrowRight, ArrowLeft, Layers } from 'lucide-react';
+import { GitMerge, Check } from 'lucide-react';
 
 /**
  * ATOM VC5: DEDICATED THREE-WAY MERGE CONFLICT EDITOR
