@@ -2,6 +2,7 @@ package atropos.core.provider
 
 import atropos.core.AtroposConfig
 import atropos.core.paid.EmergencyPaidGate
+import atropos.core.security.CredentialBootstrap
 import atropos.core.security.CredentialVault
 import atropos.core.security.TokenIsolationVault
 import java.nio.charset.StandardCharsets
@@ -35,7 +36,7 @@ class ProviderOnboardingService(
     private val configDir = configRoot.resolve("provider").normalize()
     private val configFile = configDir.resolve("providers.json")
     private val localVault = TokenIsolationVault(configRoot.resolve("secrets"))
-    private val credentialVault = CredentialVault()
+    private val credentialVault = CredentialVault(configRoot.resolve("credentials"), environment)
     private val aliasPrefixes = mapOf(
         "anthropic" to listOf("CLAUDE_"),
         "xai" to listOf("GROK_"),
@@ -93,6 +94,11 @@ class ProviderOnboardingService(
 
     fun healthyProviderIds(): Set<String> = list().filter { it.health == CheapProviderHealth.HEALTHY && !it.disabled }
         .map { it.providerId }.toSet()
+
+    /** The healthy ones that can be asked something: a storage or build service with a key answers nothing. */
+    fun answeringProviderIds(): Set<String> = healthyProviderIds().filter(::answers).toSet()
+
+    private fun answers(providerId: String): Boolean = registry.getById(providerId)?.hasCapability(ApiCapability.CHAT) == true
 
     /** Persisted operator preference, limited to configured healthy providers. */
     fun preferredProviderIds(): List<String> = list()
@@ -159,12 +165,17 @@ class ProviderOnboardingService(
         val path = localVault.writeSecret(envName, secret)
         // Also persist to config.json for AtroposConfig.load() to pick up
         updateConfigJson(providerId, secret)
+        // The running program knows its keys from memory; without this the new one counts only after a restart.
+        if (root == null) {
+            CredentialBootstrap.get().remember(envName, secret)
+            ModelDiscoveryEngine.unprune(providerId)
+        }
         refresh()
         return path
     }
 
     private fun updateConfigJson(providerId: String, secret: String) {
-        val configPath = AtroposConfig.configRoot().resolve("config.json").toFile()
+        val configPath = configRoot.resolve("config.json").toFile()
         val json = if (configPath.exists()) configPath.readText() else "{}"
         val jsonObject = JSONObject(json)
         val keyName = when (providerId.lowercase()) {
@@ -194,7 +205,7 @@ class ProviderOnboardingService(
                 "keys=${record.matchedEnvNames.joinToString(",").ifBlank { "none" }} " +
                 "${if (record.preferred) "preferred " else ""}${if (record.disabled) "disabled" else ""}".trim())
         }
-        if (rows.none { it.health == CheapProviderHealth.HEALTHY && !it.disabled }) {
+        if (rows.none { answers(it.providerId) && it.health == CheapProviderHealth.HEALTHY && !it.disabled }) {
             appendLine("  no healthy providers; set one key, for example: export GROQ_API_KEY=…, or start Ollama")
         }
     }.trimEnd()
@@ -207,11 +218,10 @@ class ProviderOnboardingService(
      */
     fun renderLaunchSummary(refresh: Boolean = false): String {
         val rows = if (refresh) refresh() else list()
-        // `local` is the built-in tooling descriptor, not a model endpoint;
-        // keep it available to route policy while excluding it from the
-        // launch provider-health count and cascade candidate line.
+        // Services without a model stay available to route policy, but a line
+        // that says who will answer must not name them.
         val healthy = rows.filter {
-            it.providerId != "local" && it.health == CheapProviderHealth.HEALTHY && !it.disabled
+            answers(it.providerId) && it.health == CheapProviderHealth.HEALTHY && !it.disabled
         }
         val candidateIds = healthy.map { it.providerId }
         val cascade = ProviderCascadeOrder.order(candidateIds, registry)
@@ -343,7 +353,7 @@ class ProviderPolicyGate(
 
     fun paidApproval(capability: ApiCapability, reason: String): ProviderApprovalCard? = registry.getByCapability(capability)
         .firstOrNull { it.id in healthy() && !localOnly && it.billingClass() == BillingClass.PAID && !paidGate.isProviderUnlocked(it.id) }
-        ?.let { ProviderApprovalCard(it.id, it.endpointId, reason, "paid request and quota risk") }
+        ?.let { ProviderApprovalCard(it.id, null, reason, "paid request and quota risk") }
 
     fun requirePaidApproval(providerId: String) {
         check(paidGate.isProviderUnlocked(providerId)) { "paid provider blocked until explicit approval: $providerId" }

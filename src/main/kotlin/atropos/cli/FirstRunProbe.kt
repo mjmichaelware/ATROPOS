@@ -32,15 +32,15 @@ class FirstRunProbe(
     )
 
     /**
-     * Whether any provider holds a key.
+     * Whether any provider that can answer holds a key.
      *
      * Read from the descriptor registry rather than from the four fields the
      * config happens to name, so a provider added to the registry counts
      * without this having to be edited to know about it.
      */
-    private fun providerConfigured(): Boolean = onboarding?.healthyProviderIds()?.isNotEmpty()
+    private fun providerConfigured(): Boolean = onboarding?.answeringProviderIds()?.isNotEmpty()
         ?: StaticProviderDescriptorRegistry().getAll().any { descriptor ->
-            descriptor.requiredEnv.any { key ->
+            descriptor.hasCapability(atropos.core.provider.ApiCapability.CHAT) && descriptor.requiredEnv.any { key ->
                 !environment(key).isNullOrBlank()
             }
         }

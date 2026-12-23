@@ -46,9 +46,8 @@ class AnsiStartupPlayer(
         return atropos.core.provider.StaticProviderDescriptorRegistry().getAll().count { descriptor ->
             when {
                 descriptor.id in legacy -> true
-                descriptor.requiredEnv.any { it == "OLLAMA_HOST" || it == "OLLAMA_MODEL" } -> true
-                descriptor.requiredEnv.isEmpty() -> false
-                else -> descriptor.requiredEnv.all { !System.getenv(it).isNullOrBlank() }
+                descriptor.id == "ollama" -> atropos.core.provider.ModelDiscoveryEngine.hasDiscoveredModels(descriptor.id)
+                else -> atropos.core.provider.FileQuotaLedger.seedOf(descriptor).configured
             }
         }
     }

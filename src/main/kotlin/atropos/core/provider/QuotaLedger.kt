@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import atropos.core.AtroposConfig
+import atropos.core.security.CredentialBootstrap
 
 object ProviderQuotaPaths {
     fun defaultLedger(): File = AtroposConfig.configRoot().resolve("provider/quota-ledger.tsv").toFile()
@@ -188,22 +189,40 @@ class FileQuotaLedger(private val file: File, seed: List<ProviderQuotaRecord> = 
             persisted: List<ProviderQuotaRecord>,
             seed: List<ProviderQuotaRecord>
         ): List<ProviderQuotaRecord> {
+            val fresh = seed.associateBy { it.providerId }
             val persistedIds = persisted.mapTo(mutableSetOf()) { it.providerId }
-            return persisted + seed.filterNot { it.providerId in persistedIds }
+            // A key that was added after the row was written counts from now on.
+            return persisted.map { row ->
+                val now = fresh[row.providerId]?.takeIf { it.configured && !row.configured } ?: return@map row
+                row.copy(
+                    configured = true,
+                    verified = now.verified,
+                    state = if (row.state == ProviderAvailabilityState.UNKNOWN) now.state else row.state
+                )
+            } + seed.filterNot { it.providerId in persistedIds }
         }
 
         fun seedFromDescriptors(registry: ProviderDescriptorRegistry) =
-            registry.getAll().map { d ->
-                ProviderQuotaRecord(
-                    providerId = d.id,
-                    costMode = d.costMode,
-                    quotaWeight = d.quotaTier,
-                    configured = d.requiredEnv.all { !System.getenv(it).isNullOrBlank() },
-                    verified = d.requiredEnv.all { !System.getenv(it).isNullOrBlank() },
-                    state = if (d.requiredEnv.all { !System.getenv(it).isNullOrBlank() }) ProviderAvailabilityState.READY else ProviderAvailabilityState.UNKNOWN,
-                    paidLocked = d.isPaid()
-                )
-            }
+            registry.getAll().map(::seedOf)
+
+        /** What is known of a provider before it was ever asked: whether every key it needs is there. */
+        fun seedOf(descriptor: ProviderDescriptor): ProviderQuotaRecord {
+            val vault = CredentialBootstrap.get()
+            val hasKeys = descriptor.requiredEnv.isNotEmpty() &&
+                descriptor.requiredEnv.all { required ->
+                    ProviderEnvironmentAliases.names(required).any { vault.has(it) || !System.getenv(it).isNullOrBlank() }
+                }
+            return ProviderQuotaRecord(
+                providerId = descriptor.id,
+                costMode = descriptor.costMode,
+                quotaWeight = descriptor.quotaTier,
+                configured = hasKeys,
+                verified = hasKeys,
+                state = if (hasKeys) ProviderAvailabilityState.READY else ProviderAvailabilityState.UNKNOWN,
+                paidLocked = descriptor.isPaid()
+            )
+        }
+
         /** Older files hold waits with no end. Those providers are tried again instead of never. */
         private fun endableWait(state: ProviderAvailabilityState, cooldownUntil: Long?, resetAt: Long?): ProviderAvailabilityState {
             val endless = state == ProviderAvailabilityState.COOLDOWN && cooldownUntil == null ||

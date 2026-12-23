@@ -20,7 +20,8 @@ import java.nio.file.StandardOpenOption
  * no lazy binding, no silent fallbacks. If a key is configured, it IS available.
  */
 class CredentialVault(
-    private val root: Path = AtroposConfig.configRoot().resolve("credentials")
+    private val root: Path = AtroposConfig.configRoot().resolve("credentials"),
+    private val environment: Map<String, String> = System.getenv()
 ) {
     private val credentialsFile = root.resolve("credentials.json")
     private val vaultKeyFile = root.resolve(".vault_key")
@@ -58,7 +59,7 @@ class CredentialVault(
         }
 
         // 2. Load from config.json (where ProviderOnboardingService writes keys)
-        val configPath = AtroposConfig.configRoot().resolve("config.json")
+        val configPath = root.resolveSibling("config.json")
         if (Files.exists(configPath)) {
             try {
                 val content = Files.readString(configPath)
@@ -77,10 +78,9 @@ class CredentialVault(
         }
 
         // 3. Environment variables override (highest priority)
-        val env = System.getenv()
-        for ((key, value) in env) {
+        for ((key, value) in environment) {
             if (key.startsWith("ATROPOS_") || key.endsWith("_API_KEY") || key.endsWith("_KEY") || key.endsWith("_TOKEN")) {
-                if (value != null && value.isNotBlank()) {
+                if (value.isNotBlank()) {
                     credentials[key.uppercase()] = value
                 }
             }
@@ -113,6 +113,12 @@ class CredentialVault(
         if (value.isBlank()) return false
         credentials[name.uppercase()] = value
         return save()
+    }
+
+    /** Know a credential from now on that another owner has already stored. */
+    fun remember(name: String, value: String) {
+        if (!initialized) load()
+        if (value.isNotBlank()) credentials[name.uppercase()] = value
     }
 
     /** Remove a credential. */

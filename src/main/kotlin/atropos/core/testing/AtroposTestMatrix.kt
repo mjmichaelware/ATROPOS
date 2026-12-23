@@ -40,9 +40,9 @@ class AtroposTestMatrix(
         runRoot.mkdirs()
         val registry = StaticProviderDescriptorRegistry()
         val seed = FileQuotaLedger.seedFromDescriptors(registry)
-        val fixtureHealthy = setOf("groq", "openrouter", "local")
+        val fixtureHealthy = setOf("groq", "openrouter", "ollama")
         val fixtureSeed = seed.map { record ->
-            if (record.providerId in fixtureHealthy && !record.providerId.equals("local")) {
+            if (record.providerId in fixtureHealthy && record.providerId != "ollama") {
                 record.copy(configured = true, verified = true, state = ProviderAvailabilityState.READY)
             } else record
         }
@@ -116,7 +116,7 @@ class AtroposTestMatrix(
             AtroposCostPolicy.LOCAL_ONLY,
             healthyProviderIds = { fixtureHealthy }
         ).decide(ProviderTask(ProviderTaskKind.LOCAL_ONLY, ApiCapability.LOCAL_TOOL, "startup", true))
-        row("local_only_startup", localOnly.selectedProviderId == "local", "selected=${localOnly.selectedProviderId}")
+        row("local_only_startup", localOnly.selectedProviderId == "ollama", "selected=${localOnly.selectedProviderId}")
 
         val memory = LocalMemoryStore(File(runRoot, "memory"), env = emptyMap())
         memory.remember(atropos.core.memory.MemoryKind.NOTE, "no supabase", "local jsonl works")

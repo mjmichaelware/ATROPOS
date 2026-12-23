@@ -42,7 +42,16 @@ class StaticProviderDescriptorRegistry : ProviderDescriptorRegistry {
     override fun getPaidLocked() = descriptors.filter { it.isPaid() }
     override fun getByCapability(capability: ApiCapability) = descriptors.filter { it.hasCapability(capability) }
     private fun d(id:String,name:String,cost:CostMode,tier:Int,caps:Set<ApiCapability>,env:List<String> = emptyList(),fb:List<String> = emptyList(),ctx:Int = ProviderContextWindow.DEFAULT_CONTEXT_WINDOW_TOKENS) =
-        ProviderDescriptor(id,name,cost,tier,caps,fb,fb, contextWindowTokens = ctx)
+        ProviderDescriptor(id, name, cost, tier, caps, requiredEnv = env, fallbackChain = fb, endpointId = endpoint(id, caps), contextWindowTokens = ctx)
+
+    /** Only providers that can be asked something have an address for questions. */
+    private fun endpoint(id: String, caps: Set<ApiCapability>): String? = when {
+        ApiCapability.CHAT !in caps -> null
+        id == "ollama" -> "provider.ollama.generate"
+        id == "anthropic" -> "provider.anthropic.messages"
+        id == "aws_bedrock" -> "provider.aws_bedrock.converse"
+        else -> "provider.$id.chat"
+    }
     private fun c(vararg caps: ApiCapability) = caps.toSet()
     private fun e(vararg names: String) = names.toList()
     private fun f(vararg ids: String) = ids.toList()

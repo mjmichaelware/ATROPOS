@@ -4,11 +4,9 @@ import atropos.core.agent.AgentQueueService
 import atropos.core.provider.ApiCapability
 import atropos.core.provider.AtroposCostPolicy
 import atropos.core.provider.FileQuotaLedger
-import atropos.core.provider.ProviderAvailabilityState
 import atropos.core.provider.ProviderCallResult
 import atropos.core.provider.ProviderDescriptor
 import atropos.core.provider.ProviderDescriptorRegistry
-import atropos.core.provider.ProviderQuotaRecord
 import atropos.core.provider.ProviderTask
 import atropos.core.provider.ProviderTaskClassifier
 import atropos.core.provider.ProviderTaskKind
@@ -206,15 +204,4 @@ class AdapterRouteFacade(
 
         return out.joinToString("\n")
     }
-
-    private fun ProviderDescriptor.toRecord(): ProviderQuotaRecord =
-        ProviderQuotaRecord(
-            providerId = id,
-            costMode = costMode,
-            quotaWeight = quotaTier,
-            configured = requiredEnv.all { !System.getenv(it).isNullOrBlank() },
-            verified = requiredEnv.all { !System.getenv(it).isNullOrBlank() },
-            state = if (requiredEnv.all { !System.getenv(it).isNullOrBlank() }) ProviderAvailabilityState.READY else ProviderAvailabilityState.UNKNOWN,
-            paidLocked = isPaid()
-        )
 }

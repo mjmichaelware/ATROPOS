@@ -52,7 +52,7 @@ class StatusQuotaRenderer(
         out += "columns: cost q provider state config used reset cooldown score"
 
         descriptors.forEach { descriptor ->
-            val record = records[descriptor.id] ?: descriptor.toSeedRecord()
+            val record = records[descriptor.id] ?: FileQuotaLedger.seedOf(descriptor)
             out += quotaLine(descriptor, record)
         }
 
@@ -152,7 +152,7 @@ class StatusQuotaRenderer(
         out += "paid count: ${paid.size}"
 
         paid.forEach { descriptor ->
-            val record = ledger.get(descriptor.id) ?: descriptor.toSeedRecord()
+            val record = ledger.get(descriptor.id) ?: FileQuotaLedger.seedOf(descriptor)
             val allowed = guard.allows(descriptor)
             out += "  locked  q=${descriptor.quotaTier} ${descriptor.id.padEnd(18)} allowed=$allowed state=${record.state.name.lowercase()} endpoint=${descriptor.endpointId ?: "no-endpoint"}"
         }
@@ -237,17 +237,6 @@ class StatusQuotaRenderer(
         }
         return out.joinToString("\n")
     }
-
-    private fun ProviderDescriptor.toSeedRecord(): ProviderQuotaRecord =
-        ProviderQuotaRecord(
-            providerId = id,
-            costMode = costMode,
-            quotaWeight = quotaTier,
-            configured = requiredEnv.all { !System.getenv(it).isNullOrBlank() },
-            verified = requiredEnv.all { !System.getenv(it).isNullOrBlank() },
-            state = if (requiredEnv.all { !System.getenv(it).isNullOrBlank() }) ProviderAvailabilityState.READY else ProviderAvailabilityState.UNKNOWN,
-            paidLocked = isPaid()
-        )
 
     private fun terminalState(state: ProviderAvailabilityState): Boolean =
         state == ProviderAvailabilityState.AUTH_FAILED ||
