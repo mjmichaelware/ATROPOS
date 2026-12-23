@@ -88,7 +88,8 @@ class UniversalRequestAdapterTest {
             providerId = "anthropic",
             prompt = "repair wave 4",
             context = "compiler stack trace",
-            apiKey = "sk-ant-mock"
+            apiKey = "sk-ant-mock",
+            maxTokens = 8_192
         )
 
         assertEquals(ProviderNativeSchema.ANTHROPIC_MESSAGES, req.schemaType)
@@ -97,7 +98,7 @@ class UniversalRequestAdapterTest {
 
         val json = JSONObject(req.jsonPayload)
         assertEquals("compiler stack trace", json.getString("system"))
-        assertEquals(4096, json.getInt("max_tokens"))
+        assertEquals(8_192, json.getInt("max_tokens"))
 
         val messages = json.getJSONArray("messages")
         assertEquals(1, messages.length())
@@ -108,21 +109,6 @@ class UniversalRequestAdapterTest {
         for (i in 0 until messages.length()) {
             assertFalse(messages.getJSONObject(i).getString("role") == "system")
         }
-    }
-
-    @Test
-    fun parses_extracted_content_across_native_response_schemas() {
-        val openAiJson = """{"choices":[{"message":{"content":"fun fix() {}"}}]}"""
-        assertEquals("fun fix() {}", UniversalRequestAdapter.extractResponseContent("groq", openAiJson, ProviderNativeSchema.OPENAI_COMPATIBLE))
-
-        val geminiJson = """{"candidates":[{"content":{"parts":[{"text":"class Generated"}]}}]}"""
-        assertEquals("class Generated", UniversalRequestAdapter.extractResponseContent("gemini", geminiJson, ProviderNativeSchema.GEMINI_REST))
-
-        val anthropicJson = """{"content":[{"text":"val x = 42"}]}"""
-        assertEquals("val x = 42", UniversalRequestAdapter.extractResponseContent("anthropic", anthropicJson, ProviderNativeSchema.ANTHROPIC_MESSAGES))
-
-        val ollamaJson = """{"response":"val local = true"}"""
-        assertEquals("val local = true", UniversalRequestAdapter.extractResponseContent("ollama", ollamaJson, ProviderNativeSchema.OLLAMA_GENERATE))
     }
 
     @Test

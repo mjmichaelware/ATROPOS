@@ -31,7 +31,9 @@ data class NativeProviderRequest(
     val endpoint: String,
     val headers: Map<String, String>,
     val jsonPayload: String,
-    val schemaType: ProviderNativeSchema
+    val schemaType: ProviderNativeSchema,
+    /** The most tokens the answer may take. */
+    val answerTokens: Int = 0
 )
 
 sealed class UniversalExecutionResult {
@@ -41,7 +43,9 @@ sealed class UniversalExecutionResult {
         val rawResponse: String,
         val durationMs: Long,
         val statusCode: Int = 200,
-        val headers: Map<String, List<String>> = emptyMap()
+        val headers: Map<String, List<String>> = emptyMap(),
+        /** The model was stopped before it was done, because the room it was given had run out. */
+        val cutOff: Boolean = false
     ) : UniversalExecutionResult()
 
     data class Failure(
@@ -57,9 +61,12 @@ sealed class UniversalExecutionResult {
 
 /**
  * Universal Request Adapter for per-provider payload translation and native execution.
- * Integrates dynamic model discovery, Ollama 180s timeout, and dynamic token budgeting.
+ * Integrates dynamic model discovery, a waiting time that grows with the answer, and token budgeting.
  */
 object UniversalRequestAdapter {
+    private const val LOCAL_WAIT_SECONDS = 180L
+    private const val LOCAL_TOKENS_PER_SECOND = 4
+    private const val REMOTE_TOKENS_PER_SECOND = 50
     private val redactionFilter = RedactionFilter()
 
     private val httpClient: HttpClient by lazy {
@@ -92,6 +99,7 @@ object UniversalRequestAdapter {
             return explicitModel
         }
 
+        if (clean == "ollama") ModelDiscoveryEngine.localModel()?.let { return it }
         ModelDiscoveryEngine.getCachedModel(clean)?.let { return it }
 
         val live = ModelDiscoveryEngine.getLiveModels(clean)
@@ -315,7 +323,7 @@ object UniversalRequestAdapter {
             ProviderNativeSchema.ANTHROPIC_MESSAGES -> {
                 val root = JSONObject()
                 root.put("model", model)
-                root.put("max_tokens", dynamicTokenBudget.coerceAtMost(4096))
+                root.put("max_tokens", dynamicTokenBudget)
                 root.put("temperature", temperature)
                 if (redactedContext.isNotBlank()) root.put("system", redactedContext.trim())
                 val userMsg = JSONObject().put("role", "user").put("content", redactedPrompt.trim())
@@ -337,50 +345,24 @@ object UniversalRequestAdapter {
                 root.put("prompt", redactedPrompt.trim())
                 if (redactedContext.isNotBlank()) root.put("system", redactedContext.trim())
                 root.put("stream", false)
+                // Left alone the server has a small window and drops the start of a longer prompt without
+                // a word. It is told how much is coming, and to refuse what does not fit.
+                root.put("truncate", false).put("shift", false)
                 val opts = JSONObject().put("temperature", temperature).put("top_p", 0.95)
                 opts.put("num_predict", dynamicTokenBudget)
+                opts.put("num_ctx", ProviderContextWindow.localWindow(redactedContext + redactedPrompt, dynamicTokenBudget))
                 root.put("options", opts)
                 root.toString()
             }
         }
 
-        return NativeProviderRequest(clean, model, endpoint, headers, jsonPayload, schema)
+        return NativeProviderRequest(clean, model, endpoint, headers, jsonPayload, schema, dynamicTokenBudget)
     }
 
-    fun extractResponseContent(providerId: String, rawResponse: String, schema: ProviderNativeSchema): String {
-        if (rawResponse.isBlank()) return ""
-        return try {
-            val root = JSONObject(rawResponse)
-            when (schema) {
-                ProviderNativeSchema.OPENAI_COMPATIBLE, ProviderNativeSchema.OPENROUTER -> {
-                    val choices = root.optJSONArray("choices")
-                    val msg = choices?.optJSONObject(0)?.optJSONObject("message")
-                    msg?.optString("content")?.trim() ?: rawResponse.trim()
-                }
-                ProviderNativeSchema.GEMINI_REST -> {
-                    val candidates = root.optJSONArray("candidates")
-                    val content = candidates?.optJSONObject(0)?.optJSONObject("content")
-                    val parts = content?.optJSONArray("parts")
-                    parts?.optJSONObject(0)?.optString("text")?.trim() ?: rawResponse.trim()
-                }
-                ProviderNativeSchema.ANTHROPIC_MESSAGES -> {
-                    val content = root.optJSONArray("content")
-                    content?.optJSONObject(0)?.optString("text")?.trim() ?: rawResponse.trim()
-                }
-                ProviderNativeSchema.CLOUDFLARE_AI -> {
-                    root.optJSONObject("result")?.optString("response")?.trim()
-                        ?: root.optString("response").trim()
-                        ?: root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim()
-                        ?: rawResponse.trim()
-                }
-                ProviderNativeSchema.OLLAMA_GENERATE -> {
-                    root.optString("response").trim().ifBlank { rawResponse.trim() }
-                }
-            }
-        } catch (_: Exception) {
-            rawResponse.trim()
-        }
-    }
+    /** Nothing arrives until the whole answer is written, and a model on this device writes only a few words a second. */
+    private fun patience(base: Long, answerTokens: Int, local: Boolean): Long =
+        System.getenv("ATROPOS_HTTP_TIMEOUT_SECONDS")?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+            ?: (base + answerTokens / if (local) LOCAL_TOKENS_PER_SECOND else REMOTE_TOKENS_PER_SECOND)
 
     fun execute(
         request: NativeProviderRequest,
@@ -396,7 +378,7 @@ object UniversalRequestAdapter {
             )
         }
         val isOllama = request.providerId == "ollama" || request.schemaType == ProviderNativeSchema.OLLAMA_GENERATE
-        val effectiveTimeout = if (isOllama) 180L else timeoutSeconds
+        val effectiveTimeout = patience(if (isOllama) LOCAL_WAIT_SECONDS else timeoutSeconds, request.answerTokens, isOllama)
         val client = if (isOllama) ollamaHttpClient else httpClient
         val started = System.currentTimeMillis()
 
@@ -419,8 +401,8 @@ object UniversalRequestAdapter {
             val isRateLimit = statusCode == 429 || body.contains("rate limit", ignoreCase = true) || body.contains("quota exceeded", ignoreCase = true)
 
             if (statusCode in 200..299) {
-                val content = extractResponseContent(request.providerId, body, request.schemaType)
-                UniversalExecutionResult.Success(request.providerId, content, body, durationMs, statusCode, headers)
+                val answer = ProviderAnswerReader.read(body, request.schemaType, request.answerTokens)
+                UniversalExecutionResult.Success(request.providerId, answer.text, body, durationMs, statusCode, headers, answer.cutOff)
             } else {
                 UniversalExecutionResult.Failure(
                     providerId = request.providerId,

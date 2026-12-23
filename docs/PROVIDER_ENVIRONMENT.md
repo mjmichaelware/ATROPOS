@@ -20,7 +20,7 @@ evidence.
 | Cohere | `COHERE_API_KEY` |
 | Fireworks | `FIREWORKS_API_KEY`, `FIREWORKS_AI_API_KEY` |
 | Azure OpenAI | `AZURE_OPENAI_API_KEY`, `AZURE_API_KEY`, `AZURE_OPENAI_ENDPOINT`, `AZURE_*` |
-| Ollama | `OLLAMA_HOST`, `OLLAMA_MODEL` |
+| Ollama | `OLLAMA_HOST`, `OLLAMA_MODEL`, `OLLAMA_NUM_CTX` (largest window to ask for, in tokens; set it lower on a device with little memory) |
 | GitHub Models | `GITHUB_MODELS_TOKEN` |
 | GitHub Actions | `GITHUB_TOKEN` |
 | GitHub device OAuth | `ATROPOS_GITHUB_OAUTH_CLIENT_ID` (public client configuration; token goes to the local vault) |

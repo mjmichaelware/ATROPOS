@@ -264,47 +264,4 @@ abstract class BaseHttpProvider : AIProvider {
 
         return null
     }
-
-    protected fun unescapeJsonString(value: String): String {
-        val out = StringBuilder(value.length)
-        var index = 0
-
-        while (index < value.length) {
-            val ch = value[index]
-
-            if (ch != '\\' || index + 1 >= value.length) {
-                out.append(ch)
-                index++
-                continue
-            }
-
-            when (val escaped = value[index + 1]) {
-                '"' -> out.append('"')
-                '\\' -> out.append('\\')
-                '/' -> out.append('/')
-                'b' -> out.append('\b')
-                'f' -> out.append('\u000C')
-                'n' -> out.append('\n')
-                'r' -> out.append('\r')
-                't' -> out.append('\t')
-                'u' -> {
-                    if (index + 5 < value.length) {
-                        val hex = value.substring(index + 2, index + 6)
-                        val code = hex.toIntOrNull(16)
-                        if (code != null) {
-                            out.append(code.toChar())
-                            index += 6
-                            continue
-                        }
-                    }
-                    out.append("\\u")
-                }
-                else -> out.append(escaped)
-            }
-
-            index += 2
-        }
-
-        return out.toString()
-    }
 }

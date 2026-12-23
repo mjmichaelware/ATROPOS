@@ -183,7 +183,7 @@ object ModelDiscoveryEngine {
         if (ollamaResult.online && ollamaResult.models.isNotEmpty()) {
             discoveredModels["ollama"] = ollamaResult.models
             unprune("ollama")
-            val primaryOllama = rankChatModel("ollama", ollamaResult.models.map { it.id }) ?: ollamaResult.models.first().id
+            val primaryOllama = localModel(ollamaResult.models.map { it.id }) ?: ollamaResult.models.first().id
             activePrimaryModel["ollama"] = primaryOllama
             discoveredCache["ollama"] = primaryOllama
         } else {
@@ -312,7 +312,7 @@ object ModelDiscoveryEngine {
                 val name = item.optString("name", "").trim()
                 if (name.isNotBlank() && !isSpecializedModel(name)) list.add(DiscoveredModel(name))
             }
-            ModelDiscoveryResult("ollama", list.isNotEmpty(), list)
+            ModelDiscoveryResult("ollama", list.isNotEmpty(), list, "Ollama is running but has no model yet".takeIf { list.isEmpty() })
         } catch (e: Exception) {
             ModelDiscoveryResult("ollama", false, emptyList(), "${e.javaClass.simpleName}: ${e.message}")
         }
@@ -338,6 +338,17 @@ object ModelDiscoveryEngine {
         } catch (e: Exception) {
             ModelDiscoveryResult("anthropic", false, emptyList(), "${e.javaClass.simpleName}: ${e.message}")
         }
+    }
+
+    /** The model to ask on this device: the one the owner named when it is installed, else the best one that is. */
+    fun localModel(
+        installed: List<String> = getLiveModels("ollama"),
+        named: String? = System.getenv("OLLAMA_MODEL")
+    ): String? {
+        val wanted = named?.trim().orEmpty()
+        return installed.firstOrNull { it == wanted || it == "$wanted:latest" }
+            ?: rankChatModel("ollama", installed)
+            ?: wanted.ifEmpty { null }
     }
 
     private fun rankChatModel(providerId: String, modelIds: List<String>): String? {

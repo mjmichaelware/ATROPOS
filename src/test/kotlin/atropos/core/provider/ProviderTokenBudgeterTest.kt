@@ -2,9 +2,11 @@
 package atropos.core.provider
 
 import atropos.core.verification.charter.Charter
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @Charter(
@@ -18,6 +20,7 @@ import kotlin.test.assertTrue
 class ProviderTokenBudgeterTest {
 
     @BeforeTest
+    @AfterTest
     fun setUp() {
         ProviderTokenBudgeter.reset()
     }
@@ -62,5 +65,30 @@ class ProviderTokenBudgeterTest {
 
         val budget = ProviderTokenBudgeter.budgetFor("groq", requestedTokens = 4096)
         assertEquals(1450, budget)
+    }
+
+    @Test
+    fun a_limit_per_minute_is_forgotten_after_a_minute() {
+        var now = 1_000L
+        ProviderTokenBudgeter.clock = { now }
+        ProviderTokenBudgeter.recordFeedback("groq", 200, mapOf("x-ratelimit-limit-tokens" to listOf("6000"), "x-ratelimit-remaining-tokens" to listOf("400")), "{}")
+        assertEquals(350, ProviderTokenBudgeter.budgetFor("groq"))
+        now += 60_000
+        assertNull(ProviderTokenBudgeter.getCap("groq"))
+    }
+
+    @Test
+    fun numbers_in_a_successful_answer_are_not_an_account_balance() {
+        ProviderTokenBudgeter.recordFeedback("groq", 200, emptyMap(), "class Account { var balance = 100 }")
+        assertNull(ProviderTokenBudgeter.getCap("groq"))
+    }
+
+    @Test
+    fun more_room_is_given_until_there_is_none() {
+        val rooms = generateSequence(ProviderTokenBudgeter.budgetFor("groq")) { ProviderTokenBudgeter.moreThan(it, "groq") }.toList()
+        assertEquals(rooms.sorted().distinct(), rooms)
+        assertTrue(rooms.size > 1 && rooms.last() >= 16_384, "$rooms")
+        ProviderTokenBudgeter.recordCap("groq", 500)
+        assertNull(ProviderTokenBudgeter.moreThan(ProviderTokenBudgeter.budgetFor("groq"), "groq"))
     }
 }

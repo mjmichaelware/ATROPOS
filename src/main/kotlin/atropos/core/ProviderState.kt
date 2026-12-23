@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core
 
+import atropos.core.provider.ModelDiscoveryEngine
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -74,12 +75,7 @@ class OllamaHealthProbe(
                 .distinct()
                 .toList()
 
-            val selected = when {
-                models.contains(requestedModel) -> requestedModel
-                models.contains("llama3.2:1b") -> "llama3.2:1b"
-                models.isNotEmpty() -> models.first()
-                else -> requestedModel
-            }
+            val selected = ModelDiscoveryEngine.localModel(models, requestedModel) ?: requestedModel
 
             OllamaStatus(
                 online = true,

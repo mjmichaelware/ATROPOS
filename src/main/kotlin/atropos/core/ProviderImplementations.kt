@@ -1,6 +1,9 @@
 package atropos.core
 
 import atropos.core.provider.ProviderModelResolver
+import atropos.core.provider.UniversalExecutionResult
+import atropos.core.provider.UniversalRequestAdapter
+import atropos.core.provider.WholeAnswer
 
 class GroqProvider(
     private val apiKey: String? = null
@@ -157,31 +160,13 @@ class OllamaProvider : BaseHttpProvider() {
     override val name = "ollama"
 
     override fun complete(prompt: String, context: String): String {
-        val host = (System.getenv("OLLAMA_HOST") ?: "http://127.0.0.1:11434").trimEnd('/')
-        val model = (System.getenv("OLLAMA_MODEL") ?: "llama3.2:1b").trim()
-        val predict = (System.getenv("OLLAMA_NUM_PREDICT") ?: "48").toIntOrNull() ?: 48
-        val ctx = (System.getenv("OLLAMA_NUM_CTX") ?: "512").toIntOrNull() ?: 512
-        val redactedPrompt = redactionFilter.redact(prompt)
-        val redactedContext = redactionFilter.redact(context)
-        val content = jsonEscape(buildPrompt(redactedPrompt, redactedContext))
-
-        val generation = currentGenerationParameters()
-        val payload =
-            """{"model":"$model","prompt":"$content","stream":false,"options":{"num_predict":$predict,"num_ctx":$ctx,"temperature":${generation.temperature},"top_p":${generation.topP}}}"""
-
-        val raw = postJson("$host/api/generate", payload)
-        return extractOllamaResponse(raw)
+        val temperature = currentGenerationParameters().temperature
+        val result = WholeAnswer().ask(name) { room ->
+            UniversalRequestAdapter.translate(name, prompt, context, temperature = temperature, maxTokens = room)
+        }
+        return when (result) {
+            is UniversalExecutionResult.Success -> result.text
+            is UniversalExecutionResult.Failure -> throw IllegalStateException(result.message, result.cause)
+        }
     }
-
-    private fun extractOllamaResponse(raw: String): String {
-        // A model response is long by construction, which is exactly the input
-        // the regex here used to overflow the stack on.
-        val field = atropos.core.json.JsonStringField.value(raw, "response") ?: return raw
-
-        return unescapeJsonString(field).trim()
-    }
-}
-
-private fun buildPrompt(prompt: String, context: String): String {
-    return if (context.isBlank()) prompt.trim() else context.trim() + "\n\nTask:\n" + prompt.trim()
 }

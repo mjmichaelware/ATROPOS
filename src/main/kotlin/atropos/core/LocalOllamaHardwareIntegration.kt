@@ -1,5 +1,6 @@
 package atropos.core
 
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
@@ -21,11 +22,12 @@ enum class HardwareAccelerationType {
     CPU_ONLY
 }
 
+/** A memory size that nothing on this device reports is null, not a guess. */
 data class LocalHardwareDiagnostics(
     val acceleration: HardwareAccelerationType,
     val deviceName: String,
-    val totalVramMb: Long,
-    val availableVramMb: Long,
+    val totalVramMb: Long?,
+    val availableVramMb: Long?,
     val detectedAt: Instant = Instant.now()
 )
 
@@ -48,8 +50,8 @@ class LocalOllamaHardwareIntegration(
             return LocalHardwareDiagnostics(
                 acceleration = HardwareAccelerationType.CUDA,
                 deviceName = "NVIDIA CUDA Accelerator",
-                totalVramMb = 8192L,
-                availableVramMb = 6144L
+                totalVramMb = null,
+                availableVramMb = null
             )
         }
 
@@ -59,8 +61,8 @@ class LocalOllamaHardwareIntegration(
             return LocalHardwareDiagnostics(
                 acceleration = HardwareAccelerationType.ROCM,
                 deviceName = "AMD ROCm GPU",
-                totalVramMb = 8192L,
-                availableVramMb = 5120L
+                totalVramMb = amdVideoMemoryMb("mem_info_vram_total"),
+                availableVramMb = null
             )
         }
 
@@ -71,45 +73,41 @@ class LocalOllamaHardwareIntegration(
             return LocalHardwareDiagnostics(
                 acceleration = HardwareAccelerationType.METAL,
                 deviceName = "Apple Silicon Neural Engine / Metal",
-                totalVramMb = 16384L,
-                availableVramMb = 12288L
+                totalVramMb = null,
+                availableVramMb = null
             )
         }
 
         return LocalHardwareDiagnostics(
             acceleration = HardwareAccelerationType.CPU_ONLY,
             deviceName = "Host CPU Architecture (${System.getProperty("os.arch")})",
-            totalVramMb = Runtime.getRuntime().maxMemory() / (1024 * 1024),
-            availableVramMb = Runtime.getRuntime().freeMemory() / (1024 * 1024)
+            totalVramMb = null,
+            availableVramMb = null
         )
     }
 
-    fun isServerReachable(timeoutMs: Int = 1000): Boolean {
-        return try {
-            val uri = URI("$endpointUrl/api/tags").toURL()
-            val conn = uri.openConnection() as HttpURLConnection
-            conn.connectTimeout = timeoutMs
-            conn.readTimeout = timeoutMs
-            conn.requestMethod = "GET"
-            conn.responseCode == 200
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun amdVideoMemoryMb(name: String): Long? = File("/sys/class/drm").listFiles().orEmpty()
+        .map { File(it, "device/$name") }
+        .firstNotNullOfOrNull { file -> runCatching { file.readText().trim().toLong() / (1024 * 1024) }.getOrNull() }
 
-    fun listModels(): List<OllamaModelDescriptor> {
-        if (!isServerReachable()) {
-            return listOf(
-                OllamaModelDescriptor(
-                    name = "qwen2.5-coder:7b",
-                    sizeBytes = 4_700_000_000L,
-                    quantization = "Q4_K_M",
-                    family = "qwen2"
-                )
+    /** The models this server says it has, and none when it cannot be reached. */
+    fun listModels(timeoutMs: Int = 1000): List<OllamaModelDescriptor> = runCatching {
+        val connection = (URI("$endpointUrl/api/tags").toURL().openConnection() as HttpURLConnection).apply {
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
+        }
+        val models = JSONObject(connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }).getJSONArray("models")
+        (0 until models.length()).map { index ->
+            val model = models.getJSONObject(index)
+            val details = model.optJSONObject("details") ?: JSONObject()
+            OllamaModelDescriptor(
+                name = model.getString("name"),
+                sizeBytes = model.optLong("size"),
+                quantization = details.optString("quantization_level"),
+                family = details.optString("family")
             )
         }
-        return emptyList()
-    }
+    }.getOrDefault(emptyList())
 
     companion object {
         private val defaultInstance = LocalOllamaHardwareIntegration()

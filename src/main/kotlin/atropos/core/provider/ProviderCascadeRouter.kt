@@ -124,7 +124,10 @@ class ProviderCascadeRouter(
 
                 val adaptedPrompt = atropos.core.phase20.Phase20StructuralMetaAdapter.SHARED.adaptPrompt(provider, prompt)
                 val dialectContext = ProviderPromptDialect.forProvider(provider).formatContext(context)
-                val formatted = UniversalRequestAdapter.translate(provider, adaptedPrompt, dialectContext, apiKey = activeKey)
+                val compose = { room: Int? ->
+                    UniversalRequestAdapter.translate(provider, adaptedPrompt, dialectContext, apiKey = activeKey, maxTokens = room)
+                }
+                val formatted = compose(null)
 
                 atropos.core.thinking.Thinking.detail("provider", "Universal Request Adapter translated payload for $provider [schema=${formatted.schemaType}, model=${formatted.model}]")
 
@@ -140,7 +143,7 @@ class ProviderCascadeRouter(
                         val res = providerResolver.invoke(provider).complete(adaptedPrompt, dialectContext)
                         UniversalExecutionResult.Success(provider, res, res, System.currentTimeMillis() - startedAt)
                     } else {
-                        UniversalRequestAdapter.execute(formatted)
+                        WholeAnswer().ask(provider, compose)
                     }
                 } catch (failure: Exception) {
                     val universalError = UniversalErrorParser.parseAny(failure)
