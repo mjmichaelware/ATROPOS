@@ -79,4 +79,21 @@ class SourceSecretScannerTest {
         assertTrue(findings.all { it.path == "src/new.kt" })
         assertTrue(findings.any { it.ruleId == "api-key" })
     }
+
+    @Test
+    fun an_issued_key_is_found_without_a_telling_word_and_is_not_printed() {
+        val root = Files.createTempDirectory("source-issued-")
+        val key = "ghp_" + "a1B2".repeat(9)
+        Files.writeString(root.resolve("notes.txt"), "first line\nremember $key\n")
+        Files.writeString(root.resolve("plain.txt"), "ghp_ is how such a key begins\n")
+
+        val scanner = SourceSecretScanner()
+        val finding = scanner.scan(root, listOf("notes.txt")).single()
+
+        assertEquals(2, finding.line)
+        assertEquals("issued-key", finding.ruleId)
+        assertEquals(SourceSecretClassification.REAL_SECRET, finding.classification)
+        assertTrue(!finding.redactedSpan.contains(key.takeLast(8)), finding.redactedSpan)
+        assertTrue(scanner.scan(root, listOf("plain.txt")).isEmpty())
+    }
 }
