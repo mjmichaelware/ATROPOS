@@ -1,14 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.benchmark
 
-import atropos.core.policy.BoundedProcessResult
 import atropos.core.policy.BoundedProcessRunner
 import atropos.core.verification.charter.Charter
+import java.nio.file.Files
 import kotlin.test.Test
-import java.io.File
-import java.nio.file.Path
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 
 @Charter(
     id = "CH-swe-submit-01",
@@ -19,34 +18,30 @@ import kotlin.test.assertTrue
     reviewBy = "2027-06-23"
 )
 class SweBenchCloudEvaluatorTest {
+    private val predictions = Files.createTempFile("predictions", ".jsonl").toFile().apply { writeText("{}\n") }
 
     @Test
-    fun `submitPredictions invokes sb-cli with valid arguments`() {
-        val invokedCommands = mutableListOf<List<String>>()
-
-        val dummyRunner = BoundedProcessRunner(
-            launcher = { command, dir, _, _ ->
-                invokedCommands.add(command)
-                ProcessBuilder("true").start()
+    fun the_exit_code_of_sb_cli_is_returned_and_the_key_stays_off_the_command_line() {
+        var command = emptyList<String>()
+        var environment = emptyMap<String, String>()
+        val evaluator = SweBenchCloudEvaluator(
+            BoundedProcessRunner { arguments, _, variables, _ ->
+                command = arguments
+                environment = variables
+                ProcessBuilder("sh", "-c", "exit 3").start()
             }
         )
 
-        val evaluator = SweBenchCloudEvaluator(dummyRunner)
-        val tempPredictions = File.createTempFile("preds", ".jsonl")
-        tempPredictions.writeText("{\"instance_id\": \"django-123\", \"patch\": \"diff\"}\n")
-        tempPredictions.deleteOnExit()
+        assertEquals(3, evaluator.submitPredictions(predictions, "run-1", "the-key"))
+        assertEquals(listOf("sb-cli", "submit", "swe-bench_verified", "test"), command.take(4))
+        assertFalse(command.any { "the-key" in it }, "$command")
+        assertEquals("the-key", environment["SWEBENCH_API_KEY"])
+    }
 
-        val exitCode = evaluator.submitPredictions(tempPredictions, "test-run-1", "token-xyz")
-        assertEquals(0, exitCode)
-        assertTrue(invokedCommands.isNotEmpty())
+    @Test
+    fun a_tool_that_is_not_installed_is_not_a_success() {
+        val evaluator = SweBenchCloudEvaluator(BoundedProcessRunner { _, _, _, _ -> throw java.io.IOException("sb-cli not found") })
 
-        val cmd = invokedCommands.first()
-        assertEquals("sb-cli", cmd[0])
-        assertEquals("submit", cmd[1])
-        assertEquals("swe-bench_verified", cmd[2])
-        assertEquals("test", cmd[3])
-        assertTrue(cmd.contains("--predictions_path"))
-        assertTrue(cmd.contains("--run_id"))
-        assertTrue(cmd.contains("--token"))
+        assertNotEquals(0, evaluator.submitPredictions(predictions, "run-1", "the-key"))
     }
 }

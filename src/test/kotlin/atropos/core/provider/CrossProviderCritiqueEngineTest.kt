@@ -16,48 +16,46 @@ import kotlin.test.assertTrue
     reviewBy = "2027-06-23"
 )
 class CrossProviderCritiqueEngineTest {
+    private val small = "--- a/A.kt\n+++ b/A.kt\n@@ -1 +1 @@\n-return x > 0\n+return x >= 0\n"
+    private val asked = mutableListOf<String>()
+
+    private fun engine(answer: ReviewAnswer?) = CrossProviderCritiqueEngine(
+        PatchReviewer { _, provider -> asked += provider; answer }
+    )
+
+    private fun audit(engine: CrossProviderCritiqueEngine, diff: String, auditor: String = "reviewer") =
+        engine.dispatchAudit(engine.prepareDensePacket("issue-1", mapOf("A.kt" to "return x > 0\n"), diff), auditor, "author")
 
     @Test
-    fun `dense packet prepares compressed context and original snippet`() {
-        val engine = CrossProviderCritiqueEngine()
-        val context = mapOf("fileA.kt" to "fun main() {\n    println(\"hello\")\n}\n")
-        val diff = "@@ -1,3 +1,3 @@\n-    println(\"hello\")\n+    println(\"world\")\n"
-
-        val packet = engine.prepareDensePacket(context, diff)
-        assertTrue(packet.compressedContext.contains("fileA.kt"))
-        assertTrue(packet.proposedDiff.contains("println(\"world\")"))
+    fun the_reviewers_answer_decides() {
+        assertTrue(audit(engine(ReviewAnswer(true, "right")), small).approved)
+        assertFalse(audit(engine(ReviewAnswer(false, "wrong boundary")), small).approved)
+        assertEquals(listOf("reviewer", "reviewer"), asked)
     }
 
     @Test
-    fun `dispatch audit approves minimal patch and flags cosmetic over editing`() {
-        val engine = CrossProviderCritiqueEngine()
-        
-        // Minimal clean patch
-        val cleanDiff = "@@ -10,3 +10,3 @@\n- return x > 0\n+ return x >= 0\n"
-        val cleanPacket = CritiquePacket("issue-1", "return x > 0", cleanDiff, "context")
-        val cleanVerdict = engine.dispatchAudit(cleanPacket, "claude-sonnet")
-        assertTrue(cleanVerdict.approved)
-        assertFalse(cleanVerdict.cosmeticOverEdit)
-        assertTrue(cleanVerdict.riskScore <= 0.70)
-
-        // Patch with 20 lines of pure comments/whitespace (cosmetic over-edit)
-        val cosmeticHunks = buildString {
-            append("@@ -1,5 +1,25 @@\n")
-            for (i in 1..20) {
-                append("+ // Just another empty cosmetic comment $i\n")
-            }
-        }
-        val noisyPacket = CritiquePacket("issue-2", "base", cosmeticHunks, "context")
-        val noisyVerdict = engine.dispatchAudit(noisyPacket, "groq-llama")
-        assertFalse(noisyVerdict.approved)
-        assertTrue(noisyVerdict.cosmeticOverEdit)
+    fun nobody_connected_no_answer_and_the_author_itself_do_not_approve() {
+        assertFalse(audit(CrossProviderCritiqueEngine(), small).approved)
+        assertFalse(audit(engine(null), small).approved)
+        assertFalse(audit(engine(ReviewAnswer(true, "mine")), small, auditor = "author").approved)
+        assertEquals(listOf("reviewer"), asked, "the author must not even be asked")
     }
 
     @Test
-    fun `filterStrictMinimalPatch strips trailing whitespace`() {
-        val engine = CrossProviderCritiqueEngine()
-        val diffWithWhitespace = "@@ -1,2 +1,2 @@   \n- old text    \n+ new text  \n"
-        val filtered = engine.filterStrictMinimalPatch(diffWithWhitespace)
-        assertFalse(filtered.contains("    \n"))
+    fun a_patch_that_is_all_comments_or_empty_is_refused_without_asking() {
+        val comments = "@@ -1,0 +1,20 @@\n" + (1..20).joinToString("\n") { "+// note $it" }
+        val engine = engine(ReviewAnswer(true, "fine"))
+
+        assertTrue(audit(engine, comments).cosmeticOverEdit)
+        assertFalse(audit(engine, comments).approved)
+        assertFalse(audit(engine, "").approved)
+        assertEquals(emptyList(), asked)
+    }
+
+    @Test
+    fun only_added_lines_lose_their_trailing_blanks() {
+        val diff = "--- a/A.kt\n+++ b/A.kt\n@@ -1,3 +1,3 @@\n keep  \n \n-old  \n+new  \n"
+
+        assertEquals(diff.replace("+new  ", "+new"), CrossProviderCritiqueEngine().filterStrictMinimalPatch(diff))
     }
 }

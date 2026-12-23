@@ -138,7 +138,7 @@ class DagExecutionServiceTest {
         val stopped = service.evaluateDag(bad.id)
 
         assertTrue(passed.ok, passed.message)
-        assertEquals(listOf("g1", "g2"), passed.nodeResults.map { it.nodeId })
+        assertEquals(listOf("g1", "g2"), passed.nodeResults.orEmpty().map { it.nodeId })
         assertFalse(stopped.ok)
         assertEquals(1, stopped.failedNodes)
         assertEquals(DagNodeState.COMPLETE, service.readNode("b3")?.state)
