@@ -1,0 +1,39 @@
+# The web app was only built when a release was published, and a failure there did not stop the
+# release. This checks its types, its rules and its tests whenever it changes.
+name: web checks
+
+on:
+  push:
+    paths:
+      - 'apps/web/**'
+      - '.github/workflows/web-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [typecheck, lint, test, build]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: install
+        working-directory: apps/web
+        run: npm ci
+      - name: ${{ matrix.check }}
+        working-directory: apps/web
+        run: npm run ${{ matrix.check }}

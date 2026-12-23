@@ -968,3 +968,23 @@ After every coherent batch:
 - Known and not fixed here: the chaos run reports and does not decide; it starts Python and TypeScript programs only. ClockLatencyChaosInjector and TransactionalMemoryLeakDetector act on nothing and are used by nothing. Nothing can switch on the permission every network feature asks for; that is the owner's decision.
 - New overall estimate: unchanged.
 - Fingerprints: 942b6aef, 4c16ecc6, fe6ab9e9, f5e7aa1d, bc450b96, f3c048a1, 7dd7ea18, 0dc0a414.
+
+### 2026-12-23T21:34:55Z · Agent: Claude Code · Batch: Local model test and factory status say what happened
+- Paths touched: core/provider/adapter/LocalKernelAdapter.kt, ProviderAdapterAiBridge.kt, ProviderActivationService.kt, cli factory and status handlers, core evidence collector, with tests
+- Atoms / phases affected: SD12-AF-02, SD12-AF-08; Phase 1, Phase 19
+- Predicate moved: testing the local model asks it, and `/factory status` reads the runs on disk. Both printed fixed text before.
+- % delta: % unchanged
+- Why the delta is justified: a command that shows what happened instead of a fixed line is a repair, not a new capability.
+- Known and not fixed here: no real factory run with a local model has passed yet.
+- New overall estimate: unchanged
+- Fingerprints: e012f1e5
+
+### 2026-12-23T21:34:55Z · Agent: Claude Code · Batch: The owner's network switch, and an installation that belongs to whoever installs it
+- Paths touched: core/security/NetworkPermission.kt, cli/NetworkCommandHandler.kt, cli/input/DeviceOwnerTerminal.kt, core/ReleaseDownload.kt, datacenter/shipper/DatasetDestination.kt (new); ExecutionPolicyEngine, IntegrationRegistry, SelfUpdate, BuildStamp, Main, RepositoryConsentGate, the dataset senders; install.sh, npm/**, READMEs, scripts/package-installers.sh, release.yml; Foundry server_origins.py
+- Atoms / phases affected: SD12-AF-02, SD12-HV-05, SD12-HV-07; Phase 4, Phase 10, Phase 18
+- Predicate moved: GitHub, Sentry, updates, builds on GitHub and remote tool servers can be switched on, by the owner at a terminal and by nobody else; before, nothing could switch them on, and a second gate would have refused GitHub and Sentry even then. An update can be downloaded: GitHub answers with a redirect that was never followed. The install commands name a repository that exists. No records are sent and no repository is harvested until the owner of the installation names one.
+- % delta: % unchanged
+- Why the delta is justified: tests run the real policy gate with the switch on, off, for other callers and for other addresses; the install script was run from the published release in an empty home and its self-check passed.
+- Known and not fixed here: `main` still has the old install addresses until this branch is merged; signing in with GitHub needs an OAuth app the owner registers; another program running as the same user can defeat the switch unless an owner password is set; OwnerAuthorizationService is used by nothing and the folder it makes cannot be opened by a normal account; nine web pages show invented data.
+- New overall estimate: unchanged
+- Fingerprints: ca4705ef, 289bf49d
