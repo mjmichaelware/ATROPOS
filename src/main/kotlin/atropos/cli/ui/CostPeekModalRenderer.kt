@@ -7,23 +7,37 @@ import atropos.cli.ui.design.Role
  * ATOM-UI-022: Token Cost & Provider Limits Peek Surface ($).
  *
  * Implements the compact modal triggered by `$` showing:
- * - Engine tokens consumed in the current session.
+ * - Tokens sent in the current session.
  * - Prompt vs completion token split.
- * - Active provider rate limits and quota fuel cell balance.
- * - Cost tier classification (Free/Local, Standard, Emergency Credits).
+ * - What the active provider last reported as left.
+ * - The provider's cost mode.
+ *
+ * What nobody measured is shown as not measured, never as a plausible number.
  */
 class CostPeekModalRenderer(
     private val theme: TerminalTheme
 ) {
     data class CostMetrics(
-        val totalTokensUsed: Long,
-        val promptTokens: Long,
-        val completionTokens: Long,
-        val providerName: String,
-        val requestsRemainingMinute: Int = 60,
-        val tokensRemainingMinute: Int = 100_000,
-        val costClass: String = "FREE_LOCAL",
-        val estimatedCostUsd: Double = 0.00
+        val totalTokensUsed: Long? = null,
+        val promptTokens: Long? = null,
+        val completionTokens: Long? = null,
+        val providerName: String? = null,
+        val requestsLeft: Int? = null,
+        val tokensLeft: Int? = null,
+        val costClass: String? = null,
+        val estimatedCostUsd: Double? = null
+    )
+
+    fun render(facts: SessionFacts, width: Int): List<String> = render(
+        CostMetrics(
+            promptTokens = facts.sentTokens,
+            providerName = facts.provider,
+            requestsLeft = facts.requestsLeft,
+            tokensLeft = facts.tokensLeft,
+            costClass = facts.costMode,
+            estimatedCostUsd = facts.costUsd
+        ),
+        width
     )
 
     fun render(
@@ -45,14 +59,14 @@ class CostPeekModalRenderer(
 
         // Rows
         val rows = listOf(
-            "Active Provider" to metrics.providerName,
-            "Total Tokens Used" to "%,d".format(metrics.totalTokensUsed),
-            "  - Prompt Tokens" to "%,d".format(metrics.promptTokens),
-            "  - Output Tokens" to "%,d".format(metrics.completionTokens),
-            "Cost Tier" to metrics.costClass,
-            "Session Cost (USD)" to "$%.4f".format(metrics.estimatedCostUsd),
-            "Rate Limit (RPM)" to "${metrics.requestsRemainingMinute} req/min",
-            "Quota Bandwidth (TPM)" to "%,d tok/min".format(metrics.tokensRemainingMinute)
+            "Active Provider" to shown(metrics.providerName) { it },
+            "Total Tokens Used" to shown(metrics.totalTokensUsed) { "%,d".format(it) },
+            "  - Prompt Tokens (est.)" to shown(metrics.promptTokens) { "%,d".format(it) },
+            "  - Output Tokens" to shown(metrics.completionTokens) { "%,d".format(it) },
+            "Cost Tier" to shown(metrics.costClass) { it },
+            "Prompt Cost (USD, est.)" to shown(metrics.estimatedCostUsd) { "$%.4f".format(it) },
+            "Requests left" to shown(metrics.requestsLeft) { "%,d, as the provider last said".format(it) },
+            "Tokens left" to shown(metrics.tokensLeft) { "%,d, as the provider last said".format(it) }
         )
 
         rows.forEach { (label, value) ->
@@ -66,6 +80,8 @@ class CostPeekModalRenderer(
         lines.add("╰" + "─".repeat(safeWidth - 2) + "╯")
         return lines
     }
+
+    private fun <T : Any> shown(value: T?, text: (T) -> String): String = value?.let(text) ?: SessionFacts.UNMEASURED
 
     private fun renderBoxHeader(title: String, width: Int): String {
         val cleanTitle = " $title "

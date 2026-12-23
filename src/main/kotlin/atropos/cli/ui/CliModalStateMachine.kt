@@ -4,7 +4,6 @@ package atropos.cli.ui
 import atropos.cli.input.KeyEvent
 import atropos.cli.ui.QuestionMarkModalRenderer.ActiveView
 import atropos.core.config.AtroposUnifiedConfig
-import java.nio.file.Path
 
 /**
  * State machine for auto-popup modals, beautiful box rendering,
@@ -12,7 +11,7 @@ import java.nio.file.Path
  */
 class CliModalStateMachine(
     private val theme: TerminalTheme,
-    private val repoRoot: Path = Path.of(".")
+    private val facts: () -> SessionFacts = { SessionFacts() }
 ) {
     enum class ModalType {
         NONE,
@@ -52,6 +51,9 @@ class CliModalStateMachine(
         "Hint: Right-arrow on any command expands full progressive leaf documentation"
     )
     private var hintIndex: Int = 0
+
+    /** Read once for each window that is opened, not for every key pressed in it. */
+    private var openedWith: SessionFacts? = null
 
     var categorySelectedIndex: Int = 0
     var interruptSelectedIndex: Int = 0
@@ -96,7 +98,10 @@ class CliModalStateMachine(
         resetModalState()
     }
 
+    private fun factsNow(): SessionFacts = openedWith ?: facts().also { openedWith = it }
+
     private fun resetModalState() {
+        openedWith = null
         questionActiveView = ActiveView.SHORTCUTS
         questionSelectedIndex = 0
         questionIsExpanded = false
@@ -288,7 +293,8 @@ class CliModalStateMachine(
             KeyEvent.ArrowDown -> {
                 when (activeModal) {
                     ModalType.QUESTION_MARK -> {
-                        questionSelectedIndex = questionSelectedIndex + 1
+                        val last = (questionRenderer.choices(questionActiveView) - 1).coerceAtLeast(0)
+                        questionSelectedIndex = (questionSelectedIndex + 1).coerceAtMost(last)
                         return ModalOutcome.Redraw
                     }
                     ModalType.CATEGORIZED_TRIE -> {
@@ -314,7 +320,7 @@ class CliModalStateMachine(
                         return ModalOutcome.Redraw
                     }
                     ModalType.CATEGORY_INFO -> {
-                        categorySelectedIndex = categorySelectedIndex + 1
+                        categorySelectedIndex = (categorySelectedIndex + 1).coerceAtMost(questionRenderer.categories - 1)
                         return ModalOutcome.Redraw
                     }
                     ModalType.INTERRUPT -> {
@@ -334,12 +340,7 @@ class CliModalStateMachine(
                 when (activeModal) {
                     ModalType.QUESTION_MARK -> {
                         val outcome = if (questionActiveView == ActiveView.COMMANDS) {
-                            val cmds = listOf(
-                                "/agent", "/repo", "/memory", "/governance", "/toolchain",
-                                "/session", "/system", "/verify", "/help", "/plan", "/architect",
-                                "/goal", "/compact", "/batch", "/simplify", "/map", "/lint"
-                            )
-                            val selected = cmds.getOrNull(questionSelectedIndex)
+                            val selected = questionRenderer.commandAt(questionSelectedIndex)
                             if (selected != null) ModalOutcome.Execute(selected) else ModalOutcome.Dismiss
                         } else {
                             ModalOutcome.Dismiss
@@ -421,7 +422,9 @@ class CliModalStateMachine(
                     activeView = questionActiveView,
                     selectedIndex = questionSelectedIndex,
                     width = width,
-                    isLeafExpanded = questionIsExpanded
+                    isLeafExpanded = questionIsExpanded,
+                    facts = factsNow(),
+                    room = SHORTCUT_ROWS
                 )
             }
             ModalType.CATEGORIZED_TRIE -> {
@@ -443,15 +446,7 @@ class CliModalStateMachine(
                     width = width
                 )
             }
-            ModalType.COST_PEEK -> {
-                val metrics = CostPeekModalRenderer.CostMetrics(
-                    totalTokensUsed = 0L,
-                    promptTokens = 0L,
-                    completionTokens = 0L,
-                    providerName = "default"
-                )
-                costPeekRenderer.render(metrics, width)
-            }
+            ModalType.COST_PEEK -> costPeekRenderer.render(factsNow(), width)
             ModalType.SETTINGS -> {
                 settingsRenderer.render(
                     unifiedConfig = unifiedConfig,
@@ -461,5 +456,9 @@ class CliModalStateMachine(
             }
             ModalType.NONE -> emptyList()
         }
+    }
+
+    private companion object {
+        const val SHORTCUT_ROWS = 16
     }
 }

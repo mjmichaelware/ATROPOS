@@ -270,7 +270,7 @@ class CommandRouter(
                 return RouterOutcome.CONTINUE
             } else if (first == "/?") {
                 val modal = atropos.cli.ui.QuestionMarkModalRenderer(theme)
-                uiEngine.renderBlock(modal.renderCategoryDefinitions(routedTokens.drop(1).firstOrNull().orEmpty(), uiEngine.viewportWidth))
+                uiEngine.renderBlock(modal.renderCategoryDefinitions(routedTokens.drop(1).firstOrNull().orEmpty(), width = uiEngine.viewportWidth))
                 return RouterOutcome.CONTINUE
             }
             renderHelpPage(routedTokens.drop(1).joinToString(" "))

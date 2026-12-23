@@ -72,6 +72,7 @@ object KeyboardLegend {
         "Editing" to listOf(
             Binding("left right", "move the caret"),
             Binding("home end", "start / end of line"),
+            Binding("ctrl+v", "paste"),
             Binding("backspace", "delete back"),
             Binding("delete", "delete forward"),
             Binding("enter", "send")
@@ -99,6 +100,7 @@ object KeyboardLegend {
             Binding("/tab close <n>", "close a tab")
         ),
         "Session" to listOf(
+            Binding("pgup pgdown", "scroll the conversation"),
             Binding("ctrl+c", "cancel what is running"),
             Binding("ctrl+d", "exit"),
             Binding("/help", "every command"),

@@ -55,6 +55,12 @@ class MostUsedHeaderRenderer(
         return Pair(mostUsed, allRemaining)
     }
 
+    /** The commands in the order [render] draws them, which is what a marked row number means. */
+    fun drawnOrder(entries: List<Pair<String, String>>, limit: Int = 5): List<String> {
+        val (mostUsed, remainder) = partitionCommands(entries, limit)
+        return (mostUsed + remainder).map { it.command }
+    }
+
     fun render(
         entries: List<Pair<String, String>>,
         selectedIndex: Int,

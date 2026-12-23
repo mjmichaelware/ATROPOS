@@ -12,6 +12,7 @@ import atropos.cli.input.TerminalModeManager
 import atropos.cli.session.QuotaSessionTracker
 import atropos.cli.session.ScreenId
 import atropos.cli.ui.AnsiTerminalEngine
+import atropos.cli.ui.SessionFacts
 import atropos.cli.ui.ViewportLayout
 import atropos.core.AtroposConfig
 import java.io.FileInputStream
@@ -157,7 +158,9 @@ object InteractiveCliRunner {
                         }
                     }
 
-                    val modalStateMachine = atropos.cli.ui.CliModalStateMachine(atropos.cli.ui.TerminalTheme(capabilities))
+                    val modalStateMachine = atropos.cli.ui.CliModalStateMachine(atropos.cli.ui.TerminalTheme(capabilities)) {
+                        SessionFacts.read(tabs.active.provider, tracker)
+                    }
                     redraw()
 
                     inputLoop@ while (true) {

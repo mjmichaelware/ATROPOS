@@ -6,6 +6,7 @@ import atropos.cli.session.QuotaSessionTracker
 import atropos.cli.ui.AnsiTerminalEngine
 import atropos.cli.ui.CostPeekModalRenderer
 import atropos.cli.ui.InterruptModalSurface
+import atropos.cli.ui.SessionFacts
 import atropos.cli.ui.TerminalTheme
 import atropos.core.ingest.FileMentionExpander
 import java.nio.file.Path
@@ -40,18 +41,8 @@ object ByteZeroPrefixInterceptor {
 
         when (trimmed[0]) {
             '$' -> {
-                val tokens = tracker.estimatedTokens.toLong()
-                val metrics = CostPeekModalRenderer.CostMetrics(
-                    totalTokensUsed = tokens,
-                    promptTokens = tokens,
-                    completionTokens = 0L,
-                    providerName = currentProviderName(),
-                    requestsRemainingMinute = 60,
-                    tokensRemainingMinute = 100_000,
-                    costClass = "FREE_LOCAL",
-                    estimatedCostUsd = tracker.estimatedCostUsd()
-                )
-                uiEngine.renderBlock(CostPeekModalRenderer(theme).render(metrics, uiEngine.viewportWidth))
+                val facts = SessionFacts.read(currentProviderName(), tracker)
+                uiEngine.renderBlock(CostPeekModalRenderer(theme).render(facts, uiEngine.viewportWidth))
                 return RouterOutcome.CONTINUE
             }
 

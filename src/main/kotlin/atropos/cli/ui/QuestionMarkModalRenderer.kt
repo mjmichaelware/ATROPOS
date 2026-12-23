@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.cli.ui
 
+import atropos.cli.input.KeybindingManager
 import atropos.cli.taxonomy.HierarchicalCommandTaxonomy
 import atropos.cli.ui.design.Role
 
@@ -8,9 +9,9 @@ import atropos.cli.ui.design.Role
  * ATOM-UI-016: 3-Column Progressive Disclosure Modal (? and /?).
  *
  * Implements standardized beautiful box framing for interactive cheatsheets:
- * Column 1: Shortcuts (canonical 34 mobile & desktop bindings).
+ * Column 1: Shortcuts, first those that work ([KeyboardLegend]), then the canonical ones not built yet.
  * Column 2: Commands (alphabetical trie with progressive drill-down descriptions).
- * Column 3: General Information (project, conversation hash, version, branch, provider).
+ * Column 3: General Information about this session ([SessionFacts]).
  */
 class QuestionMarkModalRenderer(
     private val theme: TerminalTheme
@@ -28,14 +29,12 @@ class QuestionMarkModalRenderer(
         activeView: ActiveView,
         selectedIndex: Int,
         width: Int,
-        project: String = "ATROPOS",
-        conversationHash: String = "0x8f2a...c319",
-        version: String = "10.0.1",
-        branch: String = "main",
-        provider: String = "gemini-2.5-pro",
-        isLeafExpanded: Boolean = false
+        isLeafExpanded: Boolean = false,
+        facts: SessionFacts = SessionFacts(),
+        /** How many shortcuts fit at once. The rest is reached by moving down. */
+        room: Int = Int.MAX_VALUE
     ): List<String> {
-        val safeWidth = width.coerceAtLeast(60)
+        val safeWidth = width.coerceAtLeast(MINIMUM_CELLS)
         val innerWidth = safeWidth - 4
         val lines = mutableListOf<String>()
 
@@ -43,7 +42,7 @@ class QuestionMarkModalRenderer(
         lines.add(renderBoxHeader(title, safeWidth))
 
         val navKey = "Keyboard: ↑/↓ Navigate  ←/→ Switch View/Expand  enter Select  esc Close"
-        lines.add("│ " + theme.paint(Role.TEXT_MUTED, navKey.padEnd(innerWidth)) + " │")
+        lines.add(row(theme.paint(Role.TEXT_MUTED, navKey), innerWidth))
         lines.add("├" + "─".repeat(safeWidth - 2) + "┤")
 
         // Column tab bar
@@ -54,13 +53,13 @@ class QuestionMarkModalRenderer(
                 theme.subdued("  ${view.title}  ")
             }
         }
-        lines.add("│ " + TerminalText.ellipsize(tabs, innerWidth).padEnd(innerWidth) + " │")
+        lines.add(row(tabs, innerWidth))
         lines.add("├" + "─".repeat(safeWidth - 2) + "┤")
 
         when (activeView) {
-            ActiveView.SHORTCUTS -> renderShortcuts(lines, selectedIndex, innerWidth)
+            ActiveView.SHORTCUTS -> renderShortcuts(lines, selectedIndex, innerWidth, room)
             ActiveView.COMMANDS -> renderCommands(lines, selectedIndex, innerWidth, isLeafExpanded)
-            ActiveView.GENERAL_INFO -> renderGeneralInfo(lines, innerWidth, project, conversationHash, version, branch, provider)
+            ActiveView.GENERAL_INFO -> renderGeneralInfo(lines, innerWidth, facts)
         }
 
         lines.add("╰" + "─".repeat(safeWidth - 2) + "╯")
@@ -68,7 +67,7 @@ class QuestionMarkModalRenderer(
     }
 
     fun renderCategoryDefinitions(categoryQuery: String = "", selectedIndex: Int = 0, width: Int = 80): List<String> {
-        val safeWidth = width.coerceAtLeast(50)
+        val safeWidth = width.coerceAtLeast(MINIMUM_CELLS)
         val innerWidth = safeWidth - 4
         val lines = mutableListOf<String>()
 
@@ -76,7 +75,7 @@ class QuestionMarkModalRenderer(
         lines.add(renderBoxHeader(title, safeWidth))
 
         val nav = "Keyboard: ↑/↓ Navigate  enter Step into  esc Return"
-        lines.add("│ " + theme.paint(Role.TEXT_MUTED, nav.padEnd(innerWidth)) + " │")
+        lines.add(row(theme.paint(Role.TEXT_MUTED, nav), innerWidth))
         lines.add("├" + "─".repeat(safeWidth - 2) + "┤")
 
         val nodes = taxonomy.stepInto(listOf(categoryQuery).filter { it.isNotBlank() })
@@ -89,8 +88,7 @@ class QuestionMarkModalRenderer(
                 val actionsCount = "[${node.children.size} actions]"
                 val desc = "${node.description} $actionsCount"
                 val descStyled = if (isSelected) theme.strong(desc) else theme.subdued(desc)
-                val row = "$cursor$catStyled $descStyled"
-                lines.add("│ " + TerminalText.ellipsize(row, innerWidth).padEnd(innerWidth) + " │")
+                lines.add(row("$cursor$catStyled $descStyled", innerWidth))
             }
         } else {
             nodes.forEachIndexed { index, node ->
@@ -99,8 +97,7 @@ class QuestionMarkModalRenderer(
                 val tokStyled = if (isSelected) theme.paint(Role.ACCENT_FOCUS, node.token.padEnd(16)) else theme.paint(Role.TEXT_PRIMARY, node.token.padEnd(16))
                 val desc = node.leafResolution ?: node.description
                 val descStyled = if (isSelected) theme.strong(desc) else theme.subdued(desc)
-                val row = "$cursor$tokStyled $descStyled"
-                lines.add("│ " + TerminalText.ellipsize(row, innerWidth).padEnd(innerWidth) + " │")
+                lines.add(row("$cursor$tokStyled $descStyled", innerWidth))
             }
         }
 
@@ -108,50 +105,90 @@ class QuestionMarkModalRenderer(
         return lines
     }
 
-    private fun renderShortcuts(lines: MutableList<String>, selectedIndex: Int, innerWidth: Int) {
-        val shortcuts = listOf(
-            "alt+m" to "Send with opposite Queued Messages setting",
-            "alt+v, ctrl+v" to "Paste image/video/text from clipboard",
-            "ctrl+_, ctrl+shift+-" to "Undo last prompt buffer modification",
-            "ctrl+c, esc" to "Dismiss modal / cancel active pipeline",
-            "ctrl+d" to "Exit CLI cleanly",
-            "ctrl+end" to "Jump transcript viewport to bottom",
-            "ctrl+g" to "Open active prompt buffer in external \$EDITOR",
-            "ctrl+home" to "Jump transcript viewport to top",
-            "ctrl+k" to "Fast-path approve active proposal or gate",
-            "ctrl+l" to "Clear CLI screen buffer",
-            "ctrl+o" to "Toggle trajectory and thinking view",
-            "ctrl+r" to "Open interactive artifact review",
-            "ctrl+shift+z" to "Redo undone prompt buffer modification",
-            "ctrl+y" to "Yank text from kill ring into buffer",
-            "ctrl+z" to "Suspend CLI process to background",
-            "down" to "Move down in active lists",
-            "enter" to "Send message or confirm selection",
-            "f2" to "Rename active tab or workspace",
-            "f4" to "Delete active item",
-            "f5 / #F12" to "Start voice dictation input",
-            "left" to "Move left / Previous tab",
-            "pgdown" to "Page down transcript",
-            "pgup" to "Page up transcript",
-            "right" to "Move right / Next tab / Expand doc",
-            "shift+down" to "Scroll transcript down half page",
-            "shift+tab" to "Cycle mode (ASK, CODE, ARCHITECT)",
-            "shift+up" to "Scroll transcript up half page",
-            "shift/alt+click" to "Select and copy terminal text",
-            "tab" to "Cycle focus or complete selection",
-            "up" to "Move up in active lists"
-        )
+    /** How many rows the category window has to choose from. */
+    val categories: Int get() = taxonomy.root.size
 
-        shortcuts.take(16).forEachIndexed { index, (keys, action) ->
+    /** How many rows [view] has to choose from. */
+    fun choices(view: ActiveView): Int = when (view) {
+        ActiveView.SHORTCUTS -> shortcuts.size
+        ActiveView.COMMANDS -> commands.size
+        ActiveView.GENERAL_INFO -> 0
+    }
+
+    /** The command in row [index], in the order the rows are drawn. */
+    fun commandAt(index: Int): String? = mostUsedHeaderRenderer.drawnOrder(commands).getOrNull(index)
+
+    private fun renderShortcuts(lines: MutableList<String>, selectedIndex: Int, innerWidth: Int, room: Int) {
+        val first = (selectedIndex - room + 1).coerceIn(0, (shortcuts.size - room).coerceAtLeast(0))
+        val shown = shortcuts.withIndex().drop(first).take(room)
+        shown.forEach { (index, shortcut) ->
+            val (keys, action) = shortcut
             val prefix = if (index == selectedIndex) "❯ " else "  "
-            val keyStyled = theme.paint(Role.ACCENT_FOCUS, keys.padEnd(24))
+            val keyStyled = theme.paint(Role.ACCENT_FOCUS, keys.padEnd(KEY_CELLS))
             val actStyled = if (index == selectedIndex) theme.paint(Role.TEXT_PRIMARY, action) else theme.subdued(action)
-            val row = "$prefix$keyStyled $actStyled"
-            lines.add("│ " + TerminalText.ellipsize(row, innerWidth).padEnd(innerWidth) + " │")
+            lines.add(row("$prefix$keyStyled $actStyled", innerWidth))
+        }
+        if (shown.size < shortcuts.size) {
+            lines.add(row(theme.subdued("  ${first + 1}-${first + shown.size} of ${shortcuts.size}, ↑/↓ for the rest"), innerWidth))
         }
     }
 
     private fun renderCommands(lines: MutableList<String>, selectedIndex: Int, innerWidth: Int, isLeafExpanded: Boolean = false) {
+        val rendered = mostUsedHeaderRenderer.render(commands, selectedIndex, innerWidth)
+        rendered.forEach { rLine ->
+            lines.add(row(rLine, innerWidth))
+        }
+
+        val selectedCmd = commandAt(selectedIndex)
+        if (isLeafExpanded && selectedCmd != null) {
+            val leaf = atropos.cli.help.CommandLeafRegistry.getOrDefault(selectedCmd, commands.toMap().getValue(selectedCmd))
+            val leafLines = atropos.cli.help.CommandLeafRegistry.render(leaf, isExpanded = true, theme = theme, width = innerWidth)
+            leafLines.forEach { lLine ->
+                lines.add(row(lLine, innerWidth))
+            }
+        }
+    }
+
+    private fun renderGeneralInfo(lines: MutableList<String>, innerWidth: Int, facts: SessionFacts) {
+        val infoItems = listOf(
+            "Project" to facts.project,
+            "Branch" to facts.branch,
+            "Engine Version" to facts.version,
+            "Active Provider" to facts.provider,
+            "Agent Mode" to facts.agentMode,
+            "Hardware Arch" to System.getProperty("os.arch"),
+            "Operating System" to System.getProperty("os.name")
+        )
+
+        infoItems.forEach { (label, value) ->
+            val labelStyled = theme.paint(Role.TEXT_MUTED, label.padEnd(KEY_CELLS))
+            val valueStyled = theme.paint(Role.TEXT_PRIMARY, value ?: SessionFacts.UNMEASURED)
+            lines.add(row("$labelStyled : $valueStyled", innerWidth))
+        }
+    }
+
+    private fun row(text: String, innerWidth: Int): String =
+        "│ " + TerminalText.padEnd(TerminalText.ellipsize(text, innerWidth), innerWidth) + " │"
+
+    private fun renderBoxHeader(title: String, width: Int): String {
+        val cleanTitle = TerminalText.ellipsize(" $title ", width - 4)
+        val rem = (width - cleanTitle.length - 2).coerceAtLeast(2)
+        val left = rem / 2
+        val right = rem - left
+        return "╭" + "─".repeat(left) + cleanTitle + "─".repeat(right) + "╮"
+    }
+
+    private companion object {
+        const val MINIMUM_CELLS = 24
+        const val KEY_CELLS = 16
+
+        val shortcuts: List<Pair<String, String>> = run {
+            val working = KeyboardLegend.all().flatMap { (_, bindings) -> bindings }
+            val keys = working.flatMap { it.keys.split(" ") }.toSet()
+            working.map { it.keys to it.action } +
+                KeybindingManager.CANONICAL_SHORTCUTS.filter { it.key !in keys }.map { it.key to "Not built yet: ${it.description}" }
+        }
+
         val commands = listOf(
             "/agent" to "Autonomous agent lifecycle and parallel dispatch",
             "/repo" to "CAS-backed repository inspection and atomic mutation",
@@ -171,55 +208,5 @@ class QuestionMarkModalRenderer(
             "/map" to "List the packages and names the Kotlin source declares",
             "/lint" to "Check tracked files against the architecture rules"
         )
-
-        val rendered = mostUsedHeaderRenderer.render(commands, selectedIndex, innerWidth)
-        rendered.forEach { rLine ->
-            lines.add("│ " + TerminalText.ellipsize(rLine, innerWidth).padEnd(innerWidth) + " │")
-        }
-
-        if (isLeafExpanded && selectedIndex in commands.indices) {
-            val selectedCmd = commands[selectedIndex].first
-            val leaf = atropos.cli.help.CommandLeafRegistry.getOrDefault(selectedCmd, commands[selectedIndex].second)
-            val leafLines = atropos.cli.help.CommandLeafRegistry.render(leaf, isExpanded = true, theme = theme, width = innerWidth)
-            leafLines.forEach { lLine ->
-                lines.add("│ " + TerminalText.ellipsize(lLine, innerWidth).padEnd(innerWidth) + " │")
-            }
-        }
-    }
-
-    private fun renderGeneralInfo(
-        lines: MutableList<String>,
-        innerWidth: Int,
-        project: String,
-        conversationHash: String,
-        version: String,
-        branch: String,
-        provider: String
-    ) {
-        val infoItems = listOf(
-            "Project" to project,
-            "Branch" to branch,
-            "Engine Version" to "v$version (DHE_ADAM)",
-            "Active Provider" to provider,
-            "Conversation Hash" to conversationHash,
-            "Hardware Arch" to System.getProperty("os.arch"),
-            "Operating System" to System.getProperty("os.name"),
-            "Mediation Invariant" to "Cap(P_theta) ∩ Cap(A_write) = ∅ (ENFORCED)"
-        )
-
-        infoItems.forEach { (label, value) ->
-            val labelStyled = theme.paint(Role.TEXT_MUTED, label.padEnd(24))
-            val valueStyled = theme.paint(Role.TEXT_PRIMARY, value)
-            val row = "$labelStyled : $valueStyled"
-            lines.add("│ " + TerminalText.ellipsize(row, innerWidth).padEnd(innerWidth) + " │")
-        }
-    }
-
-    private fun renderBoxHeader(title: String, width: Int): String {
-        val cleanTitle = " $title "
-        val rem = (width - cleanTitle.length - 2).coerceAtLeast(2)
-        val left = rem / 2
-        val right = rem - left
-        return "╭" + "─".repeat(left) + cleanTitle + "─".repeat(right) + "╮"
     }
 }

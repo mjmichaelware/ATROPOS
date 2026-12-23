@@ -255,6 +255,8 @@ data class ProjectLanguageLayout(
                 ),
                 verify = "#!/usr/bin/env sh\nset -eu\ncommand -v python3 >/dev/null 2>&1 || " +
                     "{ printf '%s\\n' 'python3 is required' >&2; exit 1; }\n" +
+                    "# Python's cache takes a file changed within the same second, to the same length, for the old one.\n" +
+                    "export PYTHONDONTWRITEBYTECODE=1\n" +
                     "# Tests are unittest.TestCase classes, so they run with and without pytest.\n" +
                     "if python3 -c 'import pytest' >/dev/null 2>&1; then\npython3 -m pytest tests -q\nelse\n" +
                     tested("python3 -m unittest discover -s tests", "Ran [1-9]") + "fi\n" +
