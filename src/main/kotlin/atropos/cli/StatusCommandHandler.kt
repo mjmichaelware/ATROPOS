@@ -78,7 +78,7 @@ class StatusCommandHandler(
             "ci", "queue" -> uiEngine.renderBlock(StatusCiRenderer().render(uiEngine.viewportWidth))
             "assets" -> uiEngine.renderBlock(StatusAssetsRenderer().render(uiEngine.viewportWidth))
             "paid" -> uiEngine.renderBlock(StatusPaidEmergencyRenderer().render(uiEngine.viewportWidth))
-            "factory" -> uiEngine.renderBlock(AppFactoryPlanRenderer().renderStatusList(uiEngine.viewportWidth))
+            "factory" -> uiEngine.renderBlock(AppFactoryPlanRenderer().renderStatusList())
             "security" -> uiEngine.renderNotice(StatusSecurityRenderer().render())
             "tests" -> uiEngine.renderNotice(TestMatrixRenderer().render())
             "ops" -> uiEngine.renderNotice(StatusOpsRenderer().render())

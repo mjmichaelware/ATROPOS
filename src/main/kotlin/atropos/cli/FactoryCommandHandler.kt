@@ -50,7 +50,7 @@ class FactoryCommandHandler(
 
     fun execute(tokens: List<String>): RouterOutcome {
         when (tokens.getOrNull(1)?.lowercase()) {
-            null, "status" -> uiEngine.renderBlock(renderer.renderStatusList(uiEngine.viewportWidth))
+            null, "status" -> uiEngine.renderBlock(renderer.renderStatusList(repoRoot))
             "plan" -> renderPlan(tokens.drop(2))
             "run" -> renderRun(tokens.drop(2))
             "resume" -> renderResume(tokens.drop(2))

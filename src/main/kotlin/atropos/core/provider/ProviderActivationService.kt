@@ -208,7 +208,7 @@ class ProviderActivationService(
                 )
                 ProviderActivationState.VERIFIED
             }
-            is ProviderCallResult.LocalOnly -> ProviderActivationState.READY
+            is ProviderCallResult.LocalOnly -> ProviderActivationState.DRY_RUN_CAPABLE
             is ProviderCallResult.Queued -> ProviderActivationState.DEGRADED
             is ProviderCallResult.Failure -> {
                 quotaLedger.recordFailure(descriptor.id, result.failure)

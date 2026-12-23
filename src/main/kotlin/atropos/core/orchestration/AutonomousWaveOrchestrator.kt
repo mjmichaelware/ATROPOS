@@ -334,6 +334,7 @@ class AutonomousWaveOrchestrator(
             dagId = createdDag.id,
             snapshot = finalSnapshot,
             freeze = freeze,
+            lastGoodCommit = result.gitCommit,
             evidencePath = result.evidencePaths.firstOrNull()
         )
 
@@ -423,6 +424,7 @@ class AutonomousWaveOrchestrator(
             dagId = dagId,
             snapshot = finalSnapshot,
             freeze = freeze,
+            lastGoodCommit = result.gitCommit,
             evidencePath = result.evidencePaths.firstOrNull()
         )
         return result
