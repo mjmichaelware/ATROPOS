@@ -18,7 +18,7 @@ class WavePassagePlacer(private val model: WaveModel) {
             .map { Triple(it.groupValues[1].toIntOrNull(), it.groupValues[2].split(',').map { path -> path.trim(' ', '`') }, it.groupValues[3].trim()) }
             .filter { it.first in open }.toList()
 
-        val reasons = lines.filter { it.second.single().equals("none", ignoreCase = true) }.associate { it.first!! to it.third }
+        val reasons = lines.filter { it.second.singleOrNull().equals("none", ignoreCase = true) }.associate { it.first!! to it.third }
         val files = plan.files.map { file ->
             val own = lines.filter { file.path in it.second }.mapNotNull { it.first }
             file.copy(passages = (file.passages + own).toSortedSet())
