@@ -33,7 +33,8 @@ class CommandSecondaryDispatcher(
     private val currentProviderName: () -> String,
     private val copyLastResponse: () -> String,
     private val handleInput: (String) -> RouterOutcome,
-    private val handleSingleInput: (String) -> RouterOutcome
+    private val handleSingleInput: (String) -> RouterOutcome,
+    private val startGoal: (String) -> Unit
 ) {
     private val securityCommand = SecurityCommandHandler(uiEngine)
     private val keysCommand = KeysCommandHandler(uiEngine)
@@ -88,8 +89,8 @@ class CommandSecondaryDispatcher(
         else -> "saved $key = ${config.get(key)}, but nothing in ATROPOS uses this setting yet"
     }
 
-    /** @param typed the line as it was typed; [original] has the mentioned documents in it. */
-    fun dispatch(verb: String, tokens: List<String>, original: String, typed: String): RouterOutcome? = when (verb) {
+    /** @param tokens the words of the line, with the mentioned documents in them. */
+    fun dispatch(verb: String, tokens: List<String>): RouterOutcome? = when (verb) {
         "/pipeline" -> {
             uiEngine.renderBlock(pipelineHelpRenderer.render(uiEngine.viewportWidth))
             RouterOutcome.CONTINUE
@@ -127,7 +128,7 @@ class CommandSecondaryDispatcher(
             }
         }
 
-        "/ps" -> sideConversation.ask(original.trim().removePrefix("/ps").trim())
+        "/ps" -> sideConversation.ask(tokens.drop(1).joinToString(" "))
 
         "/shortcuts", "/keys-help" -> {
             uiEngine.renderBlock(shortcutsRenderer.render(uiEngine.viewportWidth))
@@ -288,12 +289,13 @@ class CommandSecondaryDispatcher(
         "/architect", "/compact", "/batch", "/simplify" -> unbuilt(verb)
 
         "/goal" -> {
-            val goalText = typed.trim().substringAfter(' ', "").trim()
+            val goalText = tokens.drop(1).joinToString(" ")
             if (goalText.isBlank()) {
                 uiEngine.renderNotice("usage: /goal <target description>")
                 RouterOutcome.CONTINUE
             } else {
-                handleSingleInput("/agent self-host start $goalText")
+                startGoal(goalText)
+                RouterOutcome.CONTINUE
             }
         }
 

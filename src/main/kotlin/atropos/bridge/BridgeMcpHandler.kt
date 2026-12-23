@@ -39,11 +39,15 @@ internal class BridgeMcpHandler(
             .split(',')
             .map(String::trim)
             .filter(String::isNotBlank)
-        val operation = value(request, "operation").trim().ifBlank { tool }
         if (callerId.isBlank() || paths.isEmpty()) {
             return HttpResponse.badRequest(
                 "MCP call needs 'callerId' and a comma-separated 'paths' territory.",
                 "POST /v1/mcp/call?server=<name>&tool=<tool>&callerId=<id>&paths=<path>"
+            )
+        }
+        if (callerId == McpHostManager.OWNER) {
+            return HttpResponse.refusal(
+                403, "reserved-caller", "'$callerId' names the person at this machine, not a client of the bridge.", "Use a callerId of your own."
             )
         }
         // The bound host owns the execution admission for /call.  Judging here
@@ -57,7 +61,6 @@ internal class BridgeMcpHandler(
                 toolName = tool,
                 argumentsJson = value(request, "arguments").ifBlank { "{}" },
                 callerId = callerId,
-                operation = operation,
                 territoryPaths = paths
             )
             HttpResponse.json(

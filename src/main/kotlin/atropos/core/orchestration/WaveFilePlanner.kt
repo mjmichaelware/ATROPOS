@@ -54,7 +54,7 @@ class WaveFilePlanner(private val model: WaveModel) {
         appendLine()
         appendLine("Answer only with lines of these two forms:")
         appendLine("FILE | path | purpose, precise enough to write the file from | needs: paths that must be written first | for: passage numbers")
-        appendLine("NONE | passage numbers | why they ask for nothing to be built")
+        appendLine("NONE | passage numbers | ${WaveFilePlan.REASON}")
         appendLine()
         appendLine("Rules:")
         appendLine("- Every passage below is named in at least one line. Read its meaning, not its words: a wish told as a story counts.")

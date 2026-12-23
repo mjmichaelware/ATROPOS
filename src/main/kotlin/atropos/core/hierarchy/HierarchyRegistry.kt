@@ -97,7 +97,11 @@ class HierarchyRegistry {
         if (territoryRefusal != null) return HierarchyDispatchResult.Refused(territoryRefusal)
 
         // SD7-T2-010 & Invariant: ∀i≠j, Footprint(W_i) ∩ Footprint(W_j) = ∅
-        val otherActiveAgents = agents.filter { it.id != assignee.id && it.status in setOf(AgentStatus.ASSIGNED, AgentStatus.WORKING) }
+        // The territory of everyone above the assignee contains the assignee's; that is delegation, not a collision.
+        val superiors = escalationPath(parent.id)
+        val otherActiveAgents = agents.filter {
+            it.id != assignee.id && it.id !in superiors && it.status in setOf(AgentStatus.ASSIGNED, AgentStatus.WORKING)
+        }
         for (other in otherActiveAgents) {
             val otherTerritories = other.territoryId?.split(",")?.map { it.trim().trimEnd('/') }?.filter { it.isNotBlank() } ?: emptyList()
             for (child in contract.territory.map { it.trim().trimEnd('/') }) {

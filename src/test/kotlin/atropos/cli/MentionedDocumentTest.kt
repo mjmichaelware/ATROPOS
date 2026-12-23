@@ -70,6 +70,15 @@ class MentionedDocumentTest {
     private fun write(name: String, text: String) = Files.writeString(root.resolve(name), text)
 
     @Test
+    fun `a document written out in the command itself is built from as it is`() {
+        val document = "Say \"lines: N\".\n/exit\n  - it's 'one\n"
+        router.handleCommand("/" + CommandLexer.line(listOf("factory", "run", document)))
+        router.handleInput("/factory run Say \"lines: N\".\n\n  - it's 'one")
+        assertEquals(listOf(document, "Say \"lines: N\".\n\n  - it's 'one"), built)
+        assertEquals("", errors.toString())
+    }
+
+    @Test
     fun `a build gets the document exactly as it is in the file`() {
         write("spec.md", spec)
         write("other.md", "SOMETHING ELSE")

@@ -7,7 +7,12 @@ sealed class LexResult {
 }
 
 object CommandLexer {
-    fun lex(input: String): LexResult {
+    /** One line that [lex] takes apart into exactly these [words] again. The first is a command and stays as it is. */
+    fun line(words: List<String>): String =
+        (words.take(1) + words.drop(1).map { if (it.isEmpty() || it.any(::isSpecial)) quote(it) else it }).joinToString(" ")
+
+    /** @param ownWordsFollow tells of the words so far whether the rest of the line is one text, taken as it is. */
+    fun lex(input: String, ownWordsFollow: (List<String>) -> Boolean = { false }): LexResult {
         val tokens = mutableListOf<String>()
         val token = StringBuilder()
         var quote: Char? = null
@@ -37,6 +42,7 @@ object CommandLexer {
                             tokens += token.toString()
                             token.clear()
                             started = false
+                            if (ownWordsFollow(tokens)) return LexResult.Success(tokens + ownWords(input.substring(index)))
                         }
                     }
                     (ch == '\'' || ch == '"') && (!started || token.isEmpty()) -> {
@@ -62,4 +68,23 @@ object CommandLexer {
         if (started) tokens += token.toString()
         return LexResult.Success(tokens)
     }
+
+    /** The text as it stands, or what is inside its quotation marks when they enclose all of it. */
+    private fun ownWords(rest: String): List<String> {
+        val text = rest.trim()
+        if (text.isEmpty()) return emptyList()
+        val enclosed = text.first() in "\"'" && closing(text) == text.lastIndex
+        return if (enclosed) (lex(text) as LexResult.Success).tokens else listOf(text)
+    }
+
+    /** Where the quotation that opens [text] ends. */
+    private fun closing(text: String): Int {
+        var index = 1
+        while (index < text.length && text[index] != text[0]) index += if (text[index] == '\\' && text[0] == '"') 2 else 1
+        return index
+    }
+
+    private fun isSpecial(ch: Char) = ch.isWhitespace() || ch in "\"'\\"
+
+    private fun quote(word: String) = "\"" + word.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }

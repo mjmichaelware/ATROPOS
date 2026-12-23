@@ -28,6 +28,9 @@ object CommandWords {
         return (alias?.let { listOf(it.keyword) + named.drop(1) } ?: named) + words.drop(1)
     }
 
+    /** The words of [line] when it is a sentence, where a quotation mark may stay open; null when it is a command. */
+    fun ofSentence(line: String): List<String>? = line.split(Regex("\\s+")).filter(String::isNotEmpty).takeIf(::isSentence)
+
     private fun isSentence(words: List<String>) = words.size > 1 && !expanded(words.first()).startsWith("/")
 
     private fun expanded(word: String): String = NumberSignMacroEngine().resolveMacro(word) ?: word

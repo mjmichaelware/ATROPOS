@@ -223,7 +223,6 @@ class McpHostManagerTest {
             manager.callTool(
                 serverName = "memory-local",
                 toolName = "write",
-                operation = "write",
                 territoryPaths = listOf(".atropos/governance/ledger.tsv")
             )
         }.exceptionOrNull()
@@ -244,6 +243,22 @@ class McpHostManagerTest {
         val failure = runCatching { McpHostManager(root).callTool("local", "write") }.exceptionOrNull()
         assertTrue(failure?.message?.contains("territory bridge") == true)
         assertTrue(!Files.exists(marker))
+    }
+
+    @Test
+    fun a_tool_may_be_called_once_the_entry_of_its_server_names_it() {
+        val root = Files.createTempDirectory("mcp-named-tool")
+        fun refusal(tools: String, tool: String): String {
+            Files.writeString(
+                root.resolve("mcp.json"),
+                """{"servers":[{"name":"local","command":"tool","enabled":true,"community":false,"tools":[$tools]}]}"""
+            )
+            // The next thing asked after the permission is the health of the server.
+            return runCatching { McpHostManager(root, probe = { McpHealth.UNHEALTHY }).callTool("local", tool) }.exceptionOrNull()?.message.orEmpty()
+        }
+        assertTrue(refusal("", "add").let { "territory bridge" in it && "\"tools\": [\"add\"]" in it })
+        assertTrue("territory bridge" in refusal("\"add\"", "remove"))
+        assertTrue("is not healthy" in refusal("\"add\"", "add"))
     }
 
     @Test

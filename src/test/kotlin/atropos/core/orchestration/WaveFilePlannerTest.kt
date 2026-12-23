@@ -66,13 +66,26 @@ class WaveFilePlannerTest {
             good.replace("notes.py", "../notes.py") to "not a file inside the project",
             good.replace("notes.py", "verify.sh") to "not a file inside the project",
             good.replace("main.py | the", "app.py | the").replace("needs: main.py", "needs: app.py") to "'main.py' is missing",
-            good.replace("for: 1, 2", "for: some") to "does not follow the format"
+            good.replace("for: 1, 2", "for: some") to "does not follow the format",
+            good.replace(" | needs: notes.py | for: 1, 2", "") to "a FILE line has five parts",
+            good.replace("tells about the person", WaveFilePlan.REASON) to "passages 3 are set aside without a reason"
         ).forEach { (answer, reason) ->
             asked.clear()
             assertContains(assertFailsWith<IllegalStateException>(answer) { nodes(answer) }.message.orEmpty(), reason)
             assertEquals(WaveFilePlanner.TRIES, asked.size)
         }
         assertFalse(Files.exists(project.resolve(".atropos/plan")))
+    }
+
+    @Test
+    fun `a plan in a slightly different hand is the same plan`() {
+        val other = """
+            - FILE | `notes.py` | stores and finds notes | for: [1-2]
+            - FILE | main.py | the command line | needs: [notes.py] | [1, 2]
+            - FILE | tests/test_main.py | tests keeping and searching | `main.py` | for: 1 - 2
+            - NONE | [3] | tells about the person
+        """.trimIndent()
+        assertEquals(WaveFilePlan.parse(good), WaveFilePlan.parse(other))
     }
 
     @Test

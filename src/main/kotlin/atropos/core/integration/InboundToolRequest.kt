@@ -46,11 +46,12 @@ class InboundToolBridge(
     private val allowedOperations: Set<String>,
     private val networkPermitted: Boolean = false
 ) {
-    fun admit(request: InboundToolRequest): InboundAdmission {
+    /** @param named operations the owner has allowed by name for whoever is asked, besides the general ones. */
+    fun admit(request: InboundToolRequest, named: Set<String> = emptySet()): InboundAdmission {
         if (request.callerId.isBlank()) {
             return InboundAdmission.Refused("an inbound request must identify its caller")
         }
-        if (request.operation !in allowedOperations) {
+        if (request.operation !in allowedOperations && request.operation !in named) {
             return InboundAdmission.Refused(
                 "'${request.operation}' is not exposed to ${request.source.name.lowercase()} callers"
             )
@@ -96,8 +97,8 @@ class InboundActionProposalBridge(
     private val gate: (ActionProposal) -> AgencyDecision = BoundedAgencyGate()::evaluate,
     private val redactionFilter: RedactionFilter = RedactionFilter()
 ) {
-    fun judge(request: InboundToolRequest): InboundGateResult {
-        val admitted = admission.admit(request)
+    fun judge(request: InboundToolRequest, named: Set<String> = emptySet()): InboundGateResult {
+        val admitted = admission.admit(request, named)
         if (admitted is InboundAdmission.Refused) {
             return InboundGateResult.Refused(admitted.reason)
         }
@@ -127,10 +128,11 @@ class McpTerritoryBridge(
 ) {
     private val bridge = InboundActionProposalBridge(InboundToolBridge(allowedOperations, networkPermitted), gate)
 
-    fun judge(request: InboundToolRequest): InboundGateResult =
+    /** @param named the tools the owner has allowed by name for the server that is asked. */
+    fun judge(request: InboundToolRequest, named: Set<String> = emptySet()): InboundGateResult =
         if (request.source != InboundSource.MCP) {
             InboundGateResult.Refused("MCP bridge accepts MCP requests only")
-        } else bridge.judge(request)
+        } else bridge.judge(request, named)
 }
 
 /** Computer-use is a proposal adapter; the target surface and grant are mandatory. */

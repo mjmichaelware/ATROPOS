@@ -71,7 +71,8 @@ internal object McpConfigParser {
                 community = booleanMember(objectText, "community") ?: true,
                 url = url,
                 environment = environment,
-                headers = headers
+                headers = headers,
+                tools = rawMember(objectText, "tools")?.let(::stringValues).orEmpty().toSet()
             )
         }
         require(servers.map { it.name }.toSet().size == servers.size) {

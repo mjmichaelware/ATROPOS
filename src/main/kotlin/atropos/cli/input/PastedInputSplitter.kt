@@ -40,7 +40,7 @@ package atropos.cli.input
  * ```
  *
  * is one command whose argument spans two lines, because `Today` is not a
- * command family.
+ * command family. The argument keeps its line breaks.
  */
 object PastedInputSplitter {
 
@@ -54,24 +54,16 @@ object PastedInputSplitter {
     ): List<String> {
         if (!input.contains('\n')) return listOf(input)
 
-        val lines = input.lines()
-        val commands = mutableListOf<StringBuilder>()
-
-        for (line in lines) {
+        val commands = mutableListOf<MutableList<String>>()
+        for (line in input.lines()) {
             val trimmed = line.trim()
-            if (trimmed.isEmpty()) continue
-
-            if (startsCommand(trimmed, families) || commands.isEmpty()) {
-                commands += StringBuilder(trimmed)
-            } else {
-                // Joined with a space rather than a newline: the lexer would
-                // treat either the same, and a space keeps the echoed command
-                // readable on one line.
-                commands.last().append(' ').append(trimmed)
+            when {
+                trimmed.isNotEmpty() && (commands.isEmpty() || startsCommand(trimmed, families)) -> commands += mutableListOf(trimmed)
+                // Kept as it is: in a document, line breaks and indentation carry meaning.
+                else -> commands.lastOrNull()?.add(line)
             }
         }
-
-        return commands.map { it.toString() }.filter { it.isNotBlank() }.ifEmpty { listOf(input) }
+        return commands.map { it.joinToString("\n").trim() }.ifEmpty { listOf(input) }
     }
 
     /**

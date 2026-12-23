@@ -133,6 +133,24 @@ class BridgeMcpHandlerTest {
     }
 
     @Test
+    fun `a client can neither pass for the owner nor call one tool under the name of another`() {
+        val root = Files.createTempDirectory("bridge-mcp-names")
+        Files.writeString(
+            root.resolve("mcp.json"), """{"servers":[{"name":"local","command":"tool","enabled":true,"community":false}]}"""
+        )
+        val handler = BridgeMcpHandler(host = McpHostManager(root))
+        fun call(vararg more: Pair<String, String>) = handler.call(
+            HttpRequest("POST", "/v1/mcp/call", mapOf("server" to "local", "paths" to "src/main") + more, emptyMap(), "")
+        )
+        val posing = call("tool" to "inspect", "callerId" to McpHostManager.OWNER)
+        assertEquals(403, posing.status)
+        assertTrue("reserved-caller" in posing.body, posing.body)
+        val renamed = call("tool" to "write", "operation" to "inspect", "callerId" to "client")
+        assertEquals(403, renamed.status)
+        assertTrue("'write' is not exposed" in renamed.body, renamed.body)
+    }
+
+    @Test
     fun `BridgeMcpHandler reads bounded call identity from a form body`() {
         val root = Files.createTempDirectory("bridge-mcp-body")
         val handler = BridgeMcpHandler(host = McpHostManager(root))

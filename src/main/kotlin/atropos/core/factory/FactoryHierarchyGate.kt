@@ -53,7 +53,9 @@ class FactoryHierarchyGate(
         val managerId = "factory-manager-$projectId"
         val specialistId = "factory-specialist-$projectId"
         val workerId = "factory-worker-$projectId"
-        val taskId = "factory-task-$projectId"
+        // The same project can be tried again, and every try is a task of its own.
+        val attempt = 1 + registry.taskHistory().count { it.contract.assigneeId == directorId }
+        val taskId = "factory-task-$projectId-$attempt"
         registry.register(AgentRecord(ownerId, "factory owner", HierarchyRole.HUMAN_OWNER, territoryId = "root"))
         registry.register(
             AgentRecord(
@@ -239,6 +241,11 @@ class FactoryHierarchyLease(
             }
             throw failure
         }
+    }
+
+    /** The work is there, but nobody independent has looked at it, so it is set aside and not called complete. */
+    fun awaitAudit(reason: String) {
+        taskIds.asReversed().forEach { taskId -> registry.blockTask(taskId, reason) }
     }
 
     fun fail(reason: String) {

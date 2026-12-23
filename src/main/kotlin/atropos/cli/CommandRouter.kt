@@ -102,7 +102,8 @@ class CommandRouter(
         currentProviderName = { currentProviderName },
         copyLastResponse = promptSupport::copyLastResponse,
         handleInput = ::handleInput,
-        handleSingleInput = ::handleSingleInput
+        handleSingleInput = ::handleSingleInput,
+        startGoal = { promptSupport.selfHostAlias(listOf("/self-host", "start", it)) }
     )
 
     private val ingestTerritory = atropos.core.ingest.IngestTerritory(
@@ -179,7 +180,7 @@ class CommandRouter(
     fun isExitCommand(input: String): Boolean =
         input.trim().lowercase() in EXIT_COMMANDS
 
-    internal fun lex(input: String): LexResult = CommandLexer.lex(input)
+    internal fun lex(input: String): LexResult = CommandLexer.lex(input, atropos.cli.input.OwnWords::follow)
 
     fun handleInput(input: String): RouterOutcome {
         if (input.isBlank()) return RouterOutcome.CONTINUE
@@ -194,6 +195,9 @@ class CommandRouter(
         }
         return handleSingleInput(pasted.single())
     }
+
+    /** Runs one command that is known to be one, such as the arguments of the program: no line in it starts another. */
+    fun handleCommand(command: String): RouterOutcome = handleSingleInput(command)
 
     private fun handleSingleInput(input: String, confirmed: Boolean = false): RouterOutcome {
         if (input.isBlank()) return RouterOutcome.CONTINUE
@@ -234,14 +238,15 @@ class CommandRouter(
         if (promptSupport.looksLikeShellPipeline(input)) {
             return promptSupport.handlePipedInput(input)
         }
-        return when (val result = lex(input)) {
-            is LexResult.Error -> {
+        val words = when (val result = lex(input)) {
+            is LexResult.Success -> result.tokens
+            is LexResult.Error -> atropos.cli.input.CommandWords.ofSentence(input) ?: run {
                 uiEngine.renderError("lex: ${result.message}")
-                RouterOutcome.CONTINUE
+                return RouterOutcome.CONTINUE
             }
-            is LexResult.Success -> failureBoundary.guard(result.tokens.firstOrNull() ?: "command") {
-                route(input, atropos.cli.input.CommandWords.canonical(result.tokens), confirmed)
-            }
+        }
+        return failureBoundary.guard(words.firstOrNull() ?: "command") {
+            route(input, atropos.cli.input.CommandWords.canonical(words), confirmed)
         }
     }
 
@@ -282,7 +287,7 @@ class CommandRouter(
             return RouterOutcome.CONTINUE
         }
 
-        secondaryDispatcher.dispatch(first, routedTokens, original, typed)?.let { return it }
+        secondaryDispatcher.dispatch(first, routedTokens)?.let { return it }
 
         return when (first) {
             "/exit", "/quit", "exit" -> RouterOutcome.EXIT

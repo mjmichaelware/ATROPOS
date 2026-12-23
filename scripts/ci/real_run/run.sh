@@ -28,9 +28,11 @@ says() { grep -qF -- "$1" last.txt; }
 ask help
 check "help prints the commands" says "/factory"
 
-cat > mcp.json <<JSON
-{"mcpServers": {"tally": {"command": "$(command -v python3)", "args": ["$here/tool_server.py"]}}}
-JSON
+server="\"command\": \"$(command -v python3)\", \"args\": [\"$here/tool_server.py\"]"
+echo "{\"mcpServers\": {\"tally\": {$server}}}" > mcp.json
+ask mcp list
+check "a tool server nobody switched on stays off, and says how to switch it on" says '"enabled": true'
+echo "{\"mcpServers\": {\"tally\": {$server, \"enabled\": true, \"community\": false, \"tools\": [\"add\"]}}}" > mcp.json
 ask mcp list
 check "a real tool server is found healthy" says "tally health=healthy"
 ask mcp call tally add '{"a": 19, "b": 23}'

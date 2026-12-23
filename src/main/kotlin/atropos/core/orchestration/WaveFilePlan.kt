@@ -50,6 +50,9 @@ data class WaveFilePlan(
     companion object {
         private const val STORED_AT = ".atropos/plan/files.txt"
 
+        /** What stands in the pattern of a NONE line. Whoever answers with it has given no reason. */
+        const val REASON = "why they ask for nothing to be built"
+
         /** Null when the project was not planned file by file. */
         fun load(project: Path): WaveFilePlan? =
             project.resolve(STORED_AT).takeIf { Files.isRegularFile(it) }?.let { parse(Files.readString(it)) }
@@ -63,22 +66,27 @@ data class WaveFilePlan(
         }
 
         private fun readLine(cells: List<String>): WaveFilePlan? = when {
-            cells.size == 5 && cells[0] == "FILE" -> passages(cells[4].removePrefix("for:"))?.let { passages ->
-                val needs = cells[3].removePrefix("needs:").split(',').map(String::trim)
-                    .filter { it.isNotEmpty() && it != "-" && it.lowercase() != "none" }
-                WaveFilePlan(files = listOf(PlannedFile(cells[1], cells[2], needs, passages)))
-            }
+            cells[0] == "FILE" -> file(cells)
             cells.size == 3 && cells[0] == "NONE" && cells[2].isNotEmpty() -> passages(cells[1])?.let { passages ->
                 WaveFilePlan(nothingToBuild = passages.associateWith { cells[2] })
             }
             else -> null
         }
 
-        /** "1-4, 9" as numbers. Null when any part of it is not a number or a range. */
+        /** A file that needs nothing may leave that part out, as long as the passages are still marked as such. */
+        private fun file(cells: List<String>): WaveFilePlan? {
+            if (cells.size != 5 && !(cells.size == 4 && cells[3].startsWith("for:"))) return null
+            val passages = passages(cells.last().removePrefix("for:")) ?: return null
+            val needs = cells.getOrNull(3).takeIf { cells.size == 5 }.orEmpty().removePrefix("needs:").trim(' ', '[', ']').split(',')
+                .map(String::trim).filter { it.isNotEmpty() && it != "-" && it.lowercase() != "none" }
+            return WaveFilePlan(files = listOf(PlannedFile(cells[1].trim('`'), cells[2], needs.map { it.trim('`') }, passages)))
+        }
+
+        /** "1-4, 9" or "[1-4, 9]" as numbers. Null when any part of it is not a number or a range. */
         private fun passages(text: String): Set<Int>? {
-            val parts = text.split(',').map(String::trim).filter(String::isNotEmpty)
+            val parts = text.trim(' ', '[', ']').split(',').map(String::trim).filter(String::isNotEmpty)
             val ranges = parts.map { part ->
-                val ends = part.split('-').map { it.trim().toIntOrNull() ?: return null }
+                val ends = part.split('-').map { it.trim(' ', '[', ']').toIntOrNull() ?: return null }
                 if (ends.size > 2) return null
                 ends.first()..ends.last()
             }

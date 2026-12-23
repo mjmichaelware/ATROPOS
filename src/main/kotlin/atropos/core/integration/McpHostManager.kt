@@ -40,7 +40,9 @@ data class McpServerConfig(
     val community: Boolean,
     val url: String? = null,
     val environment: Map<String, String> = emptyMap(),
-    val headers: Map<String, String> = emptyMap()
+    val headers: Map<String, String> = emptyMap(),
+    /** The tools of this server that may be called, by the names it gives them. */
+    val tools: Set<String> = emptySet()
 ) {
     val remote: Boolean get() = transport.lowercase() in setOf("http", "sse", "streamable-http")
 }
@@ -70,7 +72,7 @@ class McpHostManager(
     private val territoryBridge: McpTerritoryBridge = McpTerritoryBridge(
         setOf("inspect", "verify", "convert_to_markdown"),
         gate = { proposal ->
-            val policyProposal = if (proposal.actor.identity == "mcp:mcp-cli") proposal.copy(actor = ActionActor.HumanOwner) else proposal
+            val policyProposal = if (proposal.actor.identity == "mcp:$OWNER") proposal.copy(actor = ActionActor.HumanOwner) else proposal
             BoundedAgencyGate().evaluate(policyProposal)
         }
     ),
@@ -97,7 +99,7 @@ class McpHostManager(
         val statuses = load().map { server ->
             when {
             server.name !in allowlist && allowlist.isNotEmpty() -> McpServerStatus(server, McpHealth.UNTESTED, "not in allowlist")
-            !server.enabled -> McpServerStatus(server, McpHealth.UNTESTED, "disabled by default")
+            !server.enabled -> McpServerStatus(server, McpHealth.UNTESTED, "disabled by default; \"enabled\": true in mcp.json switches it on")
             server.community && server.name !in allowlist -> McpServerStatus(server, McpHealth.UNTESTED, "community server requires explicit allowlist, or \"community\": false in mcp.json once you trust it")
             localOnly && server.remote -> McpServerStatus(server, McpHealth.UNTESTED, "remote MCP disabled by localOnly")
             !supportedTransport(server.transport) -> McpServerStatus(server, McpHealth.UNTESTED, "unsupported MCP transport: ${server.transport}")
@@ -118,7 +120,7 @@ class McpHostManager(
     fun search(query: String): List<McpServerConfig> {
         require(query.isNotBlank()) { "MCP search query is required" }
         val gate = territoryBridge.judge(
-            InboundToolRequest(InboundSource.MCP, "mcp-cli", "inspect", listOf("."))
+            InboundToolRequest(InboundSource.MCP, OWNER, "inspect", listOf("."))
         )
         when (gate) {
             is InboundGateResult.Refused -> error("MCP search refused by territory bridge: ${gate.reason}")
@@ -164,8 +166,7 @@ class McpHostManager(
         toolName: String,
         argumentsJson: String = "{}",
         maxResponseBytes: Int = DEFAULT_RESPONSE_BYTES,
-        callerId: String = "mcp-cli",
-        operation: String = toolName,
+        callerId: String = OWNER,
         territoryPaths: List<String> = listOf("."),
         toolBudget: McpToolBudget = McpToolBudget(),
         timeoutSeconds: Long = CALL_SECONDS
@@ -174,20 +175,23 @@ class McpHostManager(
         val boundedArguments = McpConfigParser.requireJsonObject(argumentsJson)
         require(boundedArguments.length <= 32 * 1024) { "MCP tool arguments exceed the bounded request size" }
         require(maxResponseBytes in 1..MAX_RESPONSE_BYTES) { "MCP response limit is outside the bounded range" }
+        val configured = load().firstOrNull { it.name == serverName }
         val gate = territoryBridge.judge(
-            InboundToolRequest(InboundSource.MCP, callerId, operation, territoryPaths)
+            InboundToolRequest(InboundSource.MCP, callerId, toolName, territoryPaths),
+            named = configured?.tools.orEmpty()
         )
         val judged = when (gate) {
-            is InboundGateResult.Refused -> error("MCP tool refused by territory bridge: ${gate.reason}")
+            is InboundGateResult.Refused -> error(
+                "MCP tool refused by territory bridge: ${gate.reason}; a server's entry in mcp.json allows its tools by name, as in \"tools\": [\"$toolName\"]"
+            )
             is InboundGateResult.Judged -> gate
         }
         require(judged.decision.disposition == AgencyDisposition.ALLOWED) {
             "MCP tool refused by policy: ${judged.decision.reason}"
         }
-        val server = load().firstOrNull { it.name == serverName }
-            ?: error("MCP server is not configured: $serverName")
+        val server = configured ?: error("MCP server is not configured: $serverName")
         require(supportedTransport(server.transport)) { "unsupported MCP transport: ${server.transport}" }
-        require(!isMemoryAuthorityMutation(server, operation, territoryPaths)) {
+        require(!isMemoryAuthorityMutation(server, toolName, territoryPaths)) {
             "memory MCP cannot write SourceAuthority or governance ledger paths"
         }
         require(server.enabled) { "MCP server is disabled: $serverName" }
@@ -347,7 +351,7 @@ class McpHostManager(
             "MCP remote request refused: SecretSinkMatrix does not permit network egress"
         }
         val admission = territoryBridge.judge(
-            InboundToolRequest(InboundSource.MCP, "mcp-cli", "inspect", listOf("."))
+            InboundToolRequest(InboundSource.MCP, OWNER, "inspect", listOf("."))
         )
         when (admission) {
             is InboundGateResult.Refused -> error("MCP remote request refused by territory bridge: ${admission.reason}")
@@ -381,6 +385,9 @@ class McpHostManager(
     }
 
     private companion object {
+        /** How the person at this machine is named. Nobody who calls from outside may use it. */
+        const val OWNER = "mcp-cli"
+
         /** The list of tools alone can take a hundred thousand characters. */
         const val DEFAULT_RESPONSE_BYTES = 1024 * 1024
         const val DEFAULT_REMOTE_RESPONSE_BYTES = 16 * 1024 * 1024

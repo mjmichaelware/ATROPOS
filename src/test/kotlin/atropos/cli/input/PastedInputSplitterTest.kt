@@ -50,8 +50,8 @@ class PastedInputSplitterTest {
 
         assertEquals(1, split.size)
         assertEquals(
-            "/self-host run Add narration to the queue path. " +
-                "Today it shows a spinner and nothing else, " +
+            "/self-host run Add narration to the queue path.\n" +
+                "Today it shows a spinner and nothing else,\n" +
                 "which is the same defect the run path had.",
             split.single()
         )
@@ -71,7 +71,7 @@ class PastedInputSplitterTest {
         assertEquals(2, split.size)
         assertEquals("/thinking 2", split[0])
         assertEquals(
-            "/self-host run Add live thinking narration to the agent queue run path. " +
+            "/self-host run Add live thinking narration to the agent queue run path.\n" +
                 "Today /agent queue run next shows a spinner line and then nothing.",
             split[1],
             "a command family mentioned mid-sentence is prose, not a new command"
@@ -95,7 +95,14 @@ class PastedInputSplitterTest {
             families
         )
 
-        assertEquals(listOf("build me a todo app with a dark theme and offline sync"), split)
+        assertEquals(listOf("build me a todo app\nwith a dark theme\nand offline sync"), split)
+    }
+
+    @Test
+    fun `a pasted document keeps its shape`() {
+        val document = "/self-host run # Notes\n\n- keep\n    - find\n\n    x = 1"
+
+        assertEquals(listOf("/status", document), PastedInputSplitter.split("/status\n\n$document\n\n", families))
     }
 
     @Test

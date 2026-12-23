@@ -78,15 +78,6 @@ class AppFactoryRouter(
         atropos.core.provider.ModelDiscoveryEngine.ensureDiscovered()
         val factoryPlan = plan(prompt)
         BundledSpecGraph.root()
-        val territory = ".atropos/generated-projects/${AppProjectGenerator.safeName(factoryPlan.projectSpec.intent.name)}-${factoryPlan.id}"
-        runCatching {
-            hierarchyGate.dispatch(
-                projectId = factoryPlan.id,
-                territory = territory,
-                sourceCoordinate = "AppFactoryRouter",
-                capabilities = listOf("plan", "synthesize", "verify")
-            )
-        }.onFailure { atropos.core.thinking.Thinking.step("hierarchy", "no manager took this run on: ${it.message}") }
         val lineage = FactoryLineageFactory.prepare(
             repoRoot,
             factoryPlan.id,
@@ -107,7 +98,7 @@ class AppFactoryRouter(
     fun runLocal(prompt: String, clarificationAnswers: List<Boolean> = emptyList()): FactoryPlan {
         val request = planWave(prompt, clarificationAnswers)
         mutationGate.requireAllowed(repoRoot, request.targetDirectory)
-        return deliver(request, orchestrator.execute(request))
+        return underCommand(request) { orchestrator.execute(request) }
     }
 
     /** Carries a stopped run on from its last step, and checks and commits the project like a first run. */
@@ -118,7 +109,25 @@ class AppFactoryRouter(
             "the saved request belongs to run ${request.requestId}, not to ${context.handoff.runId}"
         }
         mutationGate.requireAllowed(repoRoot, request.targetDirectory)
-        return deliver(request, orchestrator.resume(request, context.handoff.dagId, context.acceptanceFreeze))
+        return underCommand(request) { orchestrator.resume(request, context.handoff.dagId, context.acceptanceFreeze) }
+    }
+
+    /** Hands the job down to a worker, and gives the territory back when the job ends, however it ends. */
+    private fun underCommand(request: WaveExecutionRequest, run: () -> atropos.core.orchestration.WaveExecutionResult): FactoryPlan {
+        val lease = runCatching {
+            hierarchyGate.dispatch(
+                projectId = request.requestId,
+                territory = repoRoot.relativize(request.targetDirectory).joinToString("/"),
+                sourceCoordinate = "AppFactoryRouter",
+                capabilities = listOf("plan", "synthesize", "verify")
+            )
+        }.onFailure { atropos.core.thinking.Thinking.step("hierarchy", "no manager took this run on: ${it.message}") }.getOrNull()
+        return try {
+            deliver(request, run()).also { lease?.awaitAudit("the project passed its own check; no independent audit has run") }
+        } catch (failure: Throwable) {
+            lease?.fail(failure.message.orEmpty())
+            throw failure
+        }
     }
 
     private fun deliver(request: WaveExecutionRequest, result: atropos.core.orchestration.WaveExecutionResult): FactoryPlan {

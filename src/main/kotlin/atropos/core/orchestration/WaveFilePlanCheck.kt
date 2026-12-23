@@ -20,6 +20,13 @@ object WaveFilePlanCheck {
      */
     fun problems(plan: WaveFilePlan, passages: Set<Int>, entry: ProjectEntryFiles?): List<String> = buildList {
         plan.unreadable.forEach { add("this line does not follow the format: $it") }
+        if (plan.unreadable.any { it.startsWith("FILE") }) {
+            add("a FILE line has five parts; the fourth is 'needs:' and the paths, the last is 'for:' and the passage numbers, as in 'for: 1-3, 5'")
+        }
+        if (plan.unreadable.any { it.startsWith("NONE") }) add("a NONE line has three parts; the second is only passage numbers, as in '4, 6-7'")
+        plan.nothingToBuild.filterValues { it.trimEnd('.').equals(WaveFilePlan.REASON, ignoreCase = true) }.keys.takeIf { it.isNotEmpty() }?.let {
+            add("passages ${it.sorted().joinToString(", ")} are set aside without a reason; plan the files they ask for, or say what they are instead")
+        }
         plan.files.forEach { file ->
             if (!isProjectPath(file.path)) add("'${file.path}' is not a file inside the project that you may write")
             if (file.purpose.isBlank()) add("'${file.path}' has no purpose")

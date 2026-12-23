@@ -257,8 +257,8 @@ fun main(args: Array<String>) {
             // would make `atropos auth accept AGENTS.md` exit non-zero on the
             // very run that fixed the thing it was complaining about.
             ui.resetErrorCount()
-            val line = oneShot.joinToString(" ").let { if (it.startsWith("/")) it else "/$it" }
-            router.handleInput(line)
+            val line = atropos.cli.CommandLexer.line(oneShot).let { if (it.startsWith("/")) it else "/$it" }
+            router.handleCommand(line)
             exitProcess(if (ui.errorCount > 0) 1 else 0)
         }
 
