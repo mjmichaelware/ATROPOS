@@ -14,6 +14,8 @@ object RequestPassages {
     /** Lines that stand on their own even without a blank line before them: lists, headings, table rows, quotes. */
     private val OWN_LINE = Regex("""^\s*(?:[-*•>|#+]|\d+[.)])""")
 
+    private val NUMBER = Regex("""\d+[.)]""")
+
     fun of(request: String): List<Passage> {
         val blocks = mutableListOf<StringBuilder>()
         var open = false
@@ -23,11 +25,12 @@ object RequestPassages {
                 open && !OWN_LINE.containsMatchIn(line) -> blocks.last().append(' ').append(line.trim())
                 else -> {
                     blocks += StringBuilder(line.trim())
-                    open = true
+                    // A heading or a ruled line is over at its end; a list item may go on.
+                    open = !line.trimStart().startsWith('#') && line.any(Char::isLetter)
                 }
             }
         }
-        return blocks.flatMap { sentences(it.toString()) }.mapIndexed { index, text -> Passage(index + 1, text) }
+        return joined(blocks.flatMap { sentences(it.toString()) }).mapIndexed { index, text -> Passage(index + 1, text) }
     }
 
     private fun sentences(text: String): List<String> {
@@ -36,12 +39,24 @@ object RequestPassages {
         var start = breaks.first()
         var end = breaks.next()
         while (end != BreakIterator.DONE) {
-            val piece = text.substring(start, end).trim()
-            // "1." or "---" says nothing alone, so it stays with what follows it, or with what came before.
-            val joins = found.isNotEmpty() && (found.last().none(Char::isLetter) || piece.none(Char::isLetter))
-            if (joins) found[found.lastIndex] = "${found.last()} $piece" else if (piece.isNotEmpty()) found += piece
+            found += text.substring(start, end).trim()
             start = end
             end = breaks.next()
+        }
+        return found.filter(String::isNotEmpty)
+    }
+
+    /** "1." or "---" says nothing alone, so it stays with what follows it, or with what came before. */
+    private fun joined(pieces: List<String>): List<String> {
+        val found = mutableListOf<String>()
+        pieces.forEach { piece ->
+            val joins = found.isNotEmpty() && (found.last().none(Char::isLetter) || piece.none(Char::isLetter))
+            // "2." after "1. Fast" opens the next item; only a number that closes nothing goes back.
+            if (joins && !(NUMBER.matches(piece) && found.last().any(Char::isLetter))) {
+                found[found.lastIndex] = "${found.last()} $piece"
+            } else {
+                found += piece
+            }
         }
         return found
     }
