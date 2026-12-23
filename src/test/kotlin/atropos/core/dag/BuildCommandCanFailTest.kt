@@ -11,6 +11,7 @@ import atropos.core.orchestration.WaveNodeSynthesizer
 import atropos.core.planning.EvidenceReceipt
 import atropos.core.planning.ExecutionEvidence
 import atropos.core.planning.NodeClaim
+import atropos.core.planning.NodeResult
 import atropos.core.planning.PlanningGraphPlugin
 import atropos.core.planning.ReadyNode
 import atropos.core.planning.Territory

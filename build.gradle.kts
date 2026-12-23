@@ -271,3 +271,8 @@ tasks.register("smokeTest") {
 tasks.named("check") {
     dependsOn("kotlinCompatScan", "portableSurfacePlan", "phase0ToolchainContractTest", "secretScan")
 }// Build timestamp: 20261001194426
+
+// A failed test prints its message, not only its line number: CI logs are the only place it can be read.
+tasks.withType<Test>().configureEach {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}

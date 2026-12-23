@@ -346,7 +346,7 @@ class VerifiedCompletionGateTest {
         val root = repo()
         val wrapperDir = root.resolve("gradle/wrapper")
         Files.createDirectories(wrapperDir)
-        Files.writeString(wrapperDir.resolve("gradle-wrapper.properties"), "distributionUrl=gradle-9.6.0-bin.zip\n")
+        Files.writeString(wrapperDir.resolve("gradle-wrapper.properties"), "distributionUrl=gradle-8.4-bin.zip\n")
         Files.writeString(root.resolve("build.gradle.kts"), "plugins { id(\"org.jetbrains.kotlin.jvm\") version \"2.0.20\" }\n")
 
         val gate = VerifiedCompletionGate(repoRoot = root, dagStore = DagStore(root))

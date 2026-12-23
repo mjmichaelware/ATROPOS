@@ -109,6 +109,29 @@ class LakehouseIndexIntegrityTest {
         )
         val rejected = v2 as LakehouseIndexIntegrity.SourceAuthorityVerdict.Rejected
         assertTrue(rejected.mismatches.any { it.filename == "test_doc.txt" })
+
+        // Lookups stay refused until the index is repaired on purpose.
+        val address = "${rejected.mismatches.single().expectedSourceId}#1"
+        val refused = DloiService(repoRoot).resolve(address)
+        assertTrue(refused is DloiLookupResult.NoMatch && "verification failed" in refused.reason, "$refused")
+        val repaired = law.ensureIndex()
+        assertTrue(repaired is LakehouseIndexIntegrity.SourceAuthorityVerdict.Verified, "$repaired")
+        assertEquals(1, repaired.verifiedDocuments.size)
+    }
+
+    @Test
+    fun a_new_file_with_a_similar_name_is_not_a_modification() {
+        val repoRoot = Files.createTempDirectory("atropos-law-similar-")
+        val sourceDir = LakehouseCorpus.root(repoRoot, emptyMap())
+        Files.createDirectories(sourceDir)
+        Files.writeString(sourceDir.resolve("my_notes.txt"), "Phase 1: One\n")
+        val law = LakehouseIndexIntegrity(repoRoot)
+        law.ensureIndex()
+        Files.writeString(sourceDir.resolve("notes.txt"), "Phase 2: Two\n")
+
+        val verdict = law.verify()
+        assertTrue(verdict is LakehouseIndexIntegrity.SourceAuthorityVerdict.Verified, "$verdict")
+        assertEquals(listOf("notes.txt"), verdict.unindexedFiles.map { it.fileName.toString() })
     }
 
     @Test

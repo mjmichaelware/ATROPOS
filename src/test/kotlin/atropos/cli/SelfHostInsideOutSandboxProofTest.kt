@@ -13,6 +13,7 @@ import atropos.core.LakehouseConfig
 import atropos.core.RuntimeConfig
 import atropos.core.agent.GoalRunStore
 import atropos.core.agent.SelfHostFileHasher
+import atropos.core.agent.SelfHostGoalService
 import atropos.core.agent.SelfHostPromotionRequest
 import atropos.core.agent.SelfHostPromotionService
 import atropos.core.dag.DagExecutionService
@@ -35,8 +36,7 @@ import kotlin.test.assertTrue
 )
 class SelfHostInsideOutSandboxProofTest {
     @Test
-    fun self_host_slash_command_builds_atropos_itself_in_sandbox_and_records_evidence() {
-        val operatorRoot = AtroposRepoRootLocator.resolve()
+    fun self_host_slash_command_refuses_without_owner_authorization_and_changes_nothing() {
         val sandboxRoot = Files.createTempDirectory("atropos-inside-out-proof-")
         val prompt = "ATROPOS, build yourself from the inside out and run self-host Phase 11"
         initializeSandboxAtroposRepo(sandboxRoot)
@@ -81,9 +81,33 @@ class SelfHostInsideOutSandboxProofTest {
             assertEquals(RouterOutcome.CONTINUE, outcome)
             assertEquals(0, providerCalls)
             val rendered = out.toString()
-            assertTrue(rendered.contains("SELF-HOST RUN"), rendered)
-            assertTrue(rendered.contains("self-host run promoted verified jar"), rendered)
-            assertTrue(rendered.contains("git_status_short") && rendered.contains("exit=0"), rendered)
+            assertTrue(rendered.contains("Phase 20 owner authorization required"), rendered)
+        } finally {
+            restoreProperty("user.dir", oldUserDir)
+            restoreProperty("atropos.installed.jar", oldInstalledJar)
+        }
+        assertEquals("prior installed jar\n", Files.readString(installedJar))
+        assertTrue(GoalRunStore(sandboxRoot).listRuns(20).none { it.provider == "self-host" })
+    }
+
+    /** The chain the slash command starts once the owner has authorized it. */
+    @Test
+    fun self_host_chain_builds_atropos_itself_in_sandbox_and_records_evidence() {
+        val operatorRoot = AtroposRepoRootLocator.resolve()
+        val sandboxRoot = Files.createTempDirectory("atropos-inside-out-proof-")
+        val prompt = "ATROPOS, build yourself from the inside out and run self-host Phase 11"
+        initializeSandboxAtroposRepo(sandboxRoot)
+        val installedJar = sandboxRoot.resolve("installed/atropos.jar")
+        Files.createDirectories(installedJar.parent)
+        Files.writeString(installedJar, "prior installed jar\n")
+
+        val oldUserDir = System.getProperty("user.dir")
+        val oldInstalledJar = System.getProperty("atropos.installed.jar")
+        try {
+            System.setProperty("user.dir", sandboxRoot.toString())
+            System.setProperty("atropos.installed.jar", installedJar.toString())
+            val result = SelfHostGoalService(sandboxRoot).runNaturalLanguageSelfBuild(prompt)
+            assertTrue(result.isVerifiedSuccess(), result.toString())
         } finally {
             restoreProperty("user.dir", oldUserDir)
             restoreProperty("atropos.installed.jar", oldInstalledJar)
@@ -193,7 +217,7 @@ class SelfHostInsideOutSandboxProofTest {
         Files.createDirectories(repoRoot.resolve("gradle/wrapper"))
         Files.writeString(
             repoRoot.resolve("gradle/wrapper/gradle-wrapper.properties"),
-            "distributionUrl=gradle-9.6.0-bin.zip\n"
+            "distributionUrl=gradle-8.4-bin.zip\n"
         )
         Files.writeString(
             repoRoot.resolve("gradlew"),

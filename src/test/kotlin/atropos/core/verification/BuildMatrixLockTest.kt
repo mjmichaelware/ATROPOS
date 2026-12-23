@@ -41,14 +41,22 @@ class BuildMatrixLockTest {
         assertTrue(result.passed, result.detail)
     }
 
-    @Test
-    fun `a different Kotlin version is refused by name`() {
+    private fun project(gradle: String, kotlin: String): Path {
         val root = Files.createTempDirectory("matrix-lock-")
         Files.createDirectories(root.resolve("gradle/wrapper"))
-        Files.writeString(root.resolve("gradle/wrapper/gradle-wrapper.properties"), "distributionUrl=gradle-9.6.0-bin.zip\n")
-        Files.writeString(root.resolve("build.gradle.kts"), "plugins { id(\"org.jetbrains.kotlin.jvm\") version \"1.9.24\" }\n")
-        val result = lock(root)
-        assertFalse(result.passed)
-        assertTrue("1.9.24" in result.detail, result.detail)
+        Files.writeString(root.resolve("gradle/wrapper/gradle-wrapper.properties"), "distributionUrl=gradle-$gradle-bin.zip\n")
+        Files.writeString(root.resolve("build.gradle.kts"), "plugins { id(\"org.jetbrains.kotlin.jvm\") version \"$kotlin\" }\n")
+        return root
+    }
+
+    @Test
+    fun `a drifted version is refused by name`() {
+        assertTrue(lock(project("8.4", "2.0.20")).passed)
+        val kotlin = lock(project("8.4", "1.9.24"))
+        assertFalse(kotlin.passed)
+        assertTrue("1.9.24" in kotlin.detail, kotlin.detail)
+        val gradle = lock(project("9.6.0", "2.0.20"))
+        assertFalse(gradle.passed)
+        assertTrue("9.6.0" in gradle.detail, gradle.detail)
     }
 }

@@ -65,8 +65,9 @@ class CompletionGateChecks(
             return GateResult(node.id, false, "Build Matrix Lock", "gradle-wrapper.properties missing", clock())
         }
         val wrapperContent = Files.readString(wrapperPath)
-        if (!wrapperContent.contains("gradle-9.6.0-bin.zip")) {
-            return GateResult(node.id, false, "Build Matrix Lock", "incorrect Gradle version in wrapper", clock())
+        val gradleVersion = GRADLE_DISTRIBUTION.find(wrapperContent)?.groupValues?.get(1)
+        if (gradleVersion != PINNED_GRADLE) {
+            return GateResult(node.id, false, "Build Matrix Lock", "Gradle wrapper must be $PINNED_GRADLE, found ${gradleVersion ?: "none"}", clock())
         }
         val buildGradlePath = repoRoot.resolve("build.gradle.kts")
         if (!Files.exists(buildGradlePath)) {
@@ -77,7 +78,7 @@ class CompletionGateChecks(
         if (kotlinVersion != PINNED_KOTLIN) {
             return GateResult(node.id, false, "Build Matrix Lock", "Kotlin JVM plugin must be $PINNED_KOTLIN in build.gradle.kts, found ${kotlinVersion ?: "none"}", clock())
         }
-        return GateResult(node.id, true, "Build Matrix Lock", "JDK $javaVersion, Gradle 9.6.0, Kotlin $kotlinVersion matrix pinned and verified", clock())
+        return GateResult(node.id, true, "Build Matrix Lock", "JDK $javaVersion, Gradle $gradleVersion, Kotlin $kotlinVersion matrix pinned and verified", clock())
     }
 
     fun checkImplementationExists(node: DagNode): GateResult {
@@ -234,7 +235,12 @@ class CompletionGateChecks(
         const val COMPILE_TIMEOUT_MILLIS = 900_000L
         val SUPPORTED_JAVA_VERSIONS = setOf("17", "21")
 
-        /** The Kotlin version ATROPOS itself builds with. BuildMatrixLockTest reads build.gradle.kts and fails on drift. */
+        /**
+         * The versions ATROPOS itself builds with. BuildMatrixLockTest runs the lock on this repository
+         * and fails when a real pin moves and these do not.
+         */
+        const val PINNED_GRADLE = "8.4"
+        val GRADLE_DISTRIBUTION = Regex("""gradle-([\d.]+)-(?:bin|all)\.zip""")
         const val PINNED_KOTLIN = "2.0.20"
         val KOTLIN_JVM_PLUGIN = Regex("""org\.jetbrains\.kotlin\.jvm"\)\s*version\s*"([^"]+)"""")
         const val FOCUSED_TESTS = "Focused Tests"

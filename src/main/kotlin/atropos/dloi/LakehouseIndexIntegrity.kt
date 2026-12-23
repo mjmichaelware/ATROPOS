@@ -96,7 +96,9 @@ class LakehouseIndexIntegrity(
 
         val indexer = SourceAuthorityIndexer(repoRoot)
         val service = DloiService(repoRoot)
-        val loadedDocs = service.loadDocuments()
+        // Read the index as it stands. Letting the load refresh it first would re-index a changed
+        // document and prune the old entry, so no change could ever be seen here.
+        val loadedDocs = service.loadDocuments(ensureIndex = false)
         val loadedSourceIds = loadedDocs.map { it.sourceId }.toSet()
 
         val verified = mutableListOf<VerifiedDocument>()
@@ -120,7 +122,7 @@ class LakehouseIndexIntegrity(
             } else {
                 // Check if indexed under a different hash (file was modified)
                 val indexedEntry = loadedDocs.firstOrNull { doc ->
-                    doc.originalFilename.contains(file.fileName.toString().substringBeforeLast('.'))
+                    doc.originalFilename.substringAfter("__") == file.fileName.toString()
                 }
                 if (indexedEntry != null) {
                     mismatches += HashMismatch(
@@ -176,8 +178,8 @@ class LakehouseIndexIntegrity(
                 return verify()
             }
             is SourceAuthorityVerdict.Rejected -> {
-                // Re-index all files to repair the index
-                indexer.index()
+                // Re-index what changed and prune the entries it replaces
+                DloiSourceIndexer(repoRoot).ensureIndexed()
                 return verify()
             }
         }
