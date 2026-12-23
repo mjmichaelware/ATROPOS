@@ -1,12 +1,21 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.provider
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-answer-files-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a model's answer contains files, then exactly those files are taken out of it, and broken or hollow code is named as such.",
+    hit = "The code arrives without the greeting around it, and a missing brace or a TODO is reported.",
+    miss = "Chatter ends up in a source file, or unfinished code counts as valid.",
+    reviewBy = "2027-06-23"
+)
 class AdversarialResponseNormalizerTest {
 
     private val normalizer = AdversarialResponseNormalizer()
