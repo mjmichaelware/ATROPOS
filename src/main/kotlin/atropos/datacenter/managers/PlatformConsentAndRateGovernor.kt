@@ -20,7 +20,7 @@ class PlatformConsentAndRateGovernor(
         return !quota.isThrottled && quota.remaining > 50
     }
 
-    fun castVote(platform: String, repoIdentifier: String, quota: ApiQuotaState): ManagerVote {
+    fun castVote(platform: String, repoIdentifier: String, quota: ApiQuotaState?): ManagerVote {
         val consent = consentGate.checkConsent(platform, repoIdentifier)
         if (!consent.isAuthorized) {
             return ManagerVote(
@@ -28,6 +28,15 @@ class PlatformConsentAndRateGovernor(
                 vote = ManagerVote.Decision.REJECT,
                 confidence = 1.0,
                 rationale = "Consent violation: Target '$repoIdentifier' not in explicit allowlist (${consent.reason})."
+            )
+        }
+
+        if (quota == null) {
+            return ManagerVote(
+                managerName = "Manager-4-ConsentAndRateGovernor",
+                vote = ManagerVote.Decision.HOLD,
+                confidence = 1.0,
+                rationale = "$platform has not reported its quota."
             )
         }
 

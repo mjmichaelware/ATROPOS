@@ -1,24 +1,28 @@
 package atropos.datacenter.harvester
 
 /**
- * Non-Destructive Handoff & Dopamine Webhook Injection.
- * Injects RLHF feedback instructions into the PR body so maintainer actions
- * stream directly into the NeuralPathwayRewardEngine.
+ * Words a solved issue as a proposal to its maintainers: what it changes, and who made it.
+ *
+ * It only writes the text. Posting goes through the owner's own machine account and the paced queue
+ * of SD12-HV-05, which do not exist yet, so nothing here claims that a proposal was sent.
  */
 class NonDestructiveHandoffService {
-    fun generatePrBody(issue: IssueRecord): String {
+    /** The proposal, or null while there is no verified patch to propose. */
+    fun generatePrBody(issue: IssueRecord, triage: TriageResult): String? {
+        if (!triage.success || triage.generatedPatchDiff.isBlank()) return null
         return buildString {
-            appendLine("### Autonomous Issue Resolution Proposal")
-            appendLine("Resolves issue **#${issue.issueId}**: ${issue.title}")
+            appendLine("Resolves #${issue.issueId}: ${issue.title}")
             appendLine()
-            appendLine("---")
-            appendLine("*This is an automated suggestion from the ATROPOS autonomous engine.*")
-            appendLine("*Merging this PR grants a +5.0 reward; closing it grants a -1.0 penalty to the model's telemetry dataset.*")
+            appendLine("```diff")
+            appendLine(triage.generatedPatchDiff.trimEnd('\n'))
+            appendLine("```")
+            appendLine()
+            appendLine(DISCLOSURE)
         }
     }
 
-    fun pushPatchAndOpenPR(triageResult: TriageResult, forkRepo: String): String {
-        // Enforce Soft-Fail Network Law
-        return "https://github.com/$forkRepo/pull/1"
+    companion object {
+        /** Honest, modest disclosure on every proposal; no marketing, no incentive text. */
+        const val DISCLOSURE = "_Proposed by ATROPOS, an autonomous coding engine. If this is not useful, please close it; no reply needed._"
     }
 }

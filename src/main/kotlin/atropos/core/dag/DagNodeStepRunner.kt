@@ -8,6 +8,7 @@ import atropos.core.planning.Territory
 import atropos.core.policy.ActionActor
 import atropos.core.policy.AgencyDisposition
 import atropos.core.policy.BoundedAgencyGate
+import atropos.core.security.ProtectedPathPolicy
 import atropos.core.territory.GrantResult
 import atropos.core.territory.TerritoryGrantService
 import java.nio.file.Path
@@ -33,7 +34,8 @@ class DagNodeStepRunner(
     private val claims = GraphClaimService(planningGraph)
     private val finisher = DagNodeFinisher(planningGraph)
     private val territory = DagStepTerritory(repoRoot)
-    private val fileSteps = DagNodeFileMutationExecutor(store, finisher, territory::resolve, territory::violation)
+    private val fileSteps =
+        DagNodeFileMutationExecutor(store, finisher, territory::resolve, territory::violation, ProtectedPathPolicy(repoRoot))
 
     fun run(node: DagNode): DagNodeExecutionResult {
         if (node.state != DagNodeState.READY && node.state != DagNodeState.PENDING) {

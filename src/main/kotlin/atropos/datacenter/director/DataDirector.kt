@@ -1,6 +1,7 @@
 package atropos.datacenter.director
 
 import atropos.datacenter.auditor.DataAuditor
+import atropos.datacenter.harvester.ApiQuotaState
 import atropos.datacenter.shipper.HuggingFaceShipper
 import atropos.datacenter.shipper.DatasetTranslator
 
@@ -27,9 +28,15 @@ class DataDirector(
 
     fun receiveAndDispatch(
         rawRecord: MutableMap<String, Any?>,
+        quota: ApiQuotaState?,
         target: TargetEgress = TargetEgress.HUGGING_FACE
     ): IngestionReceipt {
-        val auditResult = auditor.auditRecord(rawRecord)
+        val auditResult = auditor.auditRecord(
+            rawRecord,
+            platform = rawRecord["platform"]?.toString().orEmpty(),
+            repo = rawRecord["repository"]?.toString().orEmpty(),
+            quota = quota
+        )
 
         if (auditResult.verdict != DataAuditor.Verdict.APPROVE) {
             return IngestionReceipt(
@@ -44,7 +51,8 @@ class DataDirector(
         val translated = translator.toParquetRow(rawRecord)
         val success = when (target) {
             TargetEgress.HUGGING_FACE -> hfShipper.streamBatch(listOf(translated))
-            TargetEgress.ARROW_LAKEHOUSE, TargetEgress.LOCAL_PARQUET -> true
+            // No writer exists for these two yet, so nothing can have been stored there.
+            TargetEgress.ARROW_LAKEHOUSE, TargetEgress.LOCAL_PARQUET -> false
         }
 
         return IngestionReceipt(
@@ -52,7 +60,7 @@ class DataDirector(
             transmitted = success,
             target = target,
             auditVerdict = auditResult.verdict,
-            directorNotes = "Shipped to $target with quorum confirmation (${auditResult.managerQuorum.approvalCount} votes)."
+            directorNotes = "${if (success) "Shipped" else "NOT shipped"} to $target; approved with ${auditResult.managerQuorum.approvalCount} votes."
         )
     }
 }

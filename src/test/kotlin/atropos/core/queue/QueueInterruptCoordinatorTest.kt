@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.queue
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,6 +9,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-queue-interrupt-01",
+    guards = ["SD12-AF-02"],
+    statement = "If an interrupt is reported as done, then the entry was really stopped; and a freeze whose record is damaged stays a freeze.",
+    hit = "The answer is the interrupter's own, and an unreadable freeze record holds the queue.",
+    miss = "Stopping an entry succeeds with nothing connected that could stop it, or damage unfreezes the queue.",
+    reviewBy = "2027-06-23"
+)
 class QueueInterruptCoordinatorTest {
 
     @Test

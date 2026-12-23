@@ -20,7 +20,7 @@ class AgentPatchApplyService(
     private val agencyGate: BoundedAgencyGate,
     private val auditGate: AgentPatchAuditGate,
     private val agencyRunner: AgentPatchAgencyRunner,
-    private val protectedPathPolicy: ProtectedPathPolicy = ProtectedPathPolicy()
+    private val protectedPathPolicy: ProtectedPathPolicy = ProtectedPathPolicy(repoRoot)
 ) {
     fun applyPatch(reference: String, checkOnly: Boolean): AgentPatchApplyResult {
         val resolvedId = resolvePatchId(reference)

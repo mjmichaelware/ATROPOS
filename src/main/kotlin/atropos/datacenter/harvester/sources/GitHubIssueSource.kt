@@ -69,7 +69,7 @@ class GitHubIssueSource(
                         body = obj.optString("body", ""),
                         labels = labelsList,
                         comments = emptyList(),
-                        createdAt = Instant.now()
+                        createdAt = runCatching { Instant.parse(obj.getString("created_at")) }.getOrDefault(Instant.EPOCH)
                     )
                 )
             }

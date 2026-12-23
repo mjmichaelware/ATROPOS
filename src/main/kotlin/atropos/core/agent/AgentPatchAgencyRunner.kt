@@ -16,7 +16,7 @@ class AgentPatchAgencyRunner(
     private val agency: TypedToolExecutor,
     private val metadataWriter: AgentPatchMetadataWriter,
     private val processRunner: BoundedProcessRunner = BoundedProcessRunner(),
-    private val protectedPathPolicy: ProtectedPathPolicy = ProtectedPathPolicy()
+    private val protectedPathPolicy: ProtectedPathPolicy = ProtectedPathPolicy(repoRoot)
 ) {
     fun runGitApplyCheck(diffFile: Path): AgentPatchCheckResult {
         val extraction = atropos.core.agent.AgentPatchExtractor().extract(

@@ -1,12 +1,21 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.memory
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-memory-sync-01",
+    guards = ["SD12-HV-04"],
+    statement = "If a memory sync is reported as done, then the recorded trajectories were handed over and accepted.",
+    hit = "The records that were written are the records that are sent, and a refusal is a failure.",
+    miss = "A sync succeeds although nothing was sent.",
+    reviewBy = "2027-06-23"
+)
 class NeuralMemoryDopamineSyncTest {
 
     @Test

@@ -2,6 +2,7 @@
 package atropos.core.security
 
 import atropos.core.AtroposRepoRootLocator
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,6 +15,14 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.Paths
 
+@Charter(
+    id = "CH-path-guard-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a step or patch may write a file, then the place the file really ends up in is inside the project and on no protected list.",
+    hit = "New and existing files are judged by the same lists, and a link is judged by where it leads.",
+    miss = "A link into a protected folder is allowed, or no new file can ever be created in a project.",
+    reviewBy = "2027-06-23"
+)
 class ProtectedPathPolicyTest {
 
     private val tempDir = Files.createTempDirectory("atropos-protected-path-test-")

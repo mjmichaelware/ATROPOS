@@ -11,7 +11,7 @@ class DagNodeFileMutationExecutor(
     private val finisher: DagNodeFinisher,
     private val normalizeCandidatePath: (String) -> Path?,
     private val territoryViolation: (DagNode, List<String>) -> String?,
-    private val protectedPathPolicy: ProtectedPathPolicy = ProtectedPathPolicy()
+    private val protectedPathPolicy: ProtectedPathPolicy
 ) {
     fun execute(node: DagNode, original: DagNode): DagNodeExecutionResult {
         val running = store.writeNode(node.copy(state = DagNodeState.RUNNING))
@@ -29,13 +29,14 @@ class DagNodeFileMutationExecutor(
                 )
             }
 
+            if (parsed.content.isBlank()) {
+                return finisher.fail(running, original, "file mutation refused: empty content")
+            }
+
             // Check protected paths
             val pathCheck = protectedPathPolicy.checkPath(parsed.path.toString())
             if (pathCheck is ProtectedPathResult.Protected) {
                 return finisher.fail(running, original, "protected path: ${pathCheck.reason}")
-            }
-            if (parsed.content.isBlank()) {
-                return finisher.fail(running, original, "file mutation refused: empty content")
             }
             val territoryFailure = territoryViolation(original, listOf(parsed.path.toString()))
             if (territoryFailure != null) {

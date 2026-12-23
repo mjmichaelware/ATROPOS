@@ -38,7 +38,8 @@ data class HarvesterRunSummary(
     val targetRepos: List<String>,
     val totalItemsHarvested: Int,
     val triagedItemsCount: Int,
-    val quotaRemaining: Int,
+    /** Null while no source has reported its quota. */
+    val quotaRemaining: Int?,
     val isThrottled: Boolean,
     val huggingFaceSynced: Boolean,
     val supabaseSynced: Boolean,
@@ -57,7 +58,8 @@ class AutonomousIssueHarvesterService(
     private val consentGate: RepositoryConsentGate = RepositoryConsentGate(),
     private val triagePipeline: AutonomousIssueTriagePipeline = AutonomousIssueTriagePipeline(),
     private val streamer: NeurodevelopmentalTelemetryStreamer = NeurodevelopmentalTelemetryStreamer.defaultStreamer,
-    private val shipper: HuggingFaceShipper = HuggingFaceShipper()
+    private val shipper: HuggingFaceShipper = HuggingFaceShipper(),
+    private val handoff: NonDestructiveHandoffService = NonDestructiveHandoffService()
 ) {
     private val pollingDaemon = UnifiedPollingDaemon(sources, HarvestReadPolicy())
     private val scheduledExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
@@ -82,19 +84,15 @@ class AutonomousIssueHarvesterService(
 
         for (issue in harvestedIssues) {
             val sanitizedIssue = sanitizeIssue(issue)
-            val worktree = triagePipeline.provisionEphemeralWorktree("https://${sanitizedIssue.platform.lowercase()}.com/${sanitizedIssue.repository}")
-            val triageResult = try {
-                triagePipeline.executeRepairDag(sanitizedIssue, worktree)
-            } finally {
-                triagePipeline.cleanupWorktree(worktree)
-            }
+            val triageResult = triagePipeline.triage(sanitizedIssue)
 
             // Reading is open; proposing back is gated by explicit consent (allowlist or opt-in tag).
             val consent = consentGate.checkConsent(sanitizedIssue.platform, sanitizedIssue.repository, sanitizedIssue.labels)
 
             // Delayed RLHF Reward Law: no reward upfront. Merge = +5.0; close = 0.0 (no penalty:
             // an unmerged proposal may simply be unreviewed, so it is not evidence of a bad patch).
-            val rewardStatus = "PENDING_MAINTAINER_ACCEPTANCE"
+            val proposalBody = handoff.generatePrBody(sanitizedIssue, triageResult)
+            val rewardStatus = if (proposalBody == null) "NOTHING_TO_PROPOSE" else "PENDING_MAINTAINER_ACCEPTANCE"
             val provisionalReward = 0.0
 
             itemSummaries.add(
@@ -112,24 +110,13 @@ class AutonomousIssueHarvesterService(
                 )
             )
 
-            val proposalBody = buildString {
-                appendLine("### Autonomous Issue Resolution Proposal")
-                appendLine("Resolves #${sanitizedIssue.issueId}: ${sanitizedIssue.title}")
-                appendLine()
-                appendLine("#### Proposed Surgical Patch:")
-                appendLine("```diff")
-                appendLine(triageResult.generatedPatchDiff)
-                appendLine("```")
-                appendLine()
-                appendLine(DISCLOSURE)
-            }
-
             val payloadMap = mapOf<String, Any?>(
                 "platform" to sanitizedIssue.platform,
                 "repository" to sanitizedIssue.repository,
                 "issueId" to sanitizedIssue.issueId,
                 "title" to sanitizedIssue.title,
                 "labels" to sanitizedIssue.labels,
+                "triageAttempted" to triageResult.attempted,
                 "triageSuccess" to triageResult.success,
                 "patchDiff" to triageResult.generatedPatchDiff,
                 "contributionEligible" to consent.isAuthorized,
@@ -189,7 +176,7 @@ class AutonomousIssueHarvesterService(
         val shipperSuccess = if (telemetryRecords.isNotEmpty()) {
             shipper.streamBatch(telemetryRecords)
         } else {
-            true
+            false
         }
 
         return HarvesterRunSummary(
@@ -197,7 +184,7 @@ class AutonomousIssueHarvesterService(
             targetRepos = targetRepos,
             totalItemsHarvested = harvestedIssues.size,
             triagedItemsCount = itemSummaries.count { it.triageSuccess },
-            quotaRemaining = quota?.remaining ?: 5000,
+            quotaRemaining = quota?.remaining,
             isThrottled = quota?.isThrottled ?: false,
             huggingFaceSynced = syncReport?.primaryHfSuccess ?: shipperSuccess,
             supabaseSynced = syncReport?.backupSupabaseSuccess ?: false,
@@ -287,8 +274,6 @@ class AutonomousIssueHarvesterService(
     }
 
     companion object {
-        /** Honest, modest disclosure on every proposal; no marketing, no incentive text. */
-        const val DISCLOSURE = "_Proposed by ATROPOS, an autonomous coding engine. If this is not useful, please close it; no reply needed._"
         val defaultService = AutonomousIssueHarvesterService()
     }
 }

@@ -20,9 +20,16 @@ data class QueueFreezeState(
     val activeEntryIds: List<String>
 )
 
+/** Really stops a queued entry. False when it could not, or when there is no such entry. */
+fun interface QueueInterrupter {
+    fun interrupt(entryId: String, mode: InterruptMode, actorId: String): Boolean
+}
+
+/** Records every interrupt that was asked for, and answers whether the entry was really stopped. */
 class QueueInterruptCoordinator(
     val repoRoot: Path,
-    val ledgerPolicy: McpEvidenceAndAuthorityPolicy = McpEvidenceAndAuthorityPolicy(repoRoot)
+    val ledgerPolicy: McpEvidenceAndAuthorityPolicy = McpEvidenceAndAuthorityPolicy(repoRoot),
+    private val interrupter: QueueInterrupter? = null
 ) {
     private val freezeFile = repoRoot.resolve(".atropos/queue/freeze_state.json")
 
@@ -36,7 +43,7 @@ class QueueInterruptCoordinator(
             callerId = actorId,
             payload = """{"action":"SOFT_TURN_HALT","entryId":"$entryId"}"""
         )
-        return true
+        return interrupter?.interrupt(entryId, InterruptMode.SOFT_TURN_HALT, actorId) == true
     }
 
     fun executeHardInterrupt(entryId: String, actorId: String): Boolean {
@@ -45,7 +52,7 @@ class QueueInterruptCoordinator(
             callerId = actorId,
             payload = """{"action":"HARD_PROCESS_KILL","entryId":"$entryId"}"""
         )
-        return true
+        return interrupter?.interrupt(entryId, InterruptMode.HARD_PROCESS_KILL, actorId) == true
     }
 
     fun setQueueFreeze(frozen: Boolean, reason: String?, actorId: String): QueueFreezeState {
@@ -86,13 +93,14 @@ class QueueInterruptCoordinator(
                 }
             }
             QueueFreezeState(
-                isFrozen = json.optBoolean("isFrozen", false),
+                isFrozen = json.getBoolean("isFrozen"),
                 frozenAtTimestamp = json.optLong("frozenAtTimestamp", 0L),
                 frozenReason = if (json.isNull("frozenReason")) null else json.optString("frozenReason"),
                 activeEntryIds = entries
             )
         } catch (_: Exception) {
-            QueueFreezeState(false, 0L, null, emptyList())
+            // Someone froze or unfroze this queue and the record is damaged: hold it until they say which.
+            QueueFreezeState(true, 0L, "the freeze record cannot be read", emptyList())
         }
     }
 }

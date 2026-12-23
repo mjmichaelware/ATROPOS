@@ -6,7 +6,7 @@ import atropos.datacenter.managers.LineageFingerprintBundler
 import atropos.datacenter.managers.PlatformConsentAndRateGovernor
 import atropos.datacenter.managers.MultiSourceHarvestSynthesizer
 import atropos.datacenter.managers.ManagerQuorumVoter
-import atropos.datacenter.managers.ManagerVote
+import atropos.datacenter.harvester.ApiQuotaState
 
 /**
  * DataAuditor merit evaluation gate.
@@ -36,10 +36,12 @@ class DataAuditor(
 
     fun auditRecord(
         record: MutableMap<String, Any?>,
-        platform: String = "Internal",
-        repo: String = "MichaelAPWare/ATROPOS"
+        platform: String,
+        repo: String,
+        quota: ApiQuotaState?
     ): AuditResult {
-        val density = (record["process_supervision_density"] as? Double) ?: 1.0
+        // A record that was never measured has no density, not a perfect one.
+        val density = (record["process_supervision_density"] as? Number)?.toDouble() ?: 0.0
         val atomId = record["atom_id"] as? String ?: ""
 
         // 1. Manager 1: Polarity & Information Extraction
@@ -54,16 +56,10 @@ class DataAuditor(
         val vote3 = fingerprintBundler.castVote(record)
 
         // 4. Manager 4: Consent & Rate Limiting
-        val dummyQuota = atropos.datacenter.harvester.ApiQuotaState(platform, 4998, 0, false)
-        val vote4 = consentGovernor.castVote(platform, repo, dummyQuota)
+        val vote4 = consentGovernor.castVote(platform, repo, quota)
 
         // 5. Manager 5: Source Synthesizer
-        val vote5 = ManagerVote(
-            managerName = "Manager-5-HarvestSynthesizer",
-            vote = ManagerVote.Decision.APPROVE,
-            confidence = 0.90,
-            rationale = "Source payload schema validated."
-        )
+        val vote5 = harvestSynthesizer.castVote(record)
 
         // Evaluate 5-Way Quorum
         val quorum = quorumVoter.evaluateQuorum(listOf(vote1, vote2, vote3, vote4, vote5))

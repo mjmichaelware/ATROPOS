@@ -161,30 +161,30 @@ class ProtectedPathPolicy(
     }
 
     /**
-     * Normalizes a path to be repository-relative with forward slashes.
-     * Uses filesystem-aware canonicalization with symlink resolution.
-     * Returns null if the path escapes the repository root or cannot be resolved.
+     * Where [path] really lies, relative to the repository root, or null when that is outside the
+     * root or cannot be told.
+     *
+     * Links are followed. A file that does not exist yet is judged by its nearest existing folder,
+     * so creating a file meets the same lists as changing one.
      */
     private fun normalizePath(path: String): String? {
         return try {
-            val inputPath = Paths.get(path)
-            val absolutePath = if (inputPath.isAbsolute) {
-                inputPath.toRealPath(LinkOption.NOFOLLOW_LINKS)
-            } else {
-                repoRoot.resolve(inputPath).toRealPath(LinkOption.NOFOLLOW_LINKS)
-            }
-
-            // Verify it's within the repo root (using real paths)
-            val repoAbsolute = repoRoot.toRealPath(LinkOption.NOFOLLOW_LINKS)
-            if (!absolutePath.startsWith(repoAbsolute)) {
-                return null
-            }
-
-            // Get relative path with forward slashes
-            repoAbsolute.relativize(absolutePath).toString().replace('\\', '/')
+            val given = Paths.get(path)
+            val absolute = if (given.isAbsolute) given else repoRoot.resolve(given)
+            val real = if (Files.exists(absolute, LinkOption.NOFOLLOW_LINKS)) absolute.toRealPath() else placeOfNewFile(given, absolute)
+            val root = repoRoot.toRealPath()
+            if (real == null || !real.startsWith(root)) null else root.relativize(real).toString().replace('\\', '/')
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** The part that does not exist cannot be resolved, so nothing in it may point upwards, encoded or not. */
+    private fun placeOfNewFile(given: Path, absolute: Path): Path? {
+        if (given.any { it.toString().startsWith("..") } || ENCODED_SEPARATOR.containsMatchIn(given.toString())) return null
+        val clean = absolute.normalize()
+        val folder = generateSequence(clean.parent) { it.parent }.firstOrNull { Files.exists(it, LinkOption.NOFOLLOW_LINKS) }
+        return folder?.toRealPath()?.resolve(folder.relativize(clean))
     }
 
     /**
@@ -285,6 +285,10 @@ class ProtectedPathPolicy(
      */
     fun withAuthorization(authorization: ProtectedPathAuthorization): ProtectedPathPolicy {
         return ProtectedPathPolicy(repoRoot, authorization)
+    }
+
+    private companion object {
+        val ENCODED_SEPARATOR = Regex("%(?:2e|2f|5c)", RegexOption.IGNORE_CASE)
     }
 }
 

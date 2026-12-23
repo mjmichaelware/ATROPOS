@@ -1,5 +1,6 @@
 package atropos.datacenter.harvester
 
+import atropos.core.verification.charter.Charter
 import atropos.datacenter.harvester.sources.PlatformIssueSource
 import atropos.datacenter.shipper.HuggingFaceShipper
 import atropos.datacenter.storage.NeurodevelopmentalTelemetryStreamer
@@ -9,6 +10,14 @@ import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 import java.time.Instant
 
+@Charter(
+    id = "CH-harvester-run-01",
+    guards = ["SD12-HV-01"],
+    statement = "If a harvest run reports a solved issue or a pending proposal, then a real attempt produced a verified patch.",
+    hit = "Without a solver the issue is read, nothing counts as solved, and there is nothing to propose.",
+    miss = "An issue counts as solved, or a reward waits for a merge, although nothing was attempted.",
+    reviewBy = "2027-06-23"
+)
 class AutonomousIssueHarvesterServiceTest {
 
     private class FakeIssueSource(

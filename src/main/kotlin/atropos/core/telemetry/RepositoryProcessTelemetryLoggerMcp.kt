@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
  * 3. Automated issue resolution suggestions with calculated dopamine rewards.
  * 4. Deterministic marketing copy generation for Atropos & Specgraph foundry tailored to repository contexts.
  * 5. Primary dataset streaming to Hugging Face with automatic failover backup to Supabase
- *    (Project: waudepuafstactavvfek, URL: https://waudepuafstactavvfek.supabase.co).
+ *    (set with SUPABASE_URL and its key; nothing is sent without them).
  * 6. Strict compliance with Soft-Fail Network Law (resilient to offline or rate-limited environments).
  */
 data class ProcessTelemetryEvent(
@@ -50,8 +50,8 @@ data class TailoredMarketingMessage(
 
 class RepositoryProcessTelemetryLoggerMcp(
     private val hfDatasetRepo: String = System.getenv("ATROPOS_HF_DATASET_REPO") ?: "atropos/telemetry-corpus",
-    private val supabaseUrl: String = System.getenv("SUPABASE_URL") ?: "https://waudepuafstactavvfek.supabase.co",
-    private val supabaseKey: String = System.getenv("SUPABASE_SERVICE_ROLE_KEY") ?: System.getenv("SUPABASE_ANON_KEY") ?: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy",
+    private val supabaseUrl: String = System.getenv("SUPABASE_URL") ?: "",
+    private val supabaseKey: String = System.getenv("SUPABASE_SERVICE_ROLE_KEY") ?: System.getenv("SUPABASE_ANON_KEY") ?: "",
     private val httpClient: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build()
 ) {
     private val eventLog = ConcurrentHashMap.newKeySet<ProcessTelemetryEvent>()
@@ -118,6 +118,7 @@ class RepositoryProcessTelemetryLoggerMcp(
     }
 
     private fun sendToSupabase(event: ProcessTelemetryEvent): Boolean {
+        if (supabaseUrl.isBlank() || supabaseKey.isBlank()) return false
         return try {
             val uri = URI("$supabaseUrl/rest/v1/telemetry_events")
             val body = """{"event_id":"${event.eventId}","event_type":"${event.eventType}","payload":${event.payloadJson}}"""

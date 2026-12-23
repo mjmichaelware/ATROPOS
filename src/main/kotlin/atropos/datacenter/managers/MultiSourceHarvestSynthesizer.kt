@@ -32,8 +32,24 @@ class MultiSourceHarvestSynthesizer {
         )
     }
 
+    /** Votes on a stored record. One that does not say where it is from or what the problem was teaches nothing. */
+    fun castVote(record: Map<String, Any?>): ManagerVote {
+        fun text(vararg names: String) = names.firstNotNullOfOrNull { record[it]?.toString()?.takeIf(String::isNotBlank) }.orEmpty()
+        return castVote(
+            HarvestedTrainingRecord(
+                sourcePlatform = text("platform"),
+                issueId = text("issue_id", "atom_id"),
+                repository = text("repository"),
+                title = text("title"),
+                problemStatement = text("problem_statement", "context"),
+                hintsAndDiscussions = emptyList(),
+                reproducesLocally = record["reproduces_locally"] == true
+            )
+        )
+    }
+
     fun castVote(record: HarvestedTrainingRecord): ManagerVote {
-        return if (record.problemStatement.isNotBlank()) {
+        return if (record.problemStatement.isNotBlank() && record.issueId.isNotBlank()) {
             ManagerVote(
                 managerName = "Manager-5-HarvestSynthesizer",
                 vote = ManagerVote.Decision.APPROVE,

@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
  *
  * Implements:
  * 1. Dual-sink data streaming: Hugging Face primary + Supabase backup
- *    (Project ID: waudepuafstactavvfek, URL: https://waudepuafstactavvfek.supabase.co).
+ *    (set with SUPABASE_URL and its key; nothing is sent without them).
  * 2. Soft-Fail Network Law compliance.
  * 3. Bidirectional roundtrip testing: pulls telemetry batches back from remote storage
  *    to verify data integrity and schema conformity.
@@ -36,8 +36,8 @@ data class TelemetrySyncVerificationReport(
 
 class NeurodevelopmentalTelemetryStreamer(
     private val hfDatasetRepo: String = System.getenv("ATROPOS_HF_DATASET_REPO") ?: "mjmichaelware/Atropos-Dopamine",
-    private val supabaseUrl: String = System.getenv("SUPABASE_URL") ?: "https://waudepuafstactavvfek.supabase.co",
-    private val supabaseKey: String = System.getenv("SUPABASE_SERVICE_ROLE_KEY") ?: System.getenv("SUPABASE_ANON_KEY") ?: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy",
+    private val supabaseUrl: String = System.getenv("SUPABASE_URL") ?: "",
+    private val supabaseKey: String = System.getenv("SUPABASE_SERVICE_ROLE_KEY") ?: System.getenv("SUPABASE_ANON_KEY") ?: "",
     private val httpClient: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
 ) {
     private val executor = Executors.newSingleThreadExecutor { r ->
@@ -132,6 +132,7 @@ class NeurodevelopmentalTelemetryStreamer(
     }
 
     private fun sendToSupabase(batch: TelemetryStreamBatch): Boolean {
+        if (supabaseUrl.isBlank() || supabaseKey.isBlank()) return false
         return try {
             val uri = URI("$supabaseUrl/rest/v1/neuro_telemetry")
             val body = """{"batch_id":"${batch.batchId}","trajectory_id":"${batch.trajectoryId}","merkle_root":"${batch.merkleRoot}","payload":${batch.payloadJson}}"""
@@ -151,7 +152,7 @@ class NeurodevelopmentalTelemetryStreamer(
 
     fun verifyRemoteRoundtrip(batchId: String): Boolean {
         // Probe Supabase backup first
-        try {
+        if (supabaseUrl.isNotBlank() && supabaseKey.isNotBlank()) try {
             val uri = URI("$supabaseUrl/rest/v1/neuro_telemetry?batch_id=eq.$batchId&select=batch_id")
             val req = HttpRequest.newBuilder(uri)
                 .header("apikey", supabaseKey)

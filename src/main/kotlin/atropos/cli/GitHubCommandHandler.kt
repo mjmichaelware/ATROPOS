@@ -103,7 +103,7 @@ class GitHubCommandHandler(
         sb.appendLine("GitHub Harvester & Triage Run [${summary.batchId}]")
         sb.appendLine("Targets: ${summary.targetRepos.joinToString()}")
         sb.appendLine("Total Harvested: ${summary.totalItemsHarvested} | Triaged: ${summary.triagedItemsCount}")
-        sb.appendLine("API Quota Remaining: ${summary.quotaRemaining} | Throttled: ${summary.isThrottled}")
+        sb.appendLine("API Quota Remaining: ${summary.quotaRemaining ?: "unknown"} | Throttled: ${summary.isThrottled}")
         sb.appendLine("HuggingFace Sync: ${if (summary.huggingFaceSynced) "✓ STREAMED" else "SOFT-FAIL"}")
         sb.appendLine("Supabase Sync: ${if (summary.supabaseSynced) "✓ STREAMED" else "SOFT-FAIL"}")
         if (summary.items.isNotEmpty()) {

@@ -1,11 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.provider
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-issue-router-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a provider is picked for an issue, then its recorded quota did not rule it out while another one was usable.",
+    hit = "A provider that used up its quota is passed over for one that did not.",
+    miss = "Every provider counts as available whatever the ledger says.",
+    reviewBy = "2027-06-23"
+)
 class DynamicIssueRouterTest {
 
     @Test

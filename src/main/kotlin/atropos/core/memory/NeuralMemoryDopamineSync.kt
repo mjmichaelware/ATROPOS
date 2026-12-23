@@ -7,6 +7,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import org.json.JSONArray
 import org.json.JSONObject
+import atropos.datacenter.shipper.HuggingFaceShipper
 import atropos.core.supremacy.OpenCoreAirGapController
 import atropos.core.supremacy.SecretNonInterferenceGuard
 import atropos.core.supremacy.SecurityLabel
@@ -32,7 +33,9 @@ class NeuralMemoryDopamineSync(
     val repoRoot: Path,
     val airGapGuard: OpenCoreAirGapController = OpenCoreAirGapController,
     val sanitizer: SecretNonInterferenceGuard = SecretNonInterferenceGuard(),
-    val supervisor: DecoupledNeuralDopamineSupervisor = DecoupledNeuralDopamineSupervisor(repoRoot)
+    val supervisor: DecoupledNeuralDopamineSupervisor = DecoupledNeuralDopamineSupervisor(repoRoot),
+    private val ship: (repoId: String, token: String, records: List<Map<String, Any?>>) -> Boolean =
+        { repoId, token, records -> HuggingFaceShipper(repoId, token).streamBatch(records) }
 ) {
     private val memoryDir = repoRoot.resolve(".atropos/memory/dopamine")
     private val ledgerFile = memoryDir.resolve("trajectories.jsonl")
@@ -76,18 +79,20 @@ class NeuralMemoryDopamineSync(
         return ledgerFile
     }
 
+    /** Sends the recorded trajectories. True only when the dataset took them. */
     fun pushDopamineSync(hfRepoId: String = "mjmichaelware/Atropos-Dopamine", hfToken: String): Boolean {
         val mode = airGapGuard.currentMode()
         if (mode.airGapped || mode.isLocalOnly) {
             return false
         }
-        if (hfToken.isBlank()) {
+        if (hfToken.isBlank() || !Files.exists(ledgerFile)) {
             return false
         }
         return try {
             val hfUri = URI("https://huggingface.co/api/datasets/$hfRepoId")
             airGapGuard.assertNetworkCallPermitted(hfUri)
-            true
+            val records = Files.readAllLines(ledgerFile).filter { it.isNotBlank() }.map { JSONObject(it).toMap() }
+            records.isNotEmpty() && ship(hfRepoId, hfToken, records)
         } catch (_: Exception) {
             false
         }

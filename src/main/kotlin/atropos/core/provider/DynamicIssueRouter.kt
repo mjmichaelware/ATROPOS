@@ -26,16 +26,14 @@ interface QuotaClient {
     fun getQuotaStatus(providerId: String): ProviderQuotaRecord?
 }
 
+/** Answers from the ledger of what each provider really used. One never used has nothing against it. */
 class DefaultQuotaClient(
-    private val repoRoot: Path? = null
+    private val ledger: QuotaLedger = FileQuotaLedger(ProviderQuotaPaths.defaultLedger())
 ) : QuotaClient {
-    override fun isQuotaAvailable(providerId: String): Boolean {
-        return true
-    }
+    override fun isQuotaAvailable(providerId: String): Boolean =
+        ledger.get(providerId)?.availableAt(System.currentTimeMillis()) ?: true
 
-    override fun getQuotaStatus(providerId: String): ProviderQuotaRecord? {
-        return null
-    }
+    override fun getQuotaStatus(providerId: String): ProviderQuotaRecord? = ledger.get(providerId)
 }
 
 class DynamicIssueRouter(

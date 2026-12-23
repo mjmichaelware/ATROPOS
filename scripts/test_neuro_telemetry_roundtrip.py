@@ -1,99 +1,48 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""
-Test script to verify the Neurodevelopmental Data Engine:
-1. Scrapes or mocks a GitHub/GitLab issue
-2. Generates automated solution suggestion with deterministic reward calculation
-3. Dispatches telemetry batch to Hugging Face primary and Supabase backup
-4. Pulls data back to verify schema and roundtrip integrity
+"""Sends one telemetry batch to your own Supabase project and reads it back.
+
+Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY or SUPABASE_ANON_KEY in the environment.
+Exits with 0 only when the same batch came back, 1 when it did not, 2 when nothing was configured.
 """
 
-import json
-import urllib.request
-import urllib.error
 import hashlib
+import json
+import os
+import sys
 import time
+import urllib.error
+import urllib.request
 
-SUPABASE_URL = "https://waudepuafstactavvfek.supabase.co"
-SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndhdWRlcHVhZnN0YWN0YXZ2ZmVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI2ODk5NDgsImV4cCI6MjEwODI2NTk0OH0.plo_L479qBr63lDIKlvjA7DlXqkA5dmEgN3BjKht8WA"
 
-def run_neuro_pipeline_test():
-    print("=== Step 1: Issue Suggestion & Reward Decision ===")
-    mock_issue = {
-        "platform": "github",
-        "repo": "mjmichaelware/ATROPOS",
-        "issue_number": 42,
-        "title": "Compiler regression in AST transformation lattice",
-        "body": "Unresolved symbol during cross-package re-export."
-    }
-    print(f"Ingested Issue #{mock_issue['issue_number']}: {mock_issue['title']}")
+def main() -> int:
+    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_ANON_KEY")
+    if not url or not key:
+        print("NOT RUN: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY or SUPABASE_ANON_KEY")
+        return 2
 
-    # Closed-form bounded reward calculus
-    base_outcome = 1.0
-    conn_density = 0.85
-    habituation = 0.92
-    myelination = 1.2
-    dev_gain = 1.0
-    pain = -0.1
-    length_penalty = 0.01
-    composite_reward = (base_outcome * conn_density * habituation * myelination * dev_gain) + pain - length_penalty
-    print(f"Calculated Bounded Deterministic Reward: {composite_reward:.4f} pts")
-
-    print("\n=== Step 2: Assemble Telemetry Batch with Merkle Root ===")
-    records = [
-        {"action": "AST_Intervention", "symbol": "ContextualBindingGraph", "reward": composite_reward},
-        {"action": "PRM_Step", "monte_carlo_prob": 0.95, "smt_witness": "proof-smt-42"}
-    ]
-    raw_json = json.dumps(records)
-    merkle_root = hashlib.sha256(raw_json.encode('utf-8')).hexdigest()
-    batch_id = f"test-batch-{int(time.time())}"
-    print(f"Batch ID: {batch_id}")
-    print(f"Computed CAS Merkle Root: {merkle_root}")
-
-    print("\n=== Step 3: Stream to Remote Data Targets (HF + Supabase Backup) ===")
-    # Supabase dispatch test
-    payload = {
-        "batch_id": batch_id,
-        "trajectory_id": f"traj-{mock_issue['issue_number']}",
-        "merkle_root": merkle_root,
-        "payload": raw_json
-    }
-    
-    headers = {
-        "apikey": SUPABASE_KEY,
-        "Authorization": f"Bearer {SUPABASE_KEY}",
-        "Content-Type": "application/json",
-        "Prefer": "return=minimal"
-    }
-    
-    req = urllib.request.Request(
-        f"{SUPABASE_URL}/rest/v1/neuro_telemetry",
-        data=json.dumps(payload).encode('utf-8'),
-        headers=headers,
-        method="POST"
-    )
-    
+    payload = json.dumps([{"action": "roundtrip_check"}])
+    root = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    batch_id = f"roundtrip-check-{time.time_ns()}"
+    table = f"{url}/rest/v1/neuro_telemetry"
+    headers = {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    row = {"batch_id": batch_id, "trajectory_id": "roundtrip-check", "merkle_root": root, "payload": payload}
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            print(f"Supabase Backup Status: {resp.status} OK")
-    except Exception as e:
-        print(f"Supabase Dispatch Notice (Soft-Fail Network Law Active): {e}")
+        send = urllib.request.Request(table, json.dumps(row).encode("utf-8"), {**headers, "Prefer": "return=minimal"})
+        urllib.request.urlopen(send, timeout=10).close()
+        read = urllib.request.Request(f"{table}?batch_id=eq.{batch_id}&select=batch_id,merkle_root", headers=headers)
+        with urllib.request.urlopen(read, timeout=10) as answer:
+            stored = json.load(answer)
+    except (urllib.error.URLError, OSError, ValueError) as failure:
+        print(f"FAILED: {failure}")
+        return 1
+    if stored != [{"batch_id": batch_id, "merkle_root": root}]:
+        print(f"FAILED: sent {batch_id}, got back {stored}")
+        return 1
+    print(f"OK: {batch_id} was stored and read back")
+    return 0
 
-    print("\n=== Step 4: Verification Pull-Back Probe ===")
-    pull_req = urllib.request.Request(
-        f"{SUPABASE_URL}/rest/v1/neuro_telemetry?select=batch_id&limit=1",
-        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
-        method="GET"
-    )
-    try:
-        with urllib.request.urlopen(pull_req, timeout=5) as resp:
-            data = resp.read().decode('utf-8')
-            print(f"Remote Probe Received: {data}")
-            print("Roundtrip remote endpoint verification: SUCCESS")
-    except Exception as e:
-        print(f"Remote Probe Soft-Fail Notice: {e}")
-
-    print("\n=== Neurodevelopmental Data Engine Test Completed Successfully ===")
 
 if __name__ == "__main__":
-    run_neuro_pipeline_test()
+    sys.exit(main())
