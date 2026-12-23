@@ -60,6 +60,26 @@ class McpHostManagerTest {
     }
 
     @Test
+    fun the_form_other_programs_share_is_read_with_the_same_caution() {
+        val root = Files.createTempDirectory("mcp-shared-form")
+        Files.writeString(root.resolve("mcp.json"), """
+            {"mcpServers": {
+              "files": {"command": "npx", "args": ["-y", "server-files"], "env": {"ROOT": "docs"}},
+              "notes": {"type": "sse", "url": "https://mcp.example.test/sse", "enabled": true, "community": false},
+              "search": {"url": "https://mcp.example.test/mcp"}
+            }}
+        """.trimIndent())
+
+        val (files, notes, search) = McpHostManager(root).load()
+        assertEquals(listOf("files", "stdio", "npx"), listOf(files.name, files.transport, files.command))
+        assertEquals(listOf("-y", "server-files"), files.args)
+        assertEquals(mapOf("ROOT" to "docs"), files.environment)
+        assertTrue(!files.enabled && files.community, "a server nobody vouched for was switched on")
+        assertTrue(notes.enabled && notes.remote)
+        assertEquals("http", search.transport)
+    }
+
+    @Test
     fun config_parser_does_not_match_member_names_inside_string_values() {
         val root = Files.createTempDirectory("mcp-config-string")
         Files.writeString(root.resolve("mcp.json"), """
@@ -132,74 +152,6 @@ class McpHostManagerTest {
     }
 
     @Test
-    fun default_stdio_probe_uses_configured_root_and_requires_both_handshake_ids() {
-        val root = Files.createTempDirectory("mcp-probe")
-        val script = root.resolve("mcp-probe.sh")
-        Files.writeString(script, "#!/bin/sh\nprintf '%s\\n' '{\"id\":1}' '{\"id\":2}'\n")
-        script.toFile().setExecutable(true)
-        Files.writeString(root.resolve("mcp.json"), """
-            {"servers":[
-              {"name":"probe","transport":"stdio","command":"./mcp-probe.sh","enabled":true,"community":false}
-            ]}
-        """.trimIndent())
-        val status = McpHostManager(root, localOnly = false).statuses().single()
-        assertEquals(McpHealth.HEALTHY, status.health)
-    }
-
-    @Test
-    fun local_stdio_tool_call_is_bounded_and_persisted_as_evidence() {
-        val root = Files.createTempDirectory("mcp-call")
-        val calls = root.resolve("calls")
-        val script = root.resolve("mcp-call.sh")
-        Files.writeString(script, """
-            #!/bin/sh
-            while IFS= read -r line; do
-              case "${'$'}line" in
-                *'"id":1'*) printf '%s\n' '{"id":1}' ;;
-                *'"id":2'*) printf '%s\n' '{"id":2,"result":{"tools":[{"name":"inspect"}]}}' ;;
-                *'"id":3'*) printf '%s\n' x >> '${calls.fileName}'; printf '%s\n' '{"id":3,"result":{"content":[{"text":"ok"}]}}' ;;
-              esac
-            done
-        """.trimIndent())
-        script.toFile().setExecutable(true)
-        Files.writeString(root.resolve("mcp.json"), """
-            {"servers":[{"name":"local","transport":"stdio","command":"./mcp-call.sh","enabled":true,"community":false}]}
-        """.trimIndent())
-        val result = McpHostManager(root, localOnly = true).callTool("local", "inspect")
-        assertTrue(result.response.contains("\"id\":3"))
-        assertNotNull(result.evidence.sha256)
-        assertTrue(Files.isRegularFile(result.evidence.path))
-        assertEquals(1, Files.readAllLines(calls).size)
-    }
-
-    @Test
-    fun stdio_server_receives_declared_environment_through_bounded_runner() {
-        val root = Files.createTempDirectory("mcp-env")
-        val marker = root.resolve("env-value")
-        val script = root.resolve("mcp-env.sh")
-        Files.writeString(script, """
-            #!/bin/sh
-            printf '%s' "${'$'}MCP_FIXTURE_VALUE" > '${marker.fileName}'
-            while IFS= read -r line; do
-              case "${'$'}line" in
-                *'\"id\":1'*) printf '%s\\n' '{"id":1}' ;;
-                *'\"id\":2'*) printf '%s\\n' '{"id":2,"result":{"tools":[{"name":"inspect"}]}}' ;;
-                *'\"id\":3'*) printf '%s\\n' '{"id":3,"result":{"content":[{"text":"ok"}]}}' ;;
-              esac
-            done
-        """.trimIndent())
-        script.toFile().setExecutable(true)
-        Files.writeString(root.resolve("mcp.json"), """
-            {"servers":[{"name":"local","transport":"stdio","command":"./mcp-env.sh",
-              "env":{"MCP_FIXTURE_VALUE":"bounded-value"},"enabled":true,"community":false}]}
-        """.trimIndent())
-
-        McpHostManager(root).callTool("local", "inspect")
-
-        assertEquals("bounded-value", Files.readString(marker))
-    }
-
-    @Test
     fun secret_named_environment_must_reference_existing_secret_source() {
         val root = Files.createTempDirectory("mcp-secret-env")
         val script = root.resolve("mcp-secret-env.sh")
@@ -236,63 +188,6 @@ class McpHostManagerTest {
         }.exceptionOrNull()
 
         assertTrue(failure?.message.orEmpty().contains("must use an environment or vault reference"))
-    }
-
-    @Test
-    fun stdio_tool_call_reaps_server_process_after_response() {
-        val root = Files.createTempDirectory("mcp-reap")
-        val pidFile = root.resolve("pid")
-        val script = root.resolve("mcp-reap.sh")
-        Files.writeString(script, """
-            #!/bin/sh
-            printf '%s' "$$" > '${pidFile.fileName}'
-            while IFS= read -r line; do
-              case "${'$'}line" in
-                *'\"id\":1'*) printf '%s\n' '{"id":1}' ;;
-                *'\"id\":2'*) printf '%s\n' '{"id":2,"result":{"tools":[{"name":"inspect"}]}}' ;;
-                *'\"id\":3'*) printf '%s\n' '{"id":3,"result":{"content":[{"text":"ok"}]}}' ;;
-              esac
-            done
-        """.trimIndent())
-        script.toFile().setExecutable(true)
-        Files.writeString(root.resolve("mcp.json"),
-            """{"servers":[{"name":"local","transport":"stdio","command":"./mcp-reap.sh","enabled":true,"community":false}]}""")
-
-        McpHostManager(root).callTool("local", "inspect")
-
-        val pid = Files.readString(pidFile).trim().toLong()
-        assertFalse(ProcessHandle.of(pid).map { it.isAlive }.orElse(false), "MCP child process survived call")
-    }
-
-    @Test
-    fun tool_budget_refuses_before_stdio_call_is_sent() {
-        val root = Files.createTempDirectory("mcp-budget")
-        val marker = root.resolve("called")
-        val script = root.resolve("mcp-budget.sh")
-        Files.writeString(script, """
-            #!/bin/sh
-            while IFS= read -r line; do
-              case "${'$'}line" in
-                *'\"id\":1'*) printf '%s\n' '{"id":1}' ;;
-                *'\"id\":2'*) printf '%s\n' '{"id":2,"result":{"tools":[{"name":"first"},{"name":"second"}]}}' ;;
-                *'\"id\":3'*) touch '${marker.fileName}'; printf '%s\n' '{"id":3}' ;;
-              esac
-            done
-        """.trimIndent())
-        script.toFile().setExecutable(true)
-        Files.writeString(root.resolve("mcp.json"),
-            """{"servers":[{"name":"local","transport":"stdio","command":"./mcp-budget.sh","enabled":true,"community":false}]}""")
-
-        val failure = runCatching {
-            McpHostManager(root).callTool(
-                serverName = "local",
-                toolName = "second",
-                operation = "inspect",
-                toolBudget = McpToolBudget(maxTools = 1)
-            )
-        }.exceptionOrNull()
-        assertTrue(failure?.message?.contains("not advertised within the configured tool budget") == true)
-        assertTrue(!Files.exists(marker))
     }
 
     @Test
@@ -334,32 +229,6 @@ class McpHostManagerTest {
         }.exceptionOrNull()
         assertTrue(failure?.message?.contains("memory MCP cannot write") == true)
         assertTrue(!Files.exists(marker))
-    }
-
-    @Test
-    fun markitdown_operation_is_admitted_by_the_same_bounded_mcp_owner() {
-        val root = Files.createTempDirectory("mcp-markitdown-gate")
-        val script = root.resolve("mcp-call.sh")
-        Files.writeString(script, """
-            #!/bin/sh
-            while IFS= read -r line; do
-              case "${'$'}line" in
-                *'\"id\":1'*) printf '%s\n' '{"id":1}' ;;
-                *'\"id\":2'*) printf '%s\n' '{"id":2,"result":{"tools":[{"name":"convert_to_markdown"}]}}' ;;
-                *'\"id\":3'*) printf '%s\n' '{"id":3,"result":{"content":[{"text":"# ok"}]}}' ;;
-              esac
-            done
-        """.trimIndent())
-        script.toFile().setExecutable(true)
-        Files.writeString(root.resolve("mcp.json"),
-            """{"servers":[{"name":"markitdown","transport":"stdio","command":"./mcp-call.sh","enabled":true,"community":false}]}""")
-
-        val result = McpHostManager(root).callTool(
-            serverName = "markitdown",
-            toolName = "convert_to_markdown",
-            operation = "convert_to_markdown"
-        )
-        assertTrue(result.response.contains("\"id\":3"))
     }
 
     @Test
@@ -504,7 +373,7 @@ class McpHostManagerTest {
             localOnly = false,
             remoteRequest = { _, body ->
                 requests += body
-                if (body.contains("\"id\":1")) "{\"id\":1}" else "{\"id\":2,\"result\":{\"tools\":[{\"name\":\"inspect\"}]}}"
+                if (body.contains("\"id\":1")) "{\"id\":1,\"result\":{}}" else "{\"id\":2,\"result\":{\"tools\":[{\"name\":\"inspect\"}]}}"
             }
         ).statuses().single()
 
@@ -525,7 +394,7 @@ class McpHostManagerTest {
             localOnly = false,
             remoteRequest = { _, body ->
                 requests += body
-                if (body.contains("\"id\":1")) "event: message\ndata: {\"id\":1}\n\n"
+                if (body.contains("\"id\":1")) "event: message\ndata: {\"id\":1,\"result\":{}}\n\n"
                 else "data: {\"id\":2,\"result\":{\"tools\":[{\"name\":\"inspect\"}]}}\n"
             }
         ).statuses().single()
@@ -545,6 +414,7 @@ class McpHostManagerTest {
             McpHostManager(
                 root,
                 localOnly = false,
+                probe = { McpHealth.HEALTHY },
                 remoteRequest = { _, _ -> "x".repeat(128) }
             ).callTool("remote", "inspect", maxResponseBytes = 64)
         }

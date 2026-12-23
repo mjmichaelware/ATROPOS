@@ -55,32 +55,27 @@ internal object McpConfigParser {
         require(!hasTopLevelTrailingComma(text.substring(rootStart, rootEnd + 1))) {
             "mcp.json root object cannot have a trailing comma"
         }
-        val serversRaw = rawMember(text, "servers") ?: return emptyList()
-        require(serversRaw.trimStart().startsWith("[")) { "mcp.json servers must be an array" }
-        val body = serversRaw.trim().let { extractBalanced(it, 0, '[', ']') }
-        val servers = objectValues(body).map { objectText ->
+        val servers = namedServers(text).map { (name, objectText) ->
             require(!hasTopLevelTrailingComma(objectText)) {
                 "mcp.json server object cannot have a trailing comma"
             }
-            val name = stringMember(objectText, "name")
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-                ?: error("mcp.json server name is required")
+            val url = stringMember(objectText, "url")
             val args = rawMember(objectText, "args")?.let(::stringValues).orEmpty()
             val environment = rawMember(objectText, "env")?.let(::stringMap).orEmpty()
+            environment.keys.forEach { require(ENV_NAME.matches(it)) { "mcp.json env key is not a valid environment name: $it" } }
             val headers = rawMember(objectText, "headers")?.let(::stringMap).orEmpty()
             McpServerConfig(
                 name = name,
-                transport = stringMember(objectText, "transport")
+                transport = (stringMember(objectText, "transport") ?: stringMember(objectText, "type"))
                     ?.trim()
                     ?.lowercase()
                     ?.takeIf { it.isNotEmpty() }
-                    ?: "stdio",
+                    ?: if (url == null) "stdio" else "http",
                 command = stringMember(objectText, "command"),
                 args = args,
                 enabled = booleanMember(objectText, "enabled") ?: false,
                 community = booleanMember(objectText, "community") ?: true,
-                url = stringMember(objectText, "url"),
+                url = url,
                 environment = environment,
                 headers = headers
             )
@@ -89,6 +84,27 @@ internal object McpConfigParser {
             "mcp.json server names must be unique"
         }
         return servers
+    }
+
+    /**
+     * Every server with its name. `servers` is a list whose entries name themselves; `mcpServers`,
+     * the form other MCP programs share, is an object with one member per server.
+     */
+    private fun namedServers(text: String): List<Pair<String, String>> {
+        val listed = rawMember(text, "servers")?.trim()
+        if (listed != null) {
+            require(listed.startsWith("[")) { "mcp.json servers must be an array" }
+            return objectValues(extractBalanced(listed, 0, '[', ']')).map { objectText ->
+                val name = stringMember(objectText, "name")?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: error("mcp.json server name is required")
+                name to objectText
+            }
+        }
+        val named = rawMember(text, "mcpServers") ?: return emptyList()
+        return members(named, "mcpServers").map { (name, objectText) ->
+            require(name.isNotBlank() && objectText.startsWith("{")) { "mcp.json mcpServers members must be named objects" }
+            name.trim() to objectText
+        }
     }
 
     private fun objectValues(arrayText: String): List<String> {
@@ -139,38 +155,39 @@ internal object McpConfigParser {
     }
 
     private fun stringMap(objectText: String): Map<String, String> {
-        val raw = objectText.trim()
-        require(raw.startsWith("{") && raw.endsWith("}")) { "mcp.json env must be an object" }
-        val members = linkedMapOf<String, String>()
-        var index = 1
-        while (index < raw.length - 1) {
-            index = skipWhitespace(raw, index)
-            if (index >= raw.length - 1) break
-            require(raw[index] == '"') { "mcp.json env keys must be strings" }
-            val keyEnd = stringEnd(raw, index)
-            val key = decode(raw.substring(index, keyEnd + 1))
-            require(key.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) {
-                "mcp.json env key is not a valid environment name: $key"
-            }
-            require(key !in members) { "mcp.json env keys must be unique: $key" }
-            val colon = skipWhitespace(raw, keyEnd + 1)
-            require(colon < raw.length && raw[colon] == ':') { "mcp.json env member '$key' is missing ':'" }
-            val valueStart = skipWhitespace(raw, colon + 1)
-            require(valueStart < raw.length && raw[valueStart] == '"') { "mcp.json env values must be strings" }
-            val valueEnd = stringEnd(raw, valueStart)
-            val value = decode(raw.substring(valueStart, valueEnd + 1))
+        val members = members(objectText, "env").associate { (key, raw) ->
+            require(raw.startsWith("\"")) { "mcp.json env values must be strings" }
+            val value = decode(raw)
             require(value.length <= MAX_ENV_VALUE_CHARS) { "mcp.json env value exceeds $MAX_ENV_VALUE_CHARS characters" }
-            members[key] = value
-            index = skipWhitespace(raw, valueEnd + 1)
-            if (index < raw.length - 1) {
-                require(raw[index] == ',') { "mcp.json env members must be comma separated" }
-                index++
-                val next = skipWhitespace(raw, index)
-                require(next < raw.length - 1) { "mcp.json env cannot have a trailing comma" }
-                index = next
-            }
+            key to value
         }
         require(members.size <= MAX_ENV_ENTRIES) { "mcp.json env has too many entries" }
+        return members
+    }
+
+    /** The members of the object called [name], each value still as it is written. */
+    private fun members(objectText: String, name: String): List<Pair<String, String>> {
+        val raw = objectText.trim()
+        require(raw.startsWith("{") && raw.endsWith("}")) { "mcp.json $name must be an object" }
+        val members = mutableListOf<Pair<String, String>>()
+        var index = skipWhitespace(raw, 1)
+        while (index < raw.length - 1) {
+            require(raw[index] == '"') { "mcp.json $name keys must be strings" }
+            val keyEnd = stringEnd(raw, index)
+            val key = decode(raw.substring(index, keyEnd + 1))
+            require(members.none { it.first == key }) { "mcp.json $name keys must be unique: $key" }
+            val colon = skipWhitespace(raw, keyEnd + 1)
+            require(raw[colon] == ':') { "mcp.json $name member '$key' is missing ':'" }
+            val start = skipWhitespace(raw, colon + 1)
+            val value = rawValue(raw, start)
+            members += key to value
+            index = skipWhitespace(raw, start + value.length)
+            if (index < raw.length - 1) {
+                require(raw[index] == ',') { "mcp.json $name members must be comma separated" }
+                index = skipWhitespace(raw, index + 1)
+                require(index < raw.length - 1) { "mcp.json $name cannot have a trailing comma" }
+            }
+        }
         return members
     }
 
@@ -347,12 +364,7 @@ internal object McpConfigParser {
         return index
     }
 
-    private fun skipWhitespaceAndCommas(text: String, start: Int): Int {
-        var index = start
-        while (index < text.length && (text[index].isWhitespace() || text[index] == ',')) index++
-        return index
-    }
-
+    private val ENV_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
     private const val MAX_ENV_ENTRIES = 32
     private const val MAX_ENV_VALUE_CHARS = 8_192
 }

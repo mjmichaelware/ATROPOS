@@ -1,12 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.integration
 
-import atropos.core.supremacy.AirGapViolationException
 import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @Charter(
@@ -26,23 +23,6 @@ class McpGovernanceTest {
         assertEquals(TransportType.REMOTE_HTTP, interceptor.resolveTransportType("http"))
         assertEquals(TransportType.REMOTE_SSE, interceptor.resolveTransportType("sse"))
         assertEquals(TransportType.REMOTE_WEBSOCKET, interceptor.resolveTransportType("ws"))
-    }
-
-    @Test
-    fun `health probe marks disabled server unhealthy`() {
-        val hostManager = GenericMcpHostManager(java.nio.file.Paths.get("."))
-        val supervisor = McpHealthProbeSupervisor(hostManager)
-        val config = McpServerConfig(
-            name = "test-server",
-            transport = "stdio",
-            command = "test",
-            args = emptyList(),
-            enabled = false,
-            community = true
-        )
-        val status = supervisor.probeServerHealth(config)
-        assertEquals(McpServerHealth.UNHEALTHY, status.health)
-        assertTrue(status.errorDetail?.contains("disabled") == true)
     }
 
     @Test

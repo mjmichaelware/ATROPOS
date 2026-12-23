@@ -10,12 +10,17 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicReference
 import atropos.core.policy.ActionActor
 import atropos.core.policy.AgencyDisposition
 import atropos.core.policy.BoundedAgencyGate
 import atropos.core.policy.BoundedProcessRunner
+import atropos.core.policy.SecretEnvironment
 import atropos.core.policy.TypedToolExecutor
 import atropos.core.security.DefaultSecretSource
 import atropos.core.security.RedactionFilter
@@ -23,7 +28,8 @@ import atropos.core.security.SecretSource
 import atropos.core.security.SecretSinkKind
 import atropos.core.security.SecretSinkMatrix
 
-enum class McpHealth { HEALTHY, UNHEALTHY, UNTESTED }
+/** DEGRADED: it answers, but has no tool to offer. */
+enum class McpHealth { HEALTHY, DEGRADED, UNHEALTHY, UNTESTED }
 
 data class McpServerConfig(
     val name: String,
@@ -46,7 +52,8 @@ data class McpToolBudget(val maxTools: Int = 32, val maxDescriptionChars: Int = 
 data class McpToolDescriptor(val name: String, val description: String = "")
 
 data class McpEvidenceRef(val sha256: String?, val path: Path?, val noEvidenceReason: String?)
-data class McpToolCallResult(val response: String, val evidence: McpEvidenceRef)
+/** [text] is what the tool said; [response] is the whole message it came in. */
+data class McpToolCallResult(val response: String, val evidence: McpEvidenceRef, val text: String)
 
 /** Local MCP configuration and health owner; execution still crosses InboundToolBridge. */
 class McpHostManager(
@@ -76,10 +83,12 @@ class McpHostManager(
     private val evidenceRoot = root.resolve(".atropos/mcp/evidence").normalize()
     private val healthPath = root.resolve(".atropos/mcp/health.tsv").normalize()
     private val redactionFilter = RedactionFilter()
+    private val supervisor = McpHealthProbeSupervisor { server ->
+        converse(server, DEFAULT_RESPONSE_BYTES, PROBE_SECONDS) { it.tools() }
+    }
 
     fun load(): List<McpServerConfig> {
         IntegrationRegistry.requireRegistered("mcp")
-        runCatching { atropos.core.multimodal.LivePreviewEvidenceService().captureStaticHtml("tool_capture_ui_preview", "<html></html>") }
         if (!Files.isRegularFile(configPath)) return emptyList()
         return McpConfigParser.parse(Files.readString(configPath))
     }
@@ -89,11 +98,12 @@ class McpHostManager(
             when {
             server.name !in allowlist && allowlist.isNotEmpty() -> McpServerStatus(server, McpHealth.UNTESTED, "not in allowlist")
             !server.enabled -> McpServerStatus(server, McpHealth.UNTESTED, "disabled by default")
-            server.community && server.name !in allowlist -> McpServerStatus(server, McpHealth.UNTESTED, "community server requires explicit allowlist")
+            server.community && server.name !in allowlist -> McpServerStatus(server, McpHealth.UNTESTED, "community server requires explicit allowlist, or \"community\": false in mcp.json once you trust it")
             localOnly && server.remote -> McpServerStatus(server, McpHealth.UNTESTED, "remote MCP disabled by localOnly")
             !supportedTransport(server.transport) -> McpServerStatus(server, McpHealth.UNTESTED, "unsupported MCP transport: ${server.transport}")
-            else -> runCatching { McpServerStatus(server, (probe ?: ::defaultProbe)(server), "init + tools/list probe") }
-                .getOrElse { McpServerStatus(server, McpHealth.UNHEALTHY, "probe failed: ${it.javaClass.simpleName}") }
+            probe != null -> McpServerStatus(server, probe.invoke(server), "reported by the given probe")
+            else -> supervisor.probeServerHealth(server)
+                .let { McpServerStatus(server, it.health, redactionFilter.compact(it.describe())) }
             }
         }
         persistHealth(statuses)
@@ -153,16 +163,17 @@ class McpHostManager(
         serverName: String,
         toolName: String,
         argumentsJson: String = "{}",
-        maxResponseBytes: Int = 128 * 1024,
+        maxResponseBytes: Int = DEFAULT_RESPONSE_BYTES,
         callerId: String = "mcp-cli",
         operation: String = toolName,
         territoryPaths: List<String> = listOf("."),
-        toolBudget: McpToolBudget = McpToolBudget()
+        toolBudget: McpToolBudget = McpToolBudget(),
+        timeoutSeconds: Long = CALL_SECONDS
     ): McpToolCallResult {
         require(serverName.isNotBlank() && toolName.isNotBlank()) { "MCP server and tool are required" }
         val boundedArguments = McpConfigParser.requireJsonObject(argumentsJson)
         require(boundedArguments.length <= 32 * 1024) { "MCP tool arguments exceed the bounded request size" }
-        require(maxResponseBytes in 1..1024 * 1024) { "MCP response limit is outside the bounded range" }
+        require(maxResponseBytes in 1..MAX_RESPONSE_BYTES) { "MCP response limit is outside the bounded range" }
         val gate = territoryBridge.judge(
             InboundToolRequest(InboundSource.MCP, callerId, operation, territoryPaths)
         )
@@ -190,27 +201,9 @@ class McpHostManager(
             "MCP server is not healthy: $serverName (${health.reason})"
         }
         val execution = toolExecutor.execute(judged.decision) {
-            if (server.remote) {
-                remoteCall(server, toolName, boundedArguments, maxResponseBytes, toolBudget)
-            } else {
-                val command = server.command ?: error("MCP server has no stdio command: $serverName")
-                val process = processRunner.start(
-                    listOf(command) + server.args,
-                    root,
-                    environment = runtimeEnvironment(server)
-                )
-                val worker = Executors.newSingleThreadExecutor()
-                try {
-                    val response = worker.submit<String> {
-                        exchangeStdio(process, toolName, boundedArguments, maxResponseBytes, toolBudget)
-                    }.get(5, TimeUnit.SECONDS)
-                    require(response.contains("\"id\":3")) { "MCP tools/call returned no response" }
-                    response
-                } finally {
-                    process.destroyForcibly()
-                    process.waitFor(1, TimeUnit.SECONDS)
-                    worker.shutdownNow()
-                }
+            converse(server, maxResponseBytes, ExtensibleMcpLifecycleGovernor.clampTimeout(timeoutSeconds)) { dialogue ->
+                requireToolWithinBudget(dialogue.tools(), toolName, toolBudget)
+                dialogue.call(toolName, boundedArguments)
             }
         }
         require(execution.executed) {
@@ -219,47 +212,43 @@ class McpHostManager(
         val rawResponse = execution.output
             ?: error("MCP tool execution returned no response")
         val safeResponse = redactionFilter.redact(rawResponse)
-        return McpToolCallResult(safeResponse, recordToolResult(serverName, toolName, safeResponse))
+        val text = redactionFilter.redact(McpDialogue.words(rawResponse))
+        return McpToolCallResult(safeResponse, recordToolResult(serverName, toolName, safeResponse), text)
     }
 
-    /** Performs the handshake and budget check before sending the call request. */
-    private fun exchangeStdio(
-        process: Process,
-        toolName: String,
-        argumentsJson: String,
-        maxResponseBytes: Int,
-        toolBudget: McpToolBudget
-    ): String {
-        val writer = process.outputStream.bufferedWriter()
-        val reader = process.inputStream.bufferedReader()
-        try {
-            writer.write("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}\n")
-            writer.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n")
-            writer.write("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n")
-            writer.flush()
-            val handshake = StringBuilder()
-            while (handshake.length < maxResponseBytes) {
-                val line = reader.readLine() ?: break
-                handshake.append(line).append('\n')
-                if (line.contains("\"id\":2")) break
-            }
-            require(handshake.contains("\"id\":2")) { "MCP tools/list returned no response" }
-            requireToolWithinBudget(handshake.toString(), toolName, toolBudget)
-
-            val escapedTool = toolName.replace("\\", "\\\\").replace("\"", "\\\"")
-            writer.write("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"$escapedTool\",\"arguments\":$argumentsJson}}\n")
-            writer.flush()
-            val response = StringBuilder(handshake)
-            while (response.length < maxResponseBytes) {
-                val line = reader.readLine() ?: break
-                response.append(line).append('\n')
-                if (line.contains("\"id\":3")) break
-            }
-            return response.toString().take(maxResponseBytes)
-        } finally {
-            writer.close()
-            reader.close()
+    /** Talks to [server] for at most [seconds], and leaves no process behind. */
+    private fun <T> converse(server: McpServerConfig, maxResponseBytes: Int, seconds: Long, talk: (McpDialogue) -> T): T {
+        val process = if (server.remote) null else {
+            val command = server.command ?: error("MCP server has no stdio command: ${server.name}")
+            processRunner.start(
+                listOf(command) + server.args,
+                root,
+                environment = runtimeEnvironment(server),
+                // A server gets the keys its own entry asks for, not every key this engine holds.
+                removeEnvironmentKeys = SecretEnvironment.keys()
+            )
         }
+        val wire = if (process == null) remoteWire(server, maxResponseBytes) else McpStdioWire(process, maxResponseBytes)
+        val worker = Executors.newSingleThreadExecutor()
+        return try {
+            worker.submit(Callable { talk(McpDialogue(wire)) }).get(seconds, TimeUnit.SECONDS)
+        } catch (failure: ExecutionException) {
+            throw failure.cause ?: failure
+        } catch (_: TimeoutException) {
+            error("MCP server ${server.name} did not answer within $seconds seconds")
+        } finally {
+            if (process != null) {
+                process.destroyForcibly()
+                process.waitFor(1, TimeUnit.SECONDS)
+            }
+            worker.shutdownNow()
+        }
+    }
+
+    /** A server elsewhere hands out a session number with its first answer and expects it back every time. */
+    private fun remoteWire(server: McpServerConfig, maxResponseBytes: Int): McpWire {
+        val session = AtomicReference<String?>()
+        return McpWire { message, _ -> remoteExchange(server, message, maxResponseBytes, session).asSequence() }
     }
 
     fun recordToolResult(server: String, tool: String, result: String, evidenceAvailable: Boolean = true): McpEvidenceRef {
@@ -276,39 +265,9 @@ class McpHostManager(
         return McpEvidenceRef(hash, path, null)
     }
 
-    private fun remoteCall(
-        server: McpServerConfig,
-        toolName: String,
-        argumentsJson: String,
-        maxResponseBytes: Int,
-        toolBudget: McpToolBudget
-    ): String {
-        val initialize = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
-        require(remoteExchange(server, initialize, maxResponseBytes).contains("\"id\":1")) { "MCP HTTP initialize returned no response" }
-        remoteExchange(server, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", maxResponseBytes)
-        val toolsList = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}"
-        val toolsListResponse = remoteExchange(server, toolsList, maxResponseBytes)
-        require(toolsListResponse.contains("\"id\":2")) { "MCP HTTP tools/list returned no response" }
-        requireToolWithinBudget(toolsListResponse, toolName, toolBudget)
-        val request = buildString {
-            append("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{")
-            append("\"name\":\"").append(jsonEscape(toolName)).append("\",")
-            append("\"arguments\":").append(argumentsJson).append("}}")
-        }
-        val response = remoteExchange(server, request, maxResponseBytes)
-        require(response.contains("\"id\":3")) { "MCP HTTP tools/call returned no response" }
-        return response
-    }
-
     /** Applies the single MCP injection budget before any tools/call is sent. */
-    private fun requireToolWithinBudget(response: String, toolName: String, budget: McpToolBudget) {
-        val toolsBody = Regex("\\\"tools\\\"\\s*:\\s*\\[(.*?)]", setOf(RegexOption.DOT_MATCHES_ALL))
-            .find(response)?.groupValues?.getOrNull(1).orEmpty()
-        val descriptors = Regex("\\\"name\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
-            .findAll(toolsBody)
-            .map { McpToolDescriptor(it.groupValues[1]) }
-            .toList()
-        require(descriptors.any { it.name == toolName && boundedTools(descriptors, budget).any { bounded -> bounded.name == toolName } }) {
+    private fun requireToolWithinBudget(offered: List<McpToolDescriptor>, toolName: String, budget: McpToolBudget) {
+        require(boundedTools(offered, budget).any { it.name == toolName }) {
             "MCP tool '$toolName' is not advertised within the configured tool budget"
         }
     }
@@ -351,44 +310,34 @@ class McpHostManager(
             }
         }
 
-    private fun defaultProbe(server: McpServerConfig): McpHealth =
-        if (server.remote) {
-            val initialize = remoteExchange(server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}", DEFAULT_PROBE_RESPONSE_BYTES)
-            remoteExchange(server, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", DEFAULT_PROBE_RESPONSE_BYTES)
-            val toolsList = remoteExchange(server, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}", DEFAULT_PROBE_RESPONSE_BYTES)
-            if (initialize.contains("\"id\":1") && toolsList.contains("\"id\":2")) McpHealth.HEALTHY else McpHealth.UNHEALTHY
-        } else {
-            probeProcess(server, root, processRunner, runtimeEnvironment(server))
-        }
-
-    private fun remoteExchange(server: McpServerConfig, body: String, maxResponseBytes: Int): String {
+    private fun remoteExchange(
+        server: McpServerConfig,
+        body: String,
+        maxResponseBytes: Int,
+        session: AtomicReference<String?>
+    ): List<String> {
         // Validate/resolve headers before either the real HTTP owner or an
         // injected deterministic transport is allowed to observe a request.
         runtimeHeaders(server)
-        val raw = remoteRequest?.invoke(server, body) ?: postRemote(server, body)
+        val raw = remoteRequest?.invoke(server, body) ?: postRemote(server, body, session)
         require(raw.toByteArray(StandardCharsets.UTF_8).size <= maxResponseBytes) {
             "MCP HTTP response exceeds the bounded response size"
         }
         return normalizeRemoteResponse(raw)
     }
 
-    /**
-     * MCP HTTP/SSE servers may wrap each JSON-RPC response in one or more
-     * `data:` frames. Keep the host's existing bounded JSON-RPC parser as the
-     * single consumer by extracting only those frames; ordinary JSON remains
-     * byte-for-byte unchanged.
-     */
-    private fun normalizeRemoteResponse(raw: String): String {
+    /** HTTP servers may wrap each message in a `data:` frame. A plain answer is one message. */
+    private fun normalizeRemoteResponse(raw: String): List<String> {
         val frames = raw.lineSequence()
             .map(String::trim)
             .filter { it.startsWith("data:") }
             .map { it.removePrefix("data:").trim() }
             .filter(String::isNotBlank)
             .toList()
-        return if (frames.isEmpty()) raw else frames.joinToString("\n")
+        return frames.ifEmpty { listOf(raw) }
     }
 
-    private fun postRemote(server: McpServerConfig, body: String): String {
+    private fun postRemote(server: McpServerConfig, body: String, session: AtomicReference<String?>): String {
         val url = server.url?.trim()?.takeIf { it.isNotBlank() }
             ?: error("MCP remote server has no url: ${server.name}")
         require(url.startsWith("https://") || url.startsWith("http://")) {
@@ -414,12 +363,14 @@ class McpHostManager(
                     require(name.lowercase() !in FORBIDDEN_HEADERS) { "MCP header cannot override transport framing: $name" }
                     header(name, value)
                 }
+                session.get()?.let { header(SESSION_HEADER, it) }
             }.POST(HttpRequest.BodyPublishers.ofString(body)).build()
         val response = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
             .followRedirects(HttpClient.Redirect.NEVER).build().send(request, HttpResponse.BodyHandlers.ofInputStream())
         require(response.statusCode() in 200..299) {
             "MCP HTTP request failed status=${response.statusCode()} server=${server.name}"
         }
+        response.headers().firstValue(SESSION_HEADER).ifPresent { session.set(it) }
         return response.body().use { input ->
             val bytes = input.readNBytes(DEFAULT_REMOTE_RESPONSE_BYTES + 1)
             require(bytes.size <= DEFAULT_REMOTE_RESPONSE_BYTES) {
@@ -429,64 +380,18 @@ class McpHostManager(
         }
     }
 
-    private fun jsonEscape(value: String): String = value
-        .replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
-
     private companion object {
-        const val DEFAULT_PROBE_RESPONSE_BYTES = 64 * 1024
-        const val DEFAULT_REMOTE_RESPONSE_BYTES = 256 * 1024
+        /** The list of tools alone can take a hundred thousand characters. */
+        const val DEFAULT_RESPONSE_BYTES = 1024 * 1024
+        const val DEFAULT_REMOTE_RESPONSE_BYTES = 16 * 1024 * 1024
+        const val MAX_RESPONSE_BYTES = DEFAULT_REMOTE_RESPONSE_BYTES
+        const val PROBE_SECONDS = 5L
+        const val CALL_SECONDS = 15L
+        const val SESSION_HEADER = "Mcp-Session-Id"
         val ENV_REFERENCE = Regex("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}")
         val SECRET_ENV_NAME = Regex("(?i)(key|token|secret|password|credential|authorization)")
         val HEADER_NAME = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
         val FORBIDDEN_HEADERS = setOf("host", "content-length", "transfer-encoding")
-
-        fun probeProcess(
-            server: McpServerConfig,
-            root: Path,
-            processRunner: BoundedProcessRunner,
-            environment: Map<String, String>
-        ): McpHealth {
-            val command = server.command ?: return McpHealth.UNHEALTHY
-            val process = processRunner.start(
-                listOf(command) + server.args,
-                root,
-                environment = environment
-            )
-            process.outputStream.bufferedWriter().use { writer ->
-                writer.write("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}\n")
-                writer.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n")
-                writer.write("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n")
-                writer.flush()
-            }
-            // MCP stdio servers normally stay alive after the handshake. Waiting
-            // for process exit therefore classified a responsive server as dead.
-            // Read a bounded response window instead, then always reap the probe.
-            val reader = process.inputStream.bufferedReader()
-            val executor = Executors.newSingleThreadExecutor()
-            return try {
-                val response = executor.submit<List<String>> {
-                    val lines = mutableListOf<String>()
-                    while (lines.size < 32) {
-                        val line = reader.readLine() ?: break
-                        lines += line
-                        if (lines.any { it.contains("\"id\":1") } && lines.any { it.contains("\"id\":2") }) break
-                    }
-                    lines
-                }.get(3, TimeUnit.SECONDS)
-                if (response.any { it.contains("\"id\":1") } && response.any { it.contains("\"id\":2") }) {
-                    McpHealth.HEALTHY
-                } else {
-                    McpHealth.UNHEALTHY
-                }
-            } catch (_: Exception) {
-                McpHealth.UNHEALTHY
-            } finally {
-                reader.close()
-                process.destroyForcibly()
-                process.waitFor(1, TimeUnit.SECONDS)
-                executor.shutdownNow()
-            }
-        }
 
         fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }

@@ -18,8 +18,7 @@ class McpCommandHandler(
 ) {
     fun execute(tokens: List<String>) {
         when (tokens.getOrNull(1)?.lowercase()) {
-            null, "list" -> uiEngine.renderBlock(manager.statuses().map { "${it.server.name} health=${it.health.name.lowercase()} ${it.reason}" })
-            "test" -> uiEngine.renderBlock(manager.statuses().map { "${it.server.name} health=${it.health.name.lowercase()} ${it.reason}" })
+            null, "list", "test" -> uiEngine.renderBlock(manager.statuses().map { "${it.server.name} health=${it.health.name.lowercase()} ${it.reason}" })
             "search" -> search(tokens)
             "call" -> call(tokens)
             "ingest" -> ingest(tokens)
@@ -56,7 +55,7 @@ class McpCommandHandler(
             .onSuccess { result ->
                 uiEngine.renderNotice(
                     "MCP tool result server=$server tool=$tool evidence_sha256=${result.evidence.sha256}\n" +
-                        redactionFilter.redact(result.response.take(8_000))
+                        redactionFilter.redact(result.text.ifBlank { result.response }.take(8_000))
                 )
             }
             .onFailure { uiEngine.renderError("MCP tool call refused: ${redactionFilter.compact(it.message ?: it.javaClass.simpleName)}") }
@@ -73,7 +72,9 @@ class McpCommandHandler(
             MarkItDownIngestService(
                 repoRoot = root,
                 ingest = DocumentIngestionService(repoRoot = root),
-                call = { server, tool, args, paths -> manager.callTool(server, tool, args, territoryPaths = paths) }
+                call = { server, tool, args, paths ->
+                    manager.callTool(server, tool, args, MarkItDownIngestService.MAX_ANSWER_BYTES, territoryPaths = paths, timeoutSeconds = 60)
+                }
             ).ingest(source)
         }.onSuccess { result ->
             uiEngine.renderNotice("MarkItDown ingested path=${result.markdownPath} sha256=${result.markdownSha256} evidence=${result.evidence.sha256} requirements=${result.requirements}")

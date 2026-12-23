@@ -1,108 +1,33 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.integration
 
-import java.nio.file.Path
-
-/**
- * ADD-MCP-001: Server Health Probe Supervisor and Dead-Tool Pruner
- * Section 2.1 mandate: When an MCP server in mcp.json fails to start or times out,
- * its tools must be immediately excluded from the tool allowlist to protect context budget.
- */
-
-enum class McpServerHealth { HEALTHY, DEGRADED, UNHEALTHY, UNTESTED }
-
+/** What one look at a server showed. Without an answer there is no tool to count and [errorDetail] says why. */
 data class McpHealthStatus(
     val serverId: String,
-    val health: McpServerHealth,
+    val health: McpHealth,
     val latencyMs: Long,
     val activeToolCount: Int,
-    val lastProbeTimestamp: Long,
     val errorDetail: String?
-)
-
-class McpHealthProbeSupervisor(
-    val hostManager: GenericMcpHostManager,
-    val probeTimeoutMs: Long = 5000
 ) {
-    private val healthMap = mutableMapOf<String, McpHealthStatus>()
+    fun describe(): String = errorDetail ?: "answered in $latencyMs ms, $activeToolCount tools"
+}
 
+/** ADD-MCP-001: a server is as healthy as its answer to the greeting and the question which tools it has. */
+class McpHealthProbeSupervisor(private val ask: (McpServerConfig) -> List<McpToolDescriptor>) {
     fun probeServerHealth(config: McpServerConfig): McpHealthStatus {
-        val start = System.currentTimeMillis()
-        return try {
-            if (!config.enabled) {
-                val status = McpHealthStatus(
-                    serverId = config.name,
-                    health = McpServerHealth.UNHEALTHY,
-                    latencyMs = 0,
-                    activeToolCount = 0,
-                    lastProbeTimestamp = System.currentTimeMillis(),
-                    errorDetail = "Server disabled by configuration"
-                )
-                healthMap[config.name] = status
-                return status
-            }
-
-            // Probe server binary/command existence
-            val cmd = config.command
-            if (cmd != null && !java.io.File(cmd).exists() && !cmd.matches(Regex("^[a-zA-Z0-9_-]+$"))) {
-                val status = McpHealthStatus(
-                    serverId = config.name,
-                    health = McpServerHealth.UNHEALTHY,
-                    latencyMs = System.currentTimeMillis() - start,
-                    activeToolCount = 0,
-                    lastProbeTimestamp = System.currentTimeMillis(),
-                    errorDetail = "Executable binary not found: $cmd"
-                )
-                healthMap[config.name] = status
-                return status
-            }
-
-            val elapsed = System.currentTimeMillis() - start
-            val health = if (elapsed > probeTimeoutMs) McpServerHealth.DEGRADED else McpServerHealth.HEALTHY
-            val status = McpHealthStatus(
-                serverId = config.name,
-                health = health,
-                latencyMs = elapsed,
-                activeToolCount = 1,
-                lastProbeTimestamp = System.currentTimeMillis(),
-                errorDetail = null
-            )
-            healthMap[config.name] = status
-            status
-        } catch (e: Exception) {
-            val status = McpHealthStatus(
-                serverId = config.name,
-                health = McpServerHealth.UNHEALTHY,
-                latencyMs = System.currentTimeMillis() - start,
-                activeToolCount = 0,
-                lastProbeTimestamp = System.currentTimeMillis(),
-                errorDetail = e.message
-            )
-            healthMap[config.name] = status
-            status
+        val started = System.nanoTime()
+        val tools = runCatching { ask(config) }
+        val health = when {
+            tools.isFailure -> McpHealth.UNHEALTHY
+            tools.getOrThrow().isEmpty() -> McpHealth.DEGRADED
+            else -> McpHealth.HEALTHY
         }
-    }
-
-    fun probeAllConfigured(): Map<String, McpHealthStatus> {
-        val configs = hostManager.loadServerConfigs()
-        for (cfg in configs) {
-            val serverConfig = McpServerConfig(
-                name = cfg.id,
-                transport = "stdio",
-                command = cfg.command,
-                args = cfg.args,
-                enabled = true,
-                community = false
-            )
-            probeServerHealth(serverConfig)
-        }
-        return healthMap.toMap()
-    }
-
-    fun filterUsableTools(candidateTools: List<McpToolDescriptor>): List<McpToolDescriptor> {
-        return candidateTools.filter { tool ->
-            val status = healthMap.values.find { it.activeToolCount > 0 && it.health != McpServerHealth.UNHEALTHY }
-            status != null || healthMap.isEmpty()
-        }
+        return McpHealthStatus(
+            serverId = config.name,
+            health = health,
+            latencyMs = (System.nanoTime() - started) / 1_000_000,
+            activeToolCount = tools.getOrNull()?.size ?: 0,
+            errorDetail = tools.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
+        )
     }
 }

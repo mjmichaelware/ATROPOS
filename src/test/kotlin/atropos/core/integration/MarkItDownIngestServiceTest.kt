@@ -2,10 +2,15 @@
 package atropos.core.integration
 
 import atropos.core.verification.charter.Charter
+import java.net.URI
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.json.JSONObject
 
 @Charter(
     id = "CH-markitdown-01",
@@ -19,18 +24,28 @@ class MarkItDownIngestServiceTest {
     @Test
     fun markitdown_result_becomes_hashed_markdown_and_dag_document() {
         val root = Files.createTempDirectory("markitdown-ingest")
-        Files.writeString(root.resolve("source.txt"), "source")
-        val service = MarkItDownIngestService(root) { _, _, _, _ ->
-            McpToolCallResult(
-                "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"# Converted\\n\\nMust verify\\n\"}]}}",
-                McpEvidenceRef("evidence-hash", null, null)
-            )
+        val source = Files.writeString(root.resolve("my notes.txt"), "source")
+        val converted = "# Übersicht\n\nMust verify\tC:\\notes \"now\""
+        val asked = mutableListOf<String>()
+        val service = MarkItDownIngestService(root) { _, _, arguments, _ ->
+            asked += JSONObject(arguments).getString("uri")
+            McpToolCallResult("the envelope it came in", McpEvidenceRef("evidence-hash", null, null), converted)
         }
-        val result = service.ingest("source.txt")
-        assertTrue(Files.isRegularFile(result.markdownPath))
+        val result = service.ingest("my notes.txt")
+        assertEquals(source, Path.of(URI(asked.single())))
+        assertEquals(converted, Files.readString(result.markdownPath))
         assertTrue(result.markdownSha256.length == 64)
         assertTrue(result.requirements > 0)
         assertTrue(Files.exists(root.resolve(".atropos/dag")))
+    }
+
+    @Test
+    fun what_was_not_converted_is_not_taken_in() {
+        val root = Files.createTempDirectory("markitdown-refused")
+        val service = MarkItDownIngestService(root) { _, _, _, _ -> error("MCP tool 'convert_to_markdown' failed: no such file") }
+        Files.writeString(root.resolve("source.html"), "<p>source</p>")
+        assertFailsWith<IllegalStateException> { service.ingest("source.html") }
+        assertFalse(Files.exists(root.resolve(".atropos/mcp/ingest")))
     }
 
     @Test

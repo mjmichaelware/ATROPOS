@@ -2,13 +2,13 @@
 package atropos.core.integration
 
 import atropos.core.dag.DocumentIngestionService
-import java.io.File
+import atropos.core.policy.BoundedProcessRunner
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 
 data class ConvertedDocument(
     val originalPath: Path,
@@ -79,9 +79,10 @@ class MarkItDownIngestService(
             "MarkItDown source exceeds the ${MAX_SOURCE_BYTES / (1024 * 1024)} MiB limit"
         }
         val relative = repoRoot.toAbsolutePath().normalize().relativize(source.toAbsolutePath().normalize()).toString()
-        val escaped = relative.replace("\\", "\\\\").replace("\"", "\\\"")
-        val result = caller("markitdown", "convert_to_markdown", "{\"path\":\"$escaped\"}", listOf(relative))
-        val markdown = extractText(result.response).trim()
+        // The server knows documents by address, not by path.
+        val arguments = JSONObject().put("uri", source.toUri().toString()).toString()
+        val result = caller("markitdown", "convert_to_markdown", arguments, listOf(relative))
+        val markdown = result.text.trim()
         require(markdown.isNotBlank()) { "MarkItDown returned no markdown content" }
         require(markdown.toByteArray(StandardCharsets.UTF_8).size <= MAX_MARKDOWN_BYTES) {
             "MarkItDown markdown exceeds the ${MAX_MARKDOWN_BYTES / (1024 * 1024)} MiB limit"
@@ -110,30 +111,27 @@ class MarkItDownIngestService(
     }
 
     private fun convertViaSubprocess(file: Path): String {
-        return try {
-            val pb = ProcessBuilder("markitdown", file.toAbsolutePath().toString())
-            val proc = pb.start()
-            val text = proc.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
-            proc.waitFor(30, TimeUnit.SECONDS)
-            if (proc.exitValue() == 0 && text.isNotBlank()) text else fallbackRead(file)
-        } catch (_: Exception) {
-            fallbackRead(file)
+        val run = BoundedProcessRunner().run(
+            listOf("markitdown", file.toAbsolutePath().toString()),
+            repoRoot,
+            timeoutMillis = 60_000,
+            maxOutputBytes = MAX_MARKDOWN_BYTES,
+            maxOutputLines = 100_000
+        )
+        check(run.exitCode == 0 && !run.outputTruncated && run.stdout.isNotBlank()) {
+            "${file.fileName} was not converted; the program markitdown is needed: pip install markitdown"
         }
-    }
-
-    private fun fallbackRead(file: Path): String =
-        "# Document: ${file.fileName}\n[Binary conversion requires `pip install markitdown`]"
-
-    private fun extractText(response: String): String {
-        val match = Regex("\\\"text\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"])*)\\\"").find(response)
-        return match?.groupValues?.get(1)?.replace("\\n", "\n")?.replace("\\\"", "\"") ?: response
+        return run.stdout
     }
 
     private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
-    private companion object {
-        const val MAX_SOURCE_BYTES = 8 * 1024 * 1024
-        const val MAX_MARKDOWN_BYTES = 8 * 1024 * 1024
+    companion object {
+        private const val MAX_SOURCE_BYTES = 8 * 1024 * 1024
+        private const val MAX_MARKDOWN_BYTES = 8 * 1024 * 1024
+
+        /** The text travels twice in one answer, with every quote and line break written out. */
+        const val MAX_ANSWER_BYTES = 16 * 1024 * 1024
     }
 }

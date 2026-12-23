@@ -168,7 +168,7 @@ class BridgeMcpHandlerTest {
             territoryBridge = allowedBridge,
             remoteRequest = { _, request ->
                 when {
-                    request.contains("\"id\":1") -> "{\"id\":1}"
+                    request.contains("\"id\":1") -> "{\"id\":1,\"result\":{}}"
                     request.contains("\"id\":2") -> "{\"id\":2,\"result\":{\"tools\":[{\"name\":\"inspect\"}]}}"
                     else -> "{\"id\":3,\"result\":{\"content\":[{\"text\":\"ok\"}]}}"
                 }
@@ -200,7 +200,7 @@ class BridgeMcpHandlerTest {
             territoryBridge = gate,
             remoteRequest = { _, request ->
                 when {
-                    request.contains("\"id\":1") -> "{\"id\":1}"
+                    request.contains("\"id\":1") -> "{\"id\":1,\"result\":{}}"
                     request.contains("\"id\":2") -> "{\"id\":2,\"result\":{\"tools\":[{\"name\":\"inspect\"}]}}"
                     else -> "{\"id\":3,\"result\":{\"content\":[{\"text\":\"ok\"}]}}"
                 }
