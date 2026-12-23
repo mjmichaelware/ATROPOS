@@ -848,3 +848,13 @@ After every coherent batch:
 - Known and not fixed here: the removed database key is still in the public history and must be replaced at the service by the owner. Deployments and database migrations wait for an owner rule on who approves them. Older dataset rows hold invented patches, some of them twice.
 - New overall estimate: unchanged.
 - Fingerprints: ef03f2fc, 4dd6aff1, 2fd6d25d, f02892ba, 18b9ebf8, f3e9b07b.
+
+### 2026-12-23T09:29:08Z · Agent: Claude Code · Batch: SD12-AF-02/03/09 imports, seal, generated tests and provider waits
+- Paths touched: core/parser/TreeSitterGrammarBridge.kt; ast/{AstImportReconciler,AstSymbolGraph}.kt; core/doctor/{SystemicSealAuditGate,CallerCompletenessGate}.kt; core/verification/{GeneratedTestAuthor,Wave1TestSuiteGenerator,ConcolicTestGenerator}.kt; ArchitectureComplianceChecker; core/security/SourceSecretScanner; core/telemetry/NeurodevelopmentalTelemetryStreamer; core/provider/{QuotaLedger,ProviderErrors,ProviderCascadeRouter}.kt; removed core/telemetry/NeurodevelopmentalSubstrateWiring.kt, core/neurosymbolic/ConcolicTestGenerator.kt, mcp/policy/CommunityServerPolicyGovernor.kt, dopamine/neural/NeuralPathwayRewardEngine.kt; tests for each.
+- Atoms / phases affected: SD12-AF-02, SD12-AF-03, SD12-AF-09, SD12-TT-07, SD12-HV-04; Phases 3, 7, 8, 11.
+- Predicate moved: imports of enums, annotations, extensions and overloads are no longer refused; the architecture seal counts a class only when other code uses it, instead of passing on its own list; a generated test counts only after it was seen to fail on stubs; a provider that timed out is tried again instead of being shut out for good.
+- % delta: unchanged.
+- Why the delta is justified: charters first. On 893a48f5 every workflow passed (changed tests: run 51296441018), including the self-build proof. That proof runs in a practice project with a stand-in gradlew, so ATROPOS compiling itself for real is not proven.
+- Known and not fixed here: 47 required classes are declared and used by nothing; 20 class names are still declared in more than one package; the test-author and stub-runner slots have nothing connected.
+- New overall estimate: unchanged.
+- Fingerprints: 9d816c74, 893a48f5, 81f0ebd5, 80032be4, e06c8a4c, 07c114b8.
