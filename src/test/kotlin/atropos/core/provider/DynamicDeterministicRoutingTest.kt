@@ -10,6 +10,7 @@ import atropos.core.repair.DiagnosticSlice
 import atropos.core.supremacy.CapabilityAttenuationSandbox
 import atropos.core.synthesis.PayloadLanguageMismatchException
 import atropos.core.synthesis.PreParserInterceptor
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
@@ -19,6 +20,14 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-routing-by-need-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a request is routed, then only providers that can carry it are asked, and one that answers in the wrong language is passed over.",
+    hit = "A model with too small a window is left out, and the next provider is asked after an unusable answer.",
+    miss = "A request goes to a model that cannot hold it, or an unusable answer ends the run.",
+    reviewBy = "2027-06-23"
+)
 class DynamicDeterministicRoutingTest {
 
     @Test

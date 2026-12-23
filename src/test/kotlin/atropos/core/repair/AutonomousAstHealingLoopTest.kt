@@ -1,12 +1,21 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.repair
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-healing-loop-01",
+    guards = ["SD12-AF-02", "SD12-AF-07"],
+    statement = "If a compile error is reported as healed, then the check that found it was run again on the new code and no longer finds it.",
+    hit = "A repair that still fails is tried again with what is still wrong, and stays unhealed when the tries are used up.",
+    miss = "An error counts as healed because an answer arrived, or because a comment says so.",
+    reviewBy = "2027-06-23"
+)
 class AutonomousAstHealingLoopTest {
 
     @Test
