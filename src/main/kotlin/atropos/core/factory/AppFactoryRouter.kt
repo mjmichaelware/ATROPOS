@@ -74,7 +74,7 @@ class AppFactoryRouter(
     private val hierarchyGate = FactoryHierarchyGate()
     private val delivery = FactoryDelivery(AppVerificationHelper(repoRoot, AppProjectMutationGate.localAgency(repoRoot)))
 
-    fun planWave(prompt: String): WaveExecutionRequest {
+    fun planWave(prompt: String, clarificationAnswers: List<Boolean> = emptyList()): WaveExecutionRequest {
         atropos.core.provider.ModelDiscoveryEngine.ensureDiscovered()
         val factoryPlan = plan(prompt)
         BundledSpecGraph.root()
@@ -93,7 +93,7 @@ class AppFactoryRouter(
             factoryPlan.prompt,
             factoryPlan.projectSpec,
             runMemory = memory,
-            clarificationAnswers = emptyList(),
+            clarificationAnswers = clarificationAnswers,
             localOnly = runtimeConfig.runtime.localOnly
         )
 
@@ -104,15 +104,16 @@ class AppFactoryRouter(
     }
 
     /** Writes, checks and commits the project. Whatever refuses along the way ends the run with its reason. */
-    fun runLocal(prompt: String): FactoryPlan {
-        val request = planWave(prompt)
+    fun runLocal(prompt: String, clarificationAnswers: List<Boolean> = emptyList()): FactoryPlan {
+        val request = planWave(prompt, clarificationAnswers)
         mutationGate.requireAllowed(repoRoot, request.targetDirectory)
         return deliver(request, orchestrator.execute(request))
     }
 
     /** Carries a stopped run on from its last step, and checks and commits the project like a first run. */
     fun resumeWave(context: FactoryResumeContext): FactoryPlan {
-        val request = planWave(FactoryClarificationRequest.loadPrompt(context.promptArtifact.parent))
+        val saved = context.promptArtifact.parent
+        val request = planWave(FactoryClarificationRequest.loadPrompt(saved), FactoryClarificationRequest.savedAnswers(saved))
         check(request.requestId == context.handoff.runId) {
             "the saved request belongs to run ${request.requestId}, not to ${context.handoff.runId}"
         }
@@ -194,7 +195,7 @@ class AppFactoryRouter(
         val persistedAnswers = FactoryClarificationRequest.loadAnswers(runRoot, request)
         require(persistedAnswers == answers) { "factory clarification answers do not match persisted lineage" }
         val prompt = FactoryClarificationRequest.loadPrompt(runRoot)
-        return runLocal(prompt)
+        return runLocal(prompt, answers)
     }
 
     fun resumePlan(runId: String): FactoryPlan {
@@ -213,7 +214,7 @@ class AppFactoryRouter(
             )
         }
         val prompt = FactoryClarificationRequest.loadPrompt(runRoot)
-        return runLocal(prompt)
+        return runLocal(prompt, FactoryClarificationRequest.savedAnswers(runRoot))
     }
 
     private fun runLocalInternal(

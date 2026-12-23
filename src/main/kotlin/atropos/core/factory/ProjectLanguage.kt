@@ -113,8 +113,9 @@ enum class ProjectLanguage(
          */
         fun detect(text: String): Detection {
             val haystack = " " + text.lowercase().replace(Regex("[\\n\\r\\t]"), " ") + " "
+            // Whole words only: "trust" does not ask for Rust, "scalable" for Scala or "JavaScript" for Java.
             fun score(signals: List<String>) =
-                signals.sumOf { Regex(Regex.escape(it)).findAll(haystack).count() }
+                signals.sumOf { Regex("(?<![a-z0-9])${Regex.escape(it.trim())}(?![a-z0-9])").findAll(haystack).count() }
 
             val scaffolded = entries.map { it to score(it.signals) }.maxByOrNull { it.second }
             val unsupported = RECOGNISED_WITHOUT_LAYOUT

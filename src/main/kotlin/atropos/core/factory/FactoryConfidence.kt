@@ -12,7 +12,10 @@ data class FactoryConfidence(
         val uplift = answers.mapIndexed { index, answer ->
             if (!answer) 0 else 10 + index * 5
         }.sum()
-        val resolvedScore = (score + uplift).coerceAtMost(100)
+        // The person who asked has the last word: when every question is answered with yes, asking
+        // the same ones again could never end differently.
+        val confirmed = if (answers.isNotEmpty() && answers.all { it }) MINIMUM else 0
+        val resolvedScore = (score + uplift).coerceIn(confirmed, 100)
         return copy(
             score = resolvedScore,
             breakdown = "$breakdown,clarification_yes_uplift=$uplift",

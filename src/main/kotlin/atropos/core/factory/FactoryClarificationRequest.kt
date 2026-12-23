@@ -168,6 +168,10 @@ data class FactoryClarificationRequest(
             return prompt
         }
 
+        /** The answers a run was given before it stopped; none when it never had to ask. */
+        fun savedAnswers(runRoot: Path): List<Boolean> =
+            if (Files.isRegularFile(runRoot.resolve("clarification-answers.md"))) loadAnswers(runRoot, load(runRoot)) else emptyList()
+
         fun loadAnswers(runRoot: Path, request: FactoryClarificationRequest): List<Boolean> {
             return loadEvidence(runRoot, request).answers
         }

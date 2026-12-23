@@ -126,7 +126,8 @@ raw_text_redacted=$redacted
             }
         )
         var confidence = FactoryConfidence.calculate(spec, research)
-        if (clarificationAnswers.isNotEmpty()) {
+        // Research may have answered in the meantime, and then there is no question left.
+        if (clarificationAnswers.isNotEmpty() && confidence.questions.isNotEmpty()) {
             confidence = confidence.afterAnswers(clarificationAnswers)
         }
         val researchDocument = """# Application requirements
