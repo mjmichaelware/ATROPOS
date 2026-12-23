@@ -126,11 +126,11 @@ class TestDeclaredDependenciesEndToEnd(unittest.TestCase):
         from specgraph_foundry.compiler import SpecGraphCompiler
 
         document = (
-            "S-001 - Provider registry lists every provider\n"
+            "S-001 - Provider registry must list every provider\n"
             "dependsOn: []\n"
             "IMPL: One registry in the shared module.\n"
             "\n"
-            "S-002 - Provider health probe reads the registry\n"
+            "S-002 - Provider health probe must read the registry\n"
             "dependsOn: [S-001]\n"
             "IMPL: Probe iterates the registry.\n"
         )

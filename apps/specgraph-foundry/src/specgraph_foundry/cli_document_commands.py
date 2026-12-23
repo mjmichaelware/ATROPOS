@@ -11,7 +11,7 @@ and falls through to its usage error.
 from __future__ import annotations
 
 from pathlib import Path
-from .cli_output import output
+from .cli_output import output, questions_left
 import json
 
 
@@ -77,7 +77,8 @@ def handle(
     if args.command == "extract-document":
         output(
             atoms.extract_document(
-                args.document_id
+                args.document_id,
+                told=questions_left,
             )
         )
         return True

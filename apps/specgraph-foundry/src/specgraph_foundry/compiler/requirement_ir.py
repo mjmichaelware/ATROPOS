@@ -64,9 +64,14 @@ class CanonicalRequirementIR:
         acceptance_predicate: Optional[str] = None,
         completion_state: str = "NOT_STARTED",
         verifier_identity: str = "specgraph.compiler.v1",
-        artifact_hashes: Optional[Dict[str, str]] = None
+        artifact_hashes: Optional[Dict[str, str]] = None,
+        confidence: Optional[float] = None,
+        source_lines: Optional[str] = None,
     ):
         self.stable_id = stable_id
+        # The share of the blind readings that found it, or None when nobody measured.
+        self.confidence = confidence
+        self.source_lines = source_lines
         self.coordinates = coordinates
         self.original_statement = original_statement
         self.canonical_statement = canonical_statement
@@ -124,6 +129,8 @@ class CanonicalRequirementIR:
         return {
             "stable_id": self.stable_id,
             "coordinates": self.coordinates.to_dict(),
+            "source_lines": self.source_lines,
+            "confidence": self.confidence,
             "original_statement": self.original_statement,
             "canonical_statement": self.canonical_statement,
             "actor": self.actor,

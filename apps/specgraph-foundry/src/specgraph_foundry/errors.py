@@ -12,3 +12,7 @@ class NotFoundError(SpecGraphError):
 
 class ConflictError(SpecGraphError):
     """Requested mutation conflicts with stored state."""
+
+
+class ReaderUnavailable(SpecGraphError):
+    """Nobody could read the document. Nothing was guessed and nothing was stored."""

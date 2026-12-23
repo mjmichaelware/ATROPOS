@@ -92,7 +92,7 @@ def persist_requirements(
                 req["coordinates"]["line_start"],
                 req["coordinates"]["line_end"],
                 document["sha256"],
-                1.0,
+                float(req["confidence"]),
                 created_at,
             ),
         )
@@ -110,8 +110,8 @@ def persist_requirements(
                 atom_id,
                 modality,
                 kind,
-                req.get("artifact_target", "UNSPECIFIED"),
-                req.get("verification_method", "UNSPECIFIED"),
+                req["actor"],
+                (req["verification_methods"] or ["UNSPECIFIED"])[0],
                 created_at
             )
         )

@@ -13,24 +13,33 @@ from .research import RESEARCH_SCHEMA
 from .atom_constants import EXTRACTOR_VERSION
 
 import hashlib
-import uuid
 import json
 import sqlite3
+import uuid
+from collections.abc import Callable
 
 from .database import Database
 from .errors import ConflictError, NotFoundError, ValidationError
 from .atom_queries import get_extraction
 from .atom_research_questions import research_question
-from .atom_statements import extract_statements
 from .atom_vocabulary import DIMENSIONS
 from .primitives import new_id, utc_now
+from .reader import Answers
 
 
 
 def extract_document(
     database: Database,
     document_id: str,
+    told: Callable[[int], None] = lambda left: None,
 ) -> dict[str, object]:
+    """Reads a stored document and stores what it asks for.
+
+    Refuses with `NoModel`, `NoAnswer` or `ReadingIncomplete` instead of storing
+    part of it. Answers already given stay in the folder beside the database, so
+    calling it again carries on where it stopped. `told` hears how many questions
+    are left in the present round.
+    """
     with database.connect() as connection:
         document = connection.execute(
             """
@@ -118,7 +127,6 @@ def extract_document(
         )
 
     from .compiler import SpecGraphCompiler
-    import uuid
 
     # Every domain the compiler can produce, mapped to a kind.
     #
@@ -161,11 +169,9 @@ def extract_document(
         return DOMAIN_TO_KIND.get(domains[0], "UNRESOLVED")
 
     def map_orthogonal_modality(force: str) -> str:
-        if force == "MUST_NOT":
-            return "PROHIBITED"
-        if force in {"MUST", "SHALL", "SHOULD", "MAY", "PROHIBITED", "DECLARATIVE"}:
-            return force
-        return "UNRESOLVED"
+        # What must not happen is a MUST whose statement says so. A separate
+        # word for it would leave the strength and the statement to disagree.
+        return force if force in {"MUST", "SHOULD", "MAY"} else "UNRESOLVED"
 
     def determine_applicable_dimensions(kind: str) -> set[str]:
         applicable = {"FUNCTIONAL_CONTRACT"}
@@ -199,7 +205,11 @@ def extract_document(
             applicable.add("DEPENDENCY_CONTRACT")
         return applicable
 
-    compiler = SpecGraphCompiler(project_id=str(document["project_id"]))
+    compiler = SpecGraphCompiler(
+        project_id=str(document["project_id"]),
+        answers=Answers.from_environment(database.path.parent),
+        told=told,
+    )
     result = compiler.compile(filename="source.md", content=raw)
     requirements = result["requirements"]
 
@@ -391,10 +401,4 @@ def extract_document(
             ),
         )
 
-    return get_extraction(database, 
-        run_id
-    )
-
-    return get_extraction(database, 
-        run_id
-    )
+    return get_extraction(database, run_id)

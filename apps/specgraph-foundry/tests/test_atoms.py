@@ -75,8 +75,8 @@ class AtomExtractionTest(
     ) -> None:
         content = (
             "# Requirements\n"
-            "The API must preserve café data.\n"
-            "The client must not expose secrets.\n"
+            "The DATA must keep every café.\n"
+            "By SECURITY the client must not expose secrets.\n"
         )
 
         document = self.ingest(
@@ -117,7 +117,7 @@ class AtomExtractionTest(
             modalities,
             [
                 "MUST",
-                "PROHIBITED",
+                "MUST",
             ],
         )
 

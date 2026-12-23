@@ -1,25 +1,30 @@
-from typing import List, Dict, Any, Optional
+from typing import Any, Callable, Dict, List, Optional
 from .proof import build_proof_bundle, compute_frontier_metrics
 from .source_coordinates import SourceCoordinates, compute_sha256
 from .document_ir import DocumentNode, generate_stable_id, STRUCTURAL_ROLES
 from .format_adapters import parse_markdown_to_ir, repair_wrapped_text, wrap_damage_ratio, WRAP_DAMAGE_RATIO
 from .structural_validation import StructuralValidator, ValidationFinding, QuarantineResult
-from .statement_segmentation import segment_document_node, StatementIR
-from .discourse_roles import classify_discourse_role
-from .requirement_candidates import evaluate_candidacy, RequirementCandidacy
-from .discourse_roles import is_structural_item, declared_atom_id
-from .atomic_decomposition import decompose_requirement, AtomicRequirement
 from .requirement_ir import CanonicalRequirementIR
-from .requirement_quality import analyze_quality, convert_defect_findings
-from .semantic_types import classify_orthogonal_types
 from .provenance import ProvGraph
 from .source_authority import AuthorityRegistry, SourceAuthority
 from .semantic_relations import evaluate_semantic_relation, SemanticRelation
-from .artifact_contracts import extract_artifact_ports
-from .dependency_compiler import compile_dependencies, compile_declared_dependencies, DependencyEdge
+from .dependency_compiler import (
+    DependencyEdge,
+    compile_declared_dependencies,
+    compile_read_dependencies,
+    spread_over_blocks,
+)
+from .read_requirements import (
+    atoms_of_declared_ids,
+    left_open,
+    needs_from,
+    refused,
+    relations_from,
+    requirements_from,
+)
 from .graph_validation import validate_graph_invariants, compute_graph_metrics
 from .shacl_validation import validate_graph as validate_shacl
-from .unresolved_tracker import UnresolvedTracker, detect_unresolved_candidacy
+from .unresolved_tracker import UnresolvedTracker
 from .execution_dag import build_execution_dag
 from .applicability import ApplicabilityTracker, evaluate_research_applicability
 from .compiler_replay import (
@@ -29,23 +34,30 @@ from .compiler_replay import (
 )
 from .compiler_fingerprints import generate_fingerprint
 from .proof_bundle import verify_proof_bundle
-
-
-# Roles that are prose, not requirements. A statement classified into one of
-# these is not a dropped requirement and must not be reported as one -- listing
-# every heading and note as a rejection would bury the handful that matter.
-EXCLUSION_ROLES = {
-    "TITLE", "HEADING", "SECTION_HEADER", "SEPARATOR", "METADATA",
-    "DOCUMENT_METADATA", "STATUS_WORD", "RATIONALE", "EXAMPLE",
-    "NOTE", "WARNING", "BACKGROUND", "OBSERVATION", "DEFECT_FINDING",
-    "CODE_SAMPLE", "INCOMPLETE_FRAGMENT", "FRAGMENT", "CAPTION",
-    "TABLE_HEADER", "OUT_OF_SCOPE", "OPEN_QUESTION",
-}
+from ..reader import Answers, Reading, Seats
 
 
 class SpecGraphCompiler:
-    def __init__(self, project_id: str, compiler_namespace: str = "specgraph-v1"):
+    """Compiles a document into requirements, their order, and the evidence for both.
+
+    What the document asks for is read by whoever sits in `seats`, by default
+    whoever the environment names. Nobody there means no compile: there is no
+    word list to fall back on, because a list only finds the wordings it was
+    given and says nothing about the ones it missed.
+    """
+
+    def __init__(
+        self,
+        project_id: str,
+        compiler_namespace: str = "specgraph-v1",
+        seats: Optional[Seats] = None,
+        answers: Optional[Answers] = None,
+        told: Callable[[int], None] = lambda left: None,
+    ):
         self.project_id = project_id
+        self.seats = seats
+        self.answers = answers
+        self.told = told
         self.compiler_namespace = compiler_namespace
         self.event_log = CompilerEventLog()
         self.prov_graph = ProvGraph()
@@ -90,170 +102,17 @@ class SpecGraphCompiler:
                 _prune_quarantined(child)
         _prune_quarantined(root_node)
 
-        statements = segment_document_node(self.project_id, source_sha256, root_node)
-        self.event_log.record_event("StatementSegmentation", root_node.to_dict(), [s.to_dict() for s in statements])
+        reading = self._read(text_content)
+        self.event_log.record_event("Reading", text_content, reading.to_dict())
 
-        unresolved_tracker = UnresolvedTracker(self.project_id, source_sha256, pass_fp)
-
-        classified_statements = []
-        last_introducing_role = None
-        last_introducing_modality = None
-        statement_modalities = {}
-        inherited_statements = set()
-        for stmt in statements:
-            parent_node = next((n for n in root_node.children if n.node_id == stmt.parent_node_id), None)
-            parent_role = parent_node.role if parent_node else "UNKNOWN"
-
-            intrinsic_role = classify_discourse_role(stmt, parent_role)
-
-            if intrinsic_role in EXCLUSION_ROLES:
-                role = intrinsic_role
-                last_introducing_role = None
-                last_introducing_modality = None
-            elif parent_role == "LIST_ITEM" and last_introducing_role:
-                role = last_introducing_role
-                inherited_statements.add(stmt.statement_id)
-                if last_introducing_modality:
-                    statement_modalities[stmt.statement_id] = last_introducing_modality
-            else:
-                role = intrinsic_role
-                if stmt.canonical_text.strip().endswith(":") and role in {"NORMATIVE_REQUIREMENT", "CONSTRAINT", "PROHIBITION"}:
-                    last_introducing_role = role
-                    intro_text_lower = stmt.canonical_text.lower()
-                    if "must not" in intro_text_lower or "shall not" in intro_text_lower or "should not" in intro_text_lower or "never" in intro_text_lower:
-                        last_introducing_modality = "MUST_NOT"
-                    elif "shall" in intro_text_lower:
-                        last_introducing_modality = "SHALL"
-                    elif "must" in intro_text_lower or "required" in intro_text_lower or "mandatory" in intro_text_lower:
-                        last_introducing_modality = "MUST"
-                    elif "should" in intro_text_lower:
-                        last_introducing_modality = "SHOULD"
-                    elif "may" in intro_text_lower or "optional" in intro_text_lower:
-                        last_introducing_modality = "MAY"
-                    else:
-                        last_introducing_modality = "UNSPECIFIED"
-                else:
-                    if parent_role != "LIST_ITEM":
-                        last_introducing_role = None
-                        last_introducing_modality = None
-
-            if role == "UNRESOLVED":
-                has_modal = any(kw in stmt.canonical_text.lower()
-                                for kw in ["must", "shall", "should", "may"])
-                has_actor = any(kw in stmt.canonical_text.lower()
-                                for kw in ["system", "service", "api", "module", "component"])
-                detect_unresolved_candidacy(
-                    stmt_text=stmt.canonical_text,
-                    role=role,
-                    coordinates=stmt.coordinates,
-                    tracker=unresolved_tracker,
-                    modal_present=has_modal,
-                    actor_present=has_actor,
-                )
-
-            classified_statements.append((stmt, role, parent_role))
-
+        canonical_reqs = requirements_from(
+            reading, self.project_id, self.compiler_namespace, source_document_id, source_sha256
+        )
         self.event_log.record_event(
-            "DiscourseRoleClassification",
-            [s.to_dict() for s in statements],
-            [{"statement_id": s.statement_id, "role": r} for s, r, _ in classified_statements]
+            "CanonicalRequirementIR", reading.to_dict(), [r.to_dict() for r in canonical_reqs]
         )
 
-        all_candidacies = []
-        candidates = []
-        for stmt, role, parent_role in classified_statements:
-            is_inh = stmt.statement_id in inherited_statements
-            cand = evaluate_candidacy(
-                stmt, role, is_inherited=is_inh,
-                # Structure travels with the statement. Candidacy has to know
-                # whether this was a delimited item, because that is what
-                # supplies the context an actor keyword otherwise would.
-                is_structural=is_structural_item(parent_role)
-            )
-            all_candidacies.append(cand)
-            if cand.is_candidate:
-                candidates.append(cand)
-
-        self.event_log.record_event(
-            "RequirementCandidacy",
-            [s.to_dict() for s, _, _ in classified_statements],
-            {"candidacies": [c.to_dict() for c in all_candidacies], "candidate_count": len(candidates)}
-        )
-
-        atomic_requirements = []
-        for cand in candidates:
-            atomics = decompose_requirement(self.project_id, source_sha256, cand)
-            atomic_requirements.extend(atomics)
-
-        self.event_log.record_event("AtomicDecomposition", [c.to_dict() for c in candidates], [a.to_dict() for a in atomic_requirements])
-
-        canonical_reqs: List[CanonicalRequirementIR] = []
-        for req in atomic_requirements:
-            inherited_mod = statement_modalities.get(req.candidacy.statement.statement_id)
-            types = classify_orthogonal_types(req.canonical_statement, inherited_modality=inherited_mod)
-            ports = extract_artifact_ports(req.canonical_statement)
-
-            produced_art = [p.artifact_name for p in ports if p.port_type == "PRODUCES"]
-            consumed_art = [p.artifact_name for p in ports if p.port_type == "CONSUMES"]
-            target_art = [p.artifact_name for p in ports if p.port_type == "EXPOSES"]
-
-            quality_findings = analyze_quality(req.canonical_statement)
-            semantic_owner = _semantic_owner_for(types["all_domains"])
-            atom_identity_payload = {
-                "compiler_namespace": self.compiler_namespace,
-                "project_id": self.project_id,
-                "source_document_id": source_document_id,
-                "source_sha256": source_sha256,
-                "coordinates": req.coordinates.to_dict(),
-                "canonical_statement": req.canonical_statement,
-                "force": types["modality"],
-            }
-            atom_sha256 = generate_fingerprint(atom_identity_payload)
-
-            canonical_reqs.append(CanonicalRequirementIR(
-                stable_id=req.requirement_id,
-                coordinates=req.coordinates,
-                original_statement=req.candidacy.statement.exact_quote,
-                canonical_statement=req.canonical_statement,
-                actor=req.candidacy.actor,
-                force=types["modality"],
-                trigger=req.candidacy.trigger,
-                domains=types["all_domains"],
-                target_artifacts=target_art,
-                produced_artifacts=produced_art,
-                consumed_artifacts=consumed_art,
-                verification_methods=types["all_verifications"],
-                quality_findings=quality_findings,
-                source_document_id=source_document_id,
-                source_version=source_sha256,
-                source_sha256=source_sha256,
-                source_artifact_id=f"sha256:{source_sha256}",
-                extraction_decision="ACCEPTED",
-                extraction_rejection_reason=None,
-                authority_classification="SOURCE_AUTHORITY",
-                semantic_owner=semantic_owner,
-                acceptance_predicate=(
-                    "Accepted only when source SHA-256, exact coordinates, "
-                    "canonical statement, authority classification, and "
-                    "downstream verification evidence agree deterministically."
-                ),
-                completion_state="NOT_STARTED",
-                verifier_identity="specgraph.compiler.v1",
-                artifact_hashes={
-                    "source_sha256": source_sha256,
-                    "atom_identity_sha256": atom_sha256,
-                },
-            ))
-
-        self.event_log.record_event("CanonicalRequirementIR", [a.to_dict() for a in atomic_requirements], [r.to_dict() for r in canonical_reqs])
-
-        semantic_relations: List[SemanticRelation] = []
-        for i, req_a in enumerate(canonical_reqs):
-            for req_b in canonical_reqs[i+1:]:
-                rel = evaluate_semantic_relation(req_a, req_b, self.authority_registry)
-                if rel:
-                    semantic_relations.append(rel)
-
+        semantic_relations = relations_from(reading, canonical_reqs) + self._same_words(canonical_reqs)
         self.event_log.record_event("DuplicateAndConflictResolution", [r.to_dict() for r in canonical_reqs], [rel.to_dict() for rel in semantic_relations])
 
         authority_nodes = [{
@@ -264,60 +123,23 @@ class SpecGraphCompiler:
         } for r in canonical_reqs]
         authority_edges = [{"from_node_id": rel.from_req_id, "to_node_id": rel.to_req_id, "edge_type": rel.relation_type} for rel in semantic_relations]
 
-        # The edges the document states outright, before the inferred ones.
-        #
-        # An obligation DAG writes its own graph down -- every atom followed by
-        # `dependsOn: [...]`. Those lines classify as DOCUMENT_METADATA, which
-        # is right, and then nothing read them: the whole execution graph was
-        # built from phrase matching while the author's explicit answer sat one
-        # line below in the source.
-        # Which statement produced which requirement.
-        #
-        # Read off the atomic requirements, which still carry the candidacy
-        # they came from; CanonicalRequirementIR keeps the coordinates but not
-        # the statement, so asking it produced an empty map and every declared
-        # edge came back unowned. Restricted to requirements that survived
-        # duplicate resolution, so an edge cannot point at an atom that is no
-        # longer in the graph.
-        surviving = {req.stable_id for req in canonical_reqs}
-        statement_to_requirement = {}
-        for atomic in atomic_requirements:
-            statement_id = atomic.candidacy.statement.statement_id
-            # First requirement wins: decomposition can split one statement
-            # into several atoms, and an edge stated against the statement
-            # belongs to the first thing it produced rather than to all of them.
-            if atomic.requirement_id in surviving and statement_id not in statement_to_requirement:
-                statement_to_requirement[statement_id] = atomic.requirement_id
-
-        # Which requirement declared which atom id.
-        #
-        # Read off the requirement rather than off the raw statement: the
-        # accumulator glues a whole atom block into one statement, and
-        # decomposition is what splits `S-012c - Build caller graph edges` back
-        # out as a line of its own that begins with its id.
-        declared_to_requirement = {}
-        for req in canonical_reqs:
-            declared = declared_atom_id(req.canonical_statement)
-            # First declaration wins. A document naming the same id twice has a
-            # defect, and binding to the later one would silently repoint edges
-            # the earlier one had already earned.
-            if declared and declared not in declared_to_requirement:
-                declared_to_requirement[declared] = req.stable_id
-
-        ordered_statements = [
-            {"statement_id": stmt.statement_id, "text": stmt.canonical_text}
-            for stmt, _, _ in classified_statements
-        ]
+        # The order the author wrote down, before the order the readers saw.
+        ordered_blocks, inside, empty_blocks = atoms_of_declared_ids(text_content, reading, canonical_reqs)
+        first_of_block = {name: atoms[0] for name, atoms in inside.items() if atoms}
         declared_edges, declared_report = compile_declared_dependencies(
-            ordered_statements, statement_to_requirement, declared_to_requirement
+            ordered_blocks, first_of_block, first_of_block
         )
         self.event_log.record_event(
-            "DeclaredDependencyCompilation", ordered_statements, declared_report
+            "DeclaredDependencyCompilation", ordered_blocks, declared_report
         )
+        blocks = {atoms[0]: atoms for atoms in inside.values() if atoms}
+        declared_edges = spread_over_blocks(declared_edges, blocks)
+        read_edges, circles = compile_read_dependencies(needs_from(reading, canonical_reqs), declared_edges)
+        dependency_edges = declared_edges + read_edges
 
-        dependency_edges = declared_edges + compile_dependencies(
-            canonical_reqs, [rel.to_dict() for rel in semantic_relations]
-        )
+        unresolved_tracker = UnresolvedTracker(self.project_id, source_sha256, pass_fp)
+        left_open(reading, text_content, empty_blocks, unresolved_tracker)
+        _ask_about_circles(circles, canonical_reqs, unresolved_tracker)
         _attach_dependency_support(canonical_reqs, dependency_edges)
         self.event_log.record_event("DependencyCompilation", [r.to_dict() for r in canonical_reqs], [d.to_dict() for d in dependency_edges])
 
@@ -353,11 +175,6 @@ class SpecGraphCompiler:
             app_state = evaluate_research_applicability(req_dict)
             applicability.set_applicability(req_dict["stable_id"], app_state)
 
-        defect_remediations = convert_defect_findings(
-            findings=[],
-            statements=[{"role": r, "canonical_text": s.canonical_text, "coordinates": s.coordinates.to_dict()}
-                        for s, r, _ in classified_statements],
-        )
         requirements_payload = [r.to_dict() for r in canonical_reqs]
         relations_payload = [rel.to_dict() for rel in semantic_relations]
         dependencies_payload = [d.to_dict() for d in dependency_edges]
@@ -387,23 +204,18 @@ class SpecGraphCompiler:
         return {
             "fingerprint": generate_fingerprint(requirements_payload),
             "requirements": requirements_payload,
-            # Every statement that looked like a requirement and did not become
-            # one, with the reason. Returned rather than left in the event log:
-            # a sentence dropped for lacking a recognised actor, or for a role
-            # nobody made executable, is indistinguishable from a sentence the
-            # author never wrote -- and a caller comparing "five MUSTs in, three
-            # atoms out" had no way to find the other two.
-            "rejected_candidates": [
-                {
-                    "statement_id": c.statement.statement_id,
-                    "text": c.statement.canonical_text,
-                    "role": c.role,
-                    "reason": c.rejection_reason,
-                    "coordinates": c.statement.coordinates,
-                }
-                for c in all_candidacies
-                if not c.is_candidate and c.role not in EXCLUSION_ROLES
-            ],
+            # What was considered and not kept, with the reason. A sentence
+            # that vanished cannot be told from one the author never wrote.
+            "rejected_candidates": refused(reading),
+            "reading": {
+                "line_count": reading.line_count,
+                "lines_only_some_readings_accounted_for": reading.thin_lines,
+                "looked_at_twice": reading.looked_again,
+                "readers": reading.readers,
+                "witnesses": reading.witnesses,
+                "independent_witness": reading.independent,
+                "open_questions": len(unresolved_payload),
+            },
             "relations": relations_payload,
             "dependencies": dependencies_payload,
             "declared_dependencies": declared_report,
@@ -413,7 +225,6 @@ class SpecGraphCompiler:
             "execution_dag": exec_dag,
             "execution_graph_metrics": execution_graph_metrics,
             "applicability": applicability.to_list(),
-            "defect_remediations": defect_remediations,
             "unresolved_records": unresolved_payload,
             "structural_validation": quarantine_result.to_dict(),
             "proof_bundle": proof_bundle,
@@ -423,11 +234,40 @@ class SpecGraphCompiler:
             "event_log_verification": event_log_verification,
         }
 
+    def _read(self, text: str) -> Reading:
+        seats = self.seats or Seats.from_environment()
+        answers = self.answers if self.answers is not None else Answers.from_environment()
+        return seats.read(text, answers, self.told)
 
-def _semantic_owner_for(domains: List[str]) -> str:
-    if not domains:
-        return "specgraph.compiler.functional_behavior"
-    return f"specgraph.compiler.{domains[0].lower()}"
+    def _same_words(self, requirements: List[CanonicalRequirementIR]) -> List[SemanticRelation]:
+        """Atoms that differ in strength alone, which only their words can show."""
+        alike: Dict[str, List[CanonicalRequirementIR]] = {}
+        for req in requirements:
+            alike.setdefault(req.canonical_statement.casefold().strip(), []).append(req)
+        found = [
+            evaluate_semantic_relation(a, b, self.authority_registry)
+            for group in alike.values() for i, a in enumerate(group) for b in group[i + 1:]
+        ]
+        return [relation for relation in found if relation]
+
+
+def _ask_about_circles(
+    circles: List[Dict[str, Any]],
+    requirements: List[CanonicalRequirementIR],
+    tracker: UnresolvedTracker,
+) -> None:
+    by_id = {req.stable_id: req for req in requirements}
+    for circle in circles:
+        first, then = by_id[circle["needed"]], by_id[circle["by"]]
+        tracker.register_unresolved(
+            original_text=then.original_statement,
+            coordinates=then.coordinates,
+            failed_rules=["EACH_NEEDS_THE_OTHER_FIRST"],
+            conflicts=[
+                f"Which comes first: \"{first.canonical_statement}\" or \"{then.canonical_statement}\"? "
+                "Each seems to need the other."
+            ],
+        )
 
 
 def _attach_dependency_support(

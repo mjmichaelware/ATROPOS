@@ -88,34 +88,3 @@ class UnresolvedTracker:
 
     def to_list(self) -> List[Dict[str, Any]]:
         return [r.to_dict() for r in self.records]
-
-
-def detect_unresolved_candidacy(
-    stmt_text: str,
-    role: str,
-    coordinates: SourceCoordinates,
-    tracker: UnresolvedTracker,
-    modal_present: bool = False,
-    actor_present: bool = False,
-) -> Optional[UnresolvedRecord]:
-    if role == "UNRESOLVED":
-        failed_rules = []
-        missing_axes = []
-
-        if not modal_present:
-            failed_rules.append("NO_MODAL_KEYWORD")
-            missing_axes.append("modality")
-        if not actor_present:
-            failed_rules.append("NO_SYSTEM_ACTOR")
-            missing_axes.append("actor")
-
-        return tracker.register_unresolved(
-            original_text=stmt_text,
-            coordinates=coordinates,
-            role_candidates=["NORMATIVE_REQUIREMENT", "BACKGROUND", "OBSERVATION"],
-            failed_rules=failed_rules,
-            confidence=0.3,
-            missing_axes=missing_axes,
-            conflicts=[],
-        )
-    return None

@@ -8,7 +8,8 @@ from .operation_models import OperationLease
 from .operation_models import WorkerLeaseLost
 from .operations import OperationStore
 from .operation_models import *  # noqa: F401,F403
-from ..errors import ConflictError, NotFoundError, ValidationError
+from ..errors import ConflictError, NotFoundError, ReaderUnavailable, ValidationError
+from ..reader import NoModel
 from dataclasses import dataclass
 
 from ..atoms import AtomService
@@ -190,7 +191,8 @@ class OperationHandlerRegistry:
     ) -> dict[str, object]:
         context.checkpoint("extracting_atoms", 1, 2)
         result = AtomService(context.database).extract_document(
-            str(path_params["document_id"])
+            str(path_params["document_id"]),
+            told=lambda left: context.checkpoint("reading_document", 1, 2),
         )
         context.checkpoint("atoms_extracted", 2, 2)
         return {
@@ -313,6 +315,9 @@ def classify_error(error: Exception) -> tuple[str, str, bool]:
         return "OPERATION_CANCELLED", "operation cancellation requested", False
     if isinstance(error, DependencyUnavailable):
         return "DEPENDENCY_UNAVAILABLE", "required dependency is unavailable", True
+    if isinstance(error, ReaderUnavailable):
+        # Trying again cannot help when nobody is set up to read; it can when somebody was busy.
+        return "DEPENDENCY_UNAVAILABLE", str(error), not isinstance(error, NoModel)
     if isinstance(error, ArtifactStoragePermanentError):
         return "STORAGE_CONFIGURATION_ERROR", "artifact storage configuration error", False
     if isinstance(error, NotFoundError):

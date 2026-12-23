@@ -114,9 +114,7 @@ def build_execution_dag(
     accepted_edge_types = {
         "REQUIRES", "PRODUCES", "CONSUMES", "ALLOCATES_TO",
         "IMPLEMENTED_BY", "VERIFIED_BY", "TRACED_TO",
-        "DECLARED_DEPENDS_ON", "AUTHORITY_REQUIRES", "EXPLICIT_PHRASE",
-        "PRODUCER_CONSUMER_CONTRACT", "ARCH_SCHEMA_BEFORE_SERIALIZER",
-        "ARCH_MODEL_BEFORE_MIGRATION",
+        "DECLARED_DEPENDS_ON", "READ_NEEDS",
     }
 
     for edge in authority_edges:
@@ -142,27 +140,6 @@ def build_execution_dag(
             acceptance_basis=basis,
             provenance=[f"authority_graph:{rel_type}:{from_atom}->{to_atom}"],
         ))
-
-    # Add producer-consumer edges from artifact port matching
-    for a in atoms:
-        for b in atoms:
-            aid = a.get("stable_id") or a.get("id", "")
-            bid = b.get("stable_id") or b.get("id", "")
-            if aid >= bid:
-                continue
-            a_produces = set(a.get("produced_artifacts", []))
-            b_consumes = set(b.get("consumed_artifacts", []))
-            overlap = a_produces.intersection(b_consumes)
-            if overlap:
-                from_id = f"contract-{aid}"
-                to_id = f"contract-{bid}"
-                if from_id in execution_nodes and to_id in execution_nodes:
-                    execution_edges.append(ExecutionEdge(
-                        from_id=from_id, to_id=to_id,
-                        edge_type="PRODUCER_CONSUMER",
-                        acceptance_basis="Artifact port matching",
-                        provenance=[f"artifact:{aid}_produces_{list(overlap)}_consumed_by_{bid}"],
-                    ))
 
     # Order the graph, and if it will not order, break the cycles and order
     # the result. The order used to be computed once, before cycle breaking,

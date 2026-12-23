@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from .cli_output import output
+from .cli_output import output, questions_left
 
 
 def handle(
@@ -44,7 +44,8 @@ def handle(
     )
 
     extraction = atoms.extract_document(
-        str(document["id"])
+        str(document["id"]),
+        told=questions_left,
     )
 
     graph = graphs.create(

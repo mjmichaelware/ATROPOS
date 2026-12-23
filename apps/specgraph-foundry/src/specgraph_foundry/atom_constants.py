@@ -6,4 +6,4 @@ every extraction so a later reader can tell which algorithm produced an atom.
 
 from __future__ import annotations
 
-EXTRACTOR_VERSION = "deterministic-atomizer-1"
+EXTRACTOR_VERSION = "blind-readings-1"

@@ -25,6 +25,15 @@ from .document_security import validate_text_output
 import json
 
 
+def only_says_where_to_open(action: object) -> bool:
+    """Whether a PDF's opening instruction only names a page to show, which most programs write and which runs nothing."""
+    if hasattr(action, "get_object"):
+        action = action.get_object()
+    if not isinstance(action, dict):
+        return isinstance(action, (list, str))
+    return action.get("/S") == "/GoTo" and "/Next" not in action
+
+
 def adapt_pdf(
     registry,
     raw: bytes,
@@ -71,13 +80,10 @@ def adapt_pdf(
         if hasattr(root, "keys")
         else set()
     )
-    if any(
-        key in root_keys
-        for key in (
-            "/AcroForm",
-            "/AA",
-            "/OpenAction",
-        )
+    if (
+        root_keys & {"/AcroForm", "/AA"}
+        or "/OpenAction" in root_keys
+        and not only_says_where_to_open(root["/OpenAction"])
     ):
         raise InvalidDocumentError(
             "PDF document contains unsupported active content"

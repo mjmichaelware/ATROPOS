@@ -248,6 +248,15 @@ def normalize_legacy_failure(
             headers=headers,
         )
 
+    if raw_error == "READER_UNAVAILABLE":
+        return error_response(
+            status=503,
+            code="DEPENDENCY_UNAVAILABLE",
+            message=str(body.get("message", "nobody could read the document")),
+            request_id=request_id,
+            headers=headers,
+        )
+
     if raw_error == "METHOD_NOT_ALLOWED":
         return error_response(
             status=405,

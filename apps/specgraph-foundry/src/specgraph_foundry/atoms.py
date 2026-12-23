@@ -4,6 +4,7 @@ import json
 import re
 import sqlite3
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from .database import Database
@@ -18,8 +19,7 @@ from .atom_research_tasks import (
 from .atom_constants import EXTRACTOR_VERSION
 from .atom_schema import ATOM_SCHEMA
 from .atom_research_questions import research_question
-from .atom_statements import extract_statements
-from .atom_vocabulary import DIMENSIONS, KIND_RULES
+from .atom_vocabulary import DIMENSIONS
 from .rendering import (
     markdown_to_plain_text,
     render_markdown_pdf,
@@ -81,11 +81,13 @@ class AtomService:
     def extract_document(
         self,
         document_id: str,
+        told: Callable[[int], None] = lambda left: None,
     ) -> dict[str, object]:
         """Delegates to :func:`atom_extraction.extract_document`."""
         return extract_document(
             self.database,
             document_id,
+            told,
         )
 
 

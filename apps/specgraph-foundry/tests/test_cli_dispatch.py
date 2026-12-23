@@ -13,7 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from specgraph_foundry import cli
 
@@ -38,6 +38,9 @@ class AnyArguments(argparse.Namespace):
 
 
 class CommandOwnershipTest(unittest.TestCase):
+    #: What a handler hands its command to. Whose command it is is asked here, not whether the work gets done.
+    WORK = {"Api", "_read", "_complete", "report"}
+
     def owners_of(self, command):
         services = [
             "atoms", "database", "execution", "exports", "graphs", "ingestion",
@@ -49,9 +52,8 @@ class CommandOwnershipTest(unittest.TestCase):
             original = getattr(group, "output", None)
             if original is not None:
                 group.output = sink
-            api = getattr(group, "Api", None)
-            if api is not None:
-                group.Api = sink
+            for name in self.WORK & vars(group).keys():
+                patch.object(group, name, sink).start()
             try:
                 handled = group.handle(
                     args=AnyArguments(command=command),
@@ -60,8 +62,7 @@ class CommandOwnershipTest(unittest.TestCase):
             finally:
                 if original is not None:
                     group.output = original
-                if api is not None:
-                    group.Api = api
+                patch.stopall()
             self.assertIsInstance(handled, bool, f"{command}: {group.__name__}")
             if handled:
                 owners.append(group.__name__)

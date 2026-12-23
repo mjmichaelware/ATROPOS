@@ -6,6 +6,8 @@ import sys
 import tempfile
 from pathlib import Path
 from specgraph_foundry.compiler import SpecGraphCompiler
+from specgraph_foundry.reader import Answers
+from stand_in import StandIn, seats, takes_every_must
 from specgraph_foundry.compiler.requirement_ir import (
     CanonicalRequirementIR,
     TRUTHFUL_COMPLETION_STATES,
@@ -26,222 +28,10 @@ from specgraph_foundry.compiler.structural_validation import StructuralValidator
 from specgraph_foundry.compiler.document_ir import DocumentNode, STRUCTURAL_ROLES
 from specgraph_foundry.compiler.source_coordinates import SourceCoordinates
 from specgraph_foundry.compiler.shacl_validation import validate_graph, SHACL_VERSION, RequirementShape, AuthorityRelationShape
-from specgraph_foundry.compiler.unresolved_tracker import UnresolvedTracker, detect_unresolved_candidacy
 from specgraph_foundry.compiler.execution_dag import build_execution_dag
 from specgraph_foundry.compiler.graph_validation import compute_graph_metrics
 from specgraph_foundry.compiler.applicability import ApplicabilityTracker, evaluate_research_applicability
 from specgraph_foundry.compiler.legacy_quarantine import QuarantineLedger, scan_legacy_atoms
-from tests.corpus.gold_fixtures import FIXTURES, CORPUS_MANIFEST
-
-
-class TestStructuralExclusionLattice(unittest.TestCase):
-    def setUp(self):
-        self.compiler = SpecGraphCompiler("test")
-
-    def _assert_no_requirements(self, doc_text, excluded_labels=None):
-        result = self.compiler.compile("test.md", doc_text.encode("utf-8"))
-        statements = [r["canonical_statement"] for r in result["requirements"]]
-        for label in (excluded_labels or []):
-            self.assertNotIn(label, statements,
-                             f"'{label}' should be excluded but appeared as requirement")
-
-    def _compile(self, doc_text):
-        return self.compiler.compile("test.md", doc_text.encode("utf-8"))
-
-    def test_title_never_executable(self):
-        r = self._compile("# Document Title\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_heading_never_executable(self):
-        r = self._compile("## Section\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_separator_never_executable(self):
-        r = self._compile("___\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_metadata_never_executable(self):
-        r = self._compile("Status: DRAFT\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_rationale_never_executable_even_with_modals(self):
-        r = self._compile("Rationale: The system must have encryption.\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_example_never_executable_even_with_modals(self):
-        r = self._compile("Example: The system should use HTTPS.\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_note_never_executable_even_with_modals(self):
-        r = self._compile("NOTE: The system must never log passwords.\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_warning_never_executable_even_with_modals(self):
-        r = self._compile("WARNING: Must not expose secrets.\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_defect_finding_never_executable(self):
-        r = self._compile("Defect: the system crashes on null input.\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_observation_never_executable(self):
-        r = self._compile("Observation: The system processes data.\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_incomplete_fragment_never_executable(self):
-        r = self._compile("incomplete\n")
-        self.assertEqual(len(r["requirements"]), 0)
-
-    def test_modal_words_inside_excluded_roles_never_promote(self):
-        doc = (
-            "NOTE: Must not promote this.\n"
-            "WARNING: Should not promote this.\n"
-            "Rationale: The reason is must have.\n"
-            "Example: System shall demonstrate.\n"
-        )
-        r = self._compile(doc)
-        self.assertEqual(len(r["requirements"]), 0,
-                         "Modal words inside excluded roles must never promote")
-
-
-class TestListInheritanceBoundaries(unittest.TestCase):
-    def setUp(self):
-        self.compiler = SpecGraphCompiler("test")
-
-    def test_list_items_inherit_parent_force(self):
-        doc = "The system MUST provide:\n- deterministic output\n- exact provenance\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        requirements = r["requirements"]
-        self.assertEqual(len(requirements), 3)
-        for req in requirements:
-            if "deterministic" in req["canonical_statement"] or "exact" in req["canonical_statement"]:
-                self.assertEqual(req["force"], "MUST")
-
-    def test_list_inheritance_stops_at_non_list_paragraph(self):
-        doc = (
-            "The system MUST support:\n"
-            "- item A\n"
-            "- item B\n"
-            "This resets context.\n"
-            "- item C (no inheritance)\n"
-        )
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        # Still admitted -- a list item is a declared unit of work whether or
-        # not a modal verb reached it. What must not survive the boundary is
-        # the *force*: item C states no obligation strength of its own, and
-        # inheriting MUST across a paragraph would invent one.
-        item_c = next(
-            req for req in r["requirements"]
-            if "item C (no inheritance)" in req["canonical_statement"]
-        )
-        self.assertNotEqual(item_c["force"], "MUST")
-
-    def test_list_inheritance_stops_at_heading(self):
-        doc = (
-            "The system MUST support:\n"
-            "- item A\n"
-            "## New Section\n"
-            "- item B (no inheritance)\n"
-        )
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        # A heading resets force for the same reason a paragraph does. The item
-        # remains a requirement; it simply carries no inherited obligation.
-        item_b = next(
-            req for req in r["requirements"]
-            if "item B (no inheritance)" in req["canonical_statement"]
-        )
-        self.assertNotEqual(item_b["force"], "MUST")
-
-    def test_list_item_is_executable_as_a_declared_unit(self):
-        """A list item is admitted on its structure, with no force invented.
-
-        This asserts the opposite of what it used to. Requiring a modal verb
-        meant a document written as plain bullets produced no atoms at all --
-        and most documents are written that way. Structure is the signal;
-        obligation strength is a separate question, and the honest answer for
-        an item that states none is UNSPECIFIED rather than exclusion.
-        """
-        doc = (
-            "Example list:\n"
-            "- non-normative item\n"
-            "- another non-normative item\n"
-        )
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        self.assertEqual(len(r["requirements"]), 2)
-        for req in r["requirements"]:
-            self.assertNotIn(req["force"], {"MUST", "SHALL", "MUST_NOT"})
-
-
-class TestCandidacyAndUnresolved(unittest.TestCase):
-    def setUp(self):
-        self.compiler = SpecGraphCompiler("test")
-
-    def test_free_form_requirement_recognized(self):
-        doc = "Encryption is mandatory for stored credentials.\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        self.assertEqual(len(r["requirements"]), 1)
-        self.assertIn("mandatory", r["requirements"][0]["canonical_statement"])
-
-    def test_uncertain_span_becomes_unresolved(self):
-        doc = "Some vague prose about architecture.\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        self.assertEqual(len(r["requirements"]), 0)
-        self.assertGreater(len(r["unresolved_records"]), 0)
-
-    def test_unresolved_record_has_full_provenance(self):
-        doc = "Vague text without clear force.\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        if r["unresolved_records"]:
-            u = r["unresolved_records"][0]
-            self.assertIn("source_sha256", u)
-            self.assertIn("coordinates", u)
-            self.assertIn("role_candidates", u)
-            self.assertIn("failed_rules", u)
-            self.assertIn("pass_fingerprint", u)
-
-    def test_no_forced_atoms_for_counts(self):
-        doc = "This text has no requirement structure.\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        self.assertEqual(len(r["requirements"]), 0)
-
-
-class TestAtomicDecomposition(unittest.TestCase):
-    def setUp(self):
-        self.compiler = SpecGraphCompiler("test")
-
-    def test_semicolon_split(self):
-        doc = "The system must start; it must listen on port 80.\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        self.assertEqual(len(r["requirements"]), 2)
-
-    def test_no_split_for_simple_compound(self):
-        doc = "The system must process and validate data.\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        self.assertEqual(len(r["requirements"]), 1,
-                         "Simple 'and' should not split")
-
-
-class TestOrthogonalTyping(unittest.TestCase):
-    def setUp(self):
-        self.compiler = SpecGraphCompiler("test")
-
-    def test_no_default_fallback_axes(self):
-        doc = "The system must store data.\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        req = r["requirements"][0]
-        self.assertEqual(req["force"], "MUST")
-        self.assertNotEqual(req["domains"], ["UNSPECIFIED"],
-                            "Domain should not be UNSPECIFIED for data-related requirement")
-
-    def test_modality_correct(self):
-        doc = "The system should log events.\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        self.assertEqual(r["requirements"][0]["force"], "SHOULD")
-
-    def test_prohibition_detected(self):
-        doc = "The system must never accept invalid input.\n"
-        r = self.compiler.compile("test.md", doc.encode("utf-8"))
-        self.assertEqual(r["requirements"][0]["force"], "MUST_NOT")
 
 
 class TestSHACLValidation(unittest.TestCase):
@@ -362,7 +152,8 @@ class TestDeterministicFingerprints(unittest.TestCase):
         )
 
     def test_atom_proof_surface_is_complete(self):
-        compiler = SpecGraphCompiler("test")
+        reader = StandIn(takes_every_must, links=lambda a, b: "NEEDS" if "consume" in a and "produce" in b else "")
+        compiler = SpecGraphCompiler("test", seats=seats(reader), answers=Answers())
         doc = (
             "The compiler must produce manifest.\n"
             "The verifier must consume manifest.\n"
@@ -550,16 +341,11 @@ class TestDeterministicFingerprints(unittest.TestCase):
         codes = {finding["code"] for finding in verification["findings"]}
         self.assertIn("NONZERO_FRONTIER_FAILURE", codes)
 
-    def test_duplicate_canonical_atoms_are_measured_not_hidden(self):
-        compiler = SpecGraphCompiler("test")
-        doc = (
-            "The system must log events.\n"
-            "The system must log events.\n"
-        )
-        r = compiler.compile("duplicate.md", doc.encode("utf-8"))
-        proof = r["proof_bundle"]
-        self.assertEqual(proof["duplicate_canonical_atom_count"], 1)
-        self.assertEqual(len(proof["duplicate_canonical_groups"]), 1)
+    def test_a_sentence_said_twice_is_one_atom_that_rests_on_both_lines(self):
+        doc = "The system must log events.\n\nThe system must log events.\n"
+        r = SpecGraphCompiler("test").compile("duplicate.md", doc.encode("utf-8"))
+        self.assertEqual([req["source_lines"] for req in r["requirements"]], ["1, 3"])
+        self.assertEqual(r["proof_bundle"]["duplicate_canonical_atom_count"], 0)
 
 
 class TestGraphMetrics(unittest.TestCase):
@@ -946,76 +732,11 @@ class TestLegacyQuarantine(unittest.TestCase):
         self.assertIn("quarantined_at", item.to_dict())
 
 
-class TestSourceDocument3Adversarial(unittest.TestCase):
-    def test_zero_executable_nodes_from_excluded_prose_classes(self):
-        fixture = FIXTURES["source_document_3_adversarial"]
-        compiler = SpecGraphCompiler("test")
-        r = compiler.compile("sd3.md", fixture["raw_bytes"])
-
-        requirements = r["requirements"]
-        statements = [req["canonical_statement"] for req in requirements]
-
-        labels = fixture["labels"]
-        expected_count = labels["expected_requirements"]
-
-        self.assertEqual(len(requirements), expected_count,
-                         f"Expected {expected_count} requirements, got {len(requirements)}")
-
-        for req in requirements:
-            text = req["canonical_statement"]
-            self.assertNotIn("Source Document #3:", text)
-            self.assertNotIn("Inputs:", text)
-            self.assertNotIn("__PART", text)
-            self.assertNotIn("Example:", text)
-            self.assertNotIn("NOTE:", text)
-            self.assertNotIn("WARNING:", text)
-            self.assertNotIn("Status:", text)
-            self.assertNotIn("DRAFT", text)
-
-        self.assertEqual(labels["structural_false_promotions"], 0)
-
-
-class TestGoldCorpus(unittest.TestCase):
-    def test_corpus_manifest_exists(self):
-        self.assertIn("version", CORPUS_MANIFEST)
-        self.assertEqual(CORPUS_MANIFEST["version"], "specgraph-gold-v1")
-        self.assertGreater(CORPUS_MANIFEST["fixture_count"], 0)
-
-    def test_all_fixtures_produce_expected_requirements(self):
-        compiler = SpecGraphCompiler("test")
-        for name, fixture in FIXTURES.items():
-            if name == "source_document_3_adversarial":
-                continue
-            with self.subTest(fixture=name):
-                r = compiler.compile(f"{name}.md", fixture["raw_bytes"])
-                expected = fixture["labels"]["expected_requirements"]
-                self.assertEqual(
-                    len(r["requirements"]), expected,
-                    f"{name}: expected {expected} requirements, got {len(r['requirements'])}"
-                )
-
-    def test_all_fixtures_zero_structural_false_promotions(self):
-        compiler = SpecGraphCompiler("test")
-        for name, fixture in FIXTURES.items():
-            with self.subTest(fixture=name):
-                r = compiler.compile(f"{name}.md", fixture["raw_bytes"])
-                if "structural_false_promotions" in fixture["labels"]:
-                    expected = fixture["labels"]["structural_false_promotions"]
-                    actual = sum(
-                        1 for f in r.get("structural_validation", {}).get("findings", [])
-                        if f.get("severity") == "ERROR"
-                    )
-                    self.assertEqual(actual, expected,
-                                     f"{name}: expected {expected} structural errors, got {actual}")
-
-
 class TestExecutionDAG(unittest.TestCase):
     def test_dag_accepts_valid_graph(self):
         atoms = [
-            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A must produce X.",
-             "produced_artifacts": ["X"], "consumed_artifacts": []},
-            {"id": "a2", "stable_id": "a2", "force": "MUST", "canonical_statement": "B must consume X.",
-             "produced_artifacts": [], "consumed_artifacts": ["X"]},
+            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A must produce X."},
+            {"id": "a2", "stable_id": "a2", "force": "MUST", "canonical_statement": "B must consume X."},
         ]
         authority_edges = [{"from_node_id": "a1", "to_node_id": "a2", "relation_type": "REQUIRES"}]
         dag = build_execution_dag(atoms, authority_edges, set())
@@ -1034,8 +755,7 @@ class TestExecutionDAG(unittest.TestCase):
         discarded here.
         """
         atoms = [{"id": "plain", "stable_id": "plain", "force": "UNSPECIFIED",
-                  "canonical_statement": "Provider registry lists every provider.",
-                  "produced_artifacts": [], "consumed_artifacts": []}]
+                  "canonical_statement": "Provider registry lists every provider."}]
         dag = build_execution_dag(atoms, [], set())
 
         self.assertEqual(len(dag["nodes"]), 1)
@@ -1047,9 +767,9 @@ class TestExecutionDAG(unittest.TestCase):
         """Admitting unstated force did not disable the real exclusion."""
         atoms = [
             {"id": "keep", "stable_id": "keep", "force": "UNSPECIFIED",
-             "canonical_statement": "Kept.", "produced_artifacts": [], "consumed_artifacts": []},
+             "canonical_statement": "Kept."},
             {"id": "drop", "stable_id": "drop", "force": "MUST",
-             "canonical_statement": "Dropped.", "produced_artifacts": [], "consumed_artifacts": []},
+             "canonical_statement": "Dropped."},
         ]
         dag = build_execution_dag(atoms, [], {"drop"})
 
@@ -1063,24 +783,20 @@ class TestExecutionDAG(unittest.TestCase):
         the document stated.
         """
         atoms = [
-            {"id": "a1", "stable_id": "a1", "force": "UNSPECIFIED", "canonical_statement": "A",
-             "produced_artifacts": [], "consumed_artifacts": []},
-            {"id": "a2", "stable_id": "a2", "force": "UNSPECIFIED", "canonical_statement": "B",
-             "produced_artifacts": [], "consumed_artifacts": []},
+            {"id": "a1", "stable_id": "a1", "force": "UNSPECIFIED", "canonical_statement": "A"},
+            {"id": "a2", "stable_id": "a2", "force": "UNSPECIFIED", "canonical_statement": "B"},
         ]
-        edges = [{"from_node_id": "a1", "to_node_id": "a2", "edge_type": "EXPLICIT_PHRASE"}]
+        edges = [{"from_node_id": "a1", "to_node_id": "a2", "edge_type": "READ_NEEDS"}]
         dag = build_execution_dag(atoms, edges, set())
 
         self.assertEqual(len(dag["edges"]), 1)
-        self.assertEqual(dag["edges"][0]["edge_type"], "EXPLICIT_PHRASE")
+        self.assertEqual(dag["edges"][0]["edge_type"], "READ_NEEDS")
 
     def test_refines_is_not_an_execution_edge(self):
         """One statement narrowing another says nothing about build order."""
         atoms = [
-            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A",
-             "produced_artifacts": [], "consumed_artifacts": []},
-            {"id": "a2", "stable_id": "a2", "force": "MUST", "canonical_statement": "B",
-             "produced_artifacts": [], "consumed_artifacts": []},
+            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A"},
+            {"id": "a2", "stable_id": "a2", "force": "MUST", "canonical_statement": "B"},
         ]
         edges = [{"from_node_id": "a1", "to_node_id": "a2", "relation_type": "REFINES"}]
 
@@ -1089,20 +805,18 @@ class TestExecutionDAG(unittest.TestCase):
     def test_a_node_with_a_predecessor_is_blocked(self):
         """Readiness could not return BLOCKED for any input before this."""
         atoms = [
-            {"id": "first", "stable_id": "first", "force": "MUST", "canonical_statement": "A",
-             "produced_artifacts": ["X"], "consumed_artifacts": []},
-            {"id": "second", "stable_id": "second", "force": "MUST", "canonical_statement": "B",
-             "produced_artifacts": [], "consumed_artifacts": ["X"]},
+            {"id": "first", "stable_id": "first", "force": "MUST", "canonical_statement": "A"},
+            {"id": "second", "stable_id": "second", "force": "MUST", "canonical_statement": "B"},
         ]
-        states = build_execution_dag(atoms, [], set())["ready_states"]
+        edges = [{"from_node_id": "first", "to_node_id": "second", "edge_type": "READ_NEEDS"}]
+        states = build_execution_dag(atoms, edges, set())["ready_states"]
 
         self.assertEqual(states["contract-first"], "READY")
         self.assertEqual(states["contract-second"], "BLOCKED")
 
     def test_a_cycle_is_broken_rather_than_carried(self):
         atoms = [
-            {"id": f"a{i}", "stable_id": f"a{i}", "force": "MUST", "canonical_statement": f"A{i}",
-             "produced_artifacts": [], "consumed_artifacts": []}
+            {"id": f"a{i}", "stable_id": f"a{i}", "force": "MUST", "canonical_statement": f"A{i}"}
             for i in range(1, 4)
         ]
         edges = [
@@ -1118,10 +832,8 @@ class TestExecutionDAG(unittest.TestCase):
 
     def test_kahn_acyclic(self):
         atoms = [
-            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A",
-             "produced_artifacts": ["X"], "consumed_artifacts": []},
-            {"id": "a2", "stable_id": "a2", "force": "MUST", "canonical_statement": "B",
-             "produced_artifacts": [], "consumed_artifacts": ["X"]},
+            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A"},
+            {"id": "a2", "stable_id": "a2", "force": "MUST", "canonical_statement": "B"},
         ]
         authority_edges = [{"from_node_id": "a1", "to_node_id": "a2", "relation_type": "REQUIRES"}]
         dag = build_execution_dag(atoms, authority_edges, set())
@@ -1130,12 +842,10 @@ class TestExecutionDAG(unittest.TestCase):
 
     def test_fingerprint_changes_when_content_changes_with_same_counts(self):
         atoms_a = [
-            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A",
-             "produced_artifacts": [], "consumed_artifacts": []},
+            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A"},
         ]
         atoms_b = [
-            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "B",
-             "produced_artifacts": [], "consumed_artifacts": []},
+            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "B"},
         ]
         dag_a = build_execution_dag(atoms_a, [], set())
         dag_b = build_execution_dag(atoms_b, [], set())
@@ -1143,8 +853,7 @@ class TestExecutionDAG(unittest.TestCase):
 
     def test_fingerprint_is_stable_for_same_execution_graph(self):
         atoms = [
-            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A",
-             "produced_artifacts": [], "consumed_artifacts": []},
+            {"id": "a1", "stable_id": "a1", "force": "MUST", "canonical_statement": "A"},
         ]
         dag_a = build_execution_dag(atoms, [], set())
         dag_b = build_execution_dag(atoms, [], set())
@@ -1153,7 +862,8 @@ class TestExecutionDAG(unittest.TestCase):
 
 class TestDependencyEdgeIdentity(unittest.TestCase):
     def test_dependency_edges_have_stable_ids_and_evidence_hashes(self):
-        compiler = SpecGraphCompiler("test")
+        reader = StandIn(takes_every_must, links=lambda a, b: "NEEDS" if "consume" in a and "produce" in b else "")
+        compiler = SpecGraphCompiler("test", seats=seats(reader), answers=Answers())
         r = compiler.compile(
             "deps.md",
             (

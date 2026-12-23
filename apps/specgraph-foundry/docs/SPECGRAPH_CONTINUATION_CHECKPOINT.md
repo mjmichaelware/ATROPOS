@@ -37,8 +37,6 @@ Completed nodes:
 - durable artifact persistence of export proof summary
 - signed download handoff for export proof summary
 - deterministic atom PDF fallback without global dependency install
-- local deterministic `pypdf` compatibility shim for fixture PDFs
-- document adapter local compatibility version fallback
 
 Remaining runnable nodes:
 - none inside the currently assigned SpecGraph proof/export/PDF slice

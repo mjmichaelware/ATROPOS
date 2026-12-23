@@ -1,4 +1,4 @@
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Dict, Any, Optional
 from .requirement_ir import CanonicalRequirementIR
 from .compiler_fingerprints import generate_fingerprint
 
@@ -48,13 +48,13 @@ def evaluate_semantic_relation(
     precedence_resolver = None
 ) -> Optional[SemanticRelation]:
     """
-    Compare two requirements and determine if there's a relation.
-    Exact canonical equivalence -> DUPLICATES
-    Compatible semantic equivalence -> EXACT_MATCH
-    Overlapping intent -> CLOSE_MATCH
-    Added scope/constraints -> REFINES
-    Authoritative replacement -> SUPERSEDES
-    Incompatible force/bounds/state -> CONFLICTS_WITH
+    What can be said about two requirements without understanding them: whether
+    their words are the same, and which source then wins.
+
+    It used to count shared words for everything else, which made "must delete"
+    and "must not delete" near twins and two ways of saying one thing strangers.
+    Whether different words mean the same, refine or contradict each other is
+    for a reading to say (see `read_requirements.relations_from`).
     """
     if req_a.stable_id == req_b.stable_id:
         return None
@@ -62,7 +62,6 @@ def evaluate_semantic_relation(
     text_a = req_a.canonical_statement.lower().strip()
     text_b = req_b.canonical_statement.lower().strip()
 
-    # 1. Exact canonical equivalence
     if text_a == text_b:
         supersession = _authority_supersession_relation(
             req_a,
@@ -82,75 +81,7 @@ def evaluate_semantic_relation(
             "Identical canonical statement text."
         )
 
-    # 2. Check for incompatibility (CONFLICTS_WITH)
-    # E.g. opposite forces: A must do X vs A must not do X
-    if req_a.actor == req_b.actor and req_a.actor != "system":
-        # Force collision
-        forces = {req_a.force, req_b.force}
-        if ("MUST" in forces or "SHALL" in forces) and ("MUST_NOT" in forces or "SHOULD_NOT" in forces or "PROHIBITED" in forces):
-            return SemanticRelation(
-                req_a.stable_id, req_b.stable_id, "CONFLICTS_WITH",
-                f"Conflicting modalities: {req_a.force} vs {req_b.force}."
-            )
-
-    # 3. Refinement
-    # If req_b has the same actor and behavior but additional conditions/preconditions
-    if req_a.actor == req_b.actor and req_a.actor != "system":
-        if text_a in text_b and len(text_b) > len(text_a):
-            return SemanticRelation(
-                req_b.stable_id, req_a.stable_id, "REFINES",
-                f"Statement '{req_b.stable_id}' adds constraints to '{req_a.stable_id}'."
-            )
-        if text_b in text_a and len(text_a) > len(text_b):
-            return SemanticRelation(
-                req_a.stable_id, req_b.stable_id, "REFINES",
-                f"Statement '{req_a.stable_id}' adds constraints to '{req_b.stable_id}'."
-            )
-
-    equivalence = _lexical_equivalence(text_a, text_b)
-
-    # 4. Supersedes
-    # If precedence_resolver is provided and resolves doc precedence.
-    if precedence_resolver and equivalence[0] in {"EXACT_MATCH", "CLOSE_MATCH"}:
-        supersession = _authority_supersession_relation(
-            req_a,
-            req_b,
-            precedence_resolver,
-            equivalence[1],
-        )
-        if supersession:
-            return supersession
-
-    # Simple word overlap heuristic for close match
-    relation_type, confidence = equivalence
-    if relation_type == "EXACT_MATCH":
-        return SemanticRelation(
-            req_a.stable_id, req_b.stable_id, "EXACT_MATCH",
-            f"High lexical similarity ({confidence:.2f}) indicating semantic equivalence.",
-            confidence=confidence,
-        )
-    if relation_type == "CLOSE_MATCH":
-        return SemanticRelation(
-            req_a.stable_id, req_b.stable_id, "CLOSE_MATCH",
-            f"Moderate lexical similarity ({confidence:.2f}) indicating potential overlap.",
-            confidence=confidence,
-        )
-
     return None
-
-
-def _lexical_equivalence(text_a: str, text_b: str) -> Tuple[str, float]:
-    words_a = set(text_a.split())
-    words_b = set(text_b.split())
-    intersection = words_a.intersection(words_b)
-    union = words_a.union(words_b)
-    jaccard = len(intersection) / len(union) if union else 0.0
-
-    if jaccard > 0.8:
-        return "EXACT_MATCH", jaccard
-    if jaccard > 0.5:
-        return "CLOSE_MATCH", jaccard
-    return "", jaccard
 
 
 def _authority_supersession_relation(

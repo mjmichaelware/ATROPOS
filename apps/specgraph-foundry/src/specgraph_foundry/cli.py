@@ -1,8 +1,10 @@
 import argparse
+import sys
 
 from .atoms import AtomService
 from .config import Settings
 from .database import Database
+from .errors import SpecGraphError
 from .ingestion import IngestionService
 from .research import ResearchService
 from .planning import PlanningService
@@ -17,6 +19,7 @@ from . import (
     cli_export_commands,
     cli_planning_commands,
     cli_project_commands,
+    cli_reading_commands,
     cli_research_commands,
     cli_routing_commands,
 )
@@ -25,6 +28,7 @@ from . import (
 COMMAND_GROUPS = (
     cli_project_commands,
     cli_document_commands,
+    cli_reading_commands,
     cli_research_commands,
     cli_planning_commands,
     cli_export_commands,
@@ -53,6 +57,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    try:
+        return run()
+    except SpecGraphError as error:
+        print(f"specgraph: {error}", file=sys.stderr)
+        return 1
+
+
+def run() -> int:
     settings = Settings.from_environment()
     args = build_parser().parse_args()
 

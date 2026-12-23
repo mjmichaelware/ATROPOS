@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 from .atoms import AtomService
 from .database import Database
-from .errors import ConflictError, NotFoundError, ValidationError
+from .errors import ConflictError, NotFoundError, ReaderUnavailable, ValidationError
 from .execution import ExecutionService
 from .exports import ExportService
 from .http_api.pagination import (
@@ -154,6 +154,11 @@ class Api:
         except ConflictError as error:
             return 409, {
                 "error": "CONFLICT",
+                "message": str(error),
+            }
+        except ReaderUnavailable as error:
+            return 503, {
+                "error": "READER_UNAVAILABLE",
                 "message": str(error),
             }
         except (TypeError, ValueError) as error:
