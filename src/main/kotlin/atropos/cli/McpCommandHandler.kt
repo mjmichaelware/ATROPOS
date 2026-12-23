@@ -18,7 +18,8 @@ class McpCommandHandler(
 ) {
     fun execute(tokens: List<String>) {
         when (tokens.getOrNull(1)?.lowercase()) {
-            null, "list", "test" -> uiEngine.renderBlock(manager.statuses().map { "${it.server.name} health=${it.health.name.lowercase()} ${it.reason}" })
+            null, "list" -> uiEngine.renderBlock(manager.statuses().map { "${it.server.name} health=${it.health.name.lowercase()} ${it.reason}" })
+            "test" -> uiEngine.renderBlock(manager.statuses().map { "${it.server.name} health=${it.health.name.lowercase()} ${it.reason}" })
             "search" -> search(tokens)
             "call" -> call(tokens)
             "ingest" -> ingest(tokens)
