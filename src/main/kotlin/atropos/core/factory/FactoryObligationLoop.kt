@@ -90,6 +90,8 @@ class FactoryObligationLoop(
     ): FactoryLoopResult {
         var waves = 0
         var repairWaves = 0
+        // The last repair of each step, until that step has passed.
+        val repairs = mutableMapOf<String, RepairAtomResult>()
         while (true) {
             val dag = dagStore.readDag(dagId) ?: return FactoryLoopResult(
                 FactoryObligationSnapshot(0, emptyList(), emptyList(), emptyList(), emptyList(), "DAG missing during resume"),
@@ -106,6 +108,7 @@ class FactoryObligationLoop(
                     repairWaves++
                     val repairResult = repairHandler(dagId, target, errorLog, repairWaves)
                     if (repairResult.success) {
+                        repairs[target.id] = repairResult
                         dagStore.writeNode(target.copy(
                             state = DagNodeState.READY,
                             attempts = target.attempts + 1,
@@ -135,6 +138,7 @@ class FactoryObligationLoop(
                     repairWaves++
                     val repairResult = repairHandler(dagId, failedInWave, errorLog, repairWaves)
                     if (repairResult.success) {
+                        repairs[failedInWave.id] = repairResult
                         dagStore.writeNode(failedInWave.copy(
                             state = DagNodeState.READY,
                             attempts = failedInWave.attempts + 1,
@@ -146,7 +150,8 @@ class FactoryObligationLoop(
                         continue
                     }
                 }
-                if (completed.isEmpty() && !WaveCheckpointLattice.hasProgress(repoRoot, dagId, refreshedDag.nodes)) {
+                // Without a repair, the same round would only end the same way again.
+                if (done(refreshedDag) <= done(dag)) {
                     val currentSnap = snapshot(refreshedDag)
                     return FactoryLoopResult(
                         currentSnap.copy(stopReason = "factory wave halted: open atom failed verification without completing an atom"),
@@ -163,6 +168,7 @@ class FactoryObligationLoop(
                     result = "verified against acceptance_freeze_sha256=${freeze.sha256}",
                     finishedAt = Instant.now()
                 ))
+                repairs.remove(id)?.whenPassed?.invoke()
             }
             WaveCheckpointLattice.persistCheckpoint(repoRoot, dagId, dag.nodes, freeze.sha256)
             waves++
@@ -184,6 +190,8 @@ class FactoryObligationLoop(
         require(handoff.acceptanceFreezeSha256 == freeze.sha256) { "resume acceptance freeze does not match handoff" }
         return executeUntilSettled(handoff.dagId, freeze, repairHandler, executeWave)
     }
+
+    private fun done(dag: DagDefinition): Int = dag.nodes.count { it.state == DagNodeState.COMPLETE }
 
     fun recordRepairEvidence(
         freeze: FactoryAcceptanceFreeze,

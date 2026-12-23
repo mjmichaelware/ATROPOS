@@ -10,6 +10,7 @@ import atropos.core.memory.LocalMemoryStore
 import atropos.core.orchestration.ProviderWaveModel
 import atropos.core.orchestration.RepairDialogue
 import atropos.core.orchestration.WaveExecutionRequest
+import atropos.core.orchestration.WaveModel
 import atropos.core.provider.ProviderCascadeRouter
 import atropos.core.dopamine.ProviderDopamineRewardTracker
 import atropos.core.thinking.Thinking
@@ -61,7 +62,9 @@ data class RepairAtomResult(
     val success: Boolean,
     val repairAtom: RepairAtom,
     val message: String,
-    val patchedFiles: List<String> = emptyList()
+    val patchedFiles: List<String> = emptyList(),
+    /** What is due once the repaired step has passed its check. Until then nobody knows whether it was a repair. */
+    val whenPassed: () -> Unit = {}
 )
 
 /**
@@ -72,13 +75,14 @@ class FactoryRepairRouter(
     private val repoRoot: Path,
     private val dagStore: DagStore,
     private val memoryStore: LocalMemoryStore? = null,
-    private val cascadeRouter: ProviderCascadeRouter = ProviderCascadeRouter(
+    cascadeRouter: ProviderCascadeRouter = ProviderCascadeRouter(
         factory = ProviderFactory()
     ),
-    private val dopamineTracker: ProviderDopamineRewardTracker = ProviderDopamineRewardTracker.SHARED
+    private val dopamineTracker: ProviderDopamineRewardTracker = ProviderDopamineRewardTracker.SHARED,
+    model: WaveModel = ProviderWaveModel(cascadeRouter)
 ) {
     private val heuristics = DeterministicHeuristicRepairEngine.forProject(repoRoot, dagStore)
-    private val dialogue = RepairDialogue(ProviderWaveModel(cascadeRouter))
+    private val dialogue = RepairDialogue(model)
 
     fun repair(
         dagId: String,
@@ -125,22 +129,13 @@ class FactoryRepairRouter(
         val outcome = dialogue.repair(targetDir, failedNode, errorLog, request)
         val success = outcome.problem == null
         val patched = outcome.files
-        outcome.author?.let { author ->
-            if (success) {
-                dopamineTracker.recordSuccess(
-                    provider = author,
-                    action = "factory.repair",
-                    rewardValue = ProviderDopamineRewardTracker.REWARD_DEFAULT,
-                    details = "a usable repair of ${patched.size} file(s)"
-                )
-            } else {
-                dopamineTracker.recordFailure(
-                    provider = author,
-                    action = "factory.repair",
-                    errorType = "AST_SYNTAX_OR_PATCH_FAILURE",
-                    exactMistake = outcome.problem.orEmpty()
-                )
-            }
+        if (!success) outcome.author?.let { author ->
+            dopamineTracker.recordFailure(
+                provider = author,
+                action = "factory.repair",
+                errorType = "AST_SYNTAX_OR_PATCH_FAILURE",
+                exactMistake = outcome.problem.orEmpty()
+            )
         }
 
         val finalNode = repairNode.copy(
@@ -169,7 +164,16 @@ class FactoryRepairRouter(
             success = success,
             repairAtom = repairAtom,
             message = finalNode.result ?: "repair completed",
-            patchedFiles = patched
+            patchedFiles = patched,
+            whenPassed = {
+                outcome.author?.takeIf { success }?.let { author ->
+                    dopamineTracker.recordSuccess(
+                        provider = author,
+                        action = "factory.repair",
+                        details = "${failedNode.id} passed after a repair of ${patched.joinToString(", ")}"
+                    )
+                }
+            }
         )
     }
 }

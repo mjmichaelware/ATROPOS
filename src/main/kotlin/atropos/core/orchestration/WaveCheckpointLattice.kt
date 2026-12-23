@@ -98,13 +98,6 @@ object WaveCheckpointLattice {
         return dag.nodes.filter { it.id in subDagNodeIds }
     }
 
-    fun hasProgress(repoRoot: Path, dagId: String, currentNodes: List<DagNode>): Boolean {
-        val checkpoint = loadCheckpoint(repoRoot, dagId)
-        val settledCount = checkpoint.size
-        val currentCompleteCount = currentNodes.count { it.state == DagNodeState.COMPLETE }
-        return currentCompleteCount >= settledCount
-    }
-
     private fun computeNodeAcceptanceHash(node: DagNode, freezeSha256: String): String {
         val payload = "${node.id}:${node.action}:${node.actionPayload.orEmpty()}:$freezeSha256"
         val md = MessageDigest.getInstance("SHA-256")

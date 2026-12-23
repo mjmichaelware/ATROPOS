@@ -9,7 +9,6 @@ import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @Charter(
@@ -28,9 +27,10 @@ class FactoryObligationLoopTest {
         val dag = store.createDag("calculator", listOf(node("requirements")), "run-1")
         val freeze = FactoryAcceptanceFreeze.create("a".repeat(64), "b".repeat(64), dag.nodes.map { it.id }, "CLI@1-1")
 
-        assertFailsWith<IllegalArgumentException> {
-            FactoryObligationLoop(store).executeUntilSettled(dag.id, freeze) { emptySet() }
-        }
+        var rounds = 0
+        val result = FactoryObligationLoop(store, repoRoot = root).executeUntilSettled(dag.id, freeze) { rounds++; emptySet() }
+        assertEquals("halted_unresolved_atom", result.terminationReason)
+        assertEquals(1, rounds)
         assertTrue(store.readDag(dag.id)!!.nodes.none { it.state == DagNodeState.COMPLETE })
     }
 
@@ -41,7 +41,7 @@ class FactoryObligationLoopTest {
         val dag = store.createDag("waves", listOf(node("a"), node("b", listOf("a")), node("c", listOf("b"))), "run")
         val freeze = FactoryAcceptanceFreeze.create("a".repeat(64), "b".repeat(64), dag.nodes.map { it.id }, "CLI@1-1")
         val seen = mutableListOf<List<String>>()
-        val result = FactoryObligationLoop(store).executeUntilSettled(dag.id, freeze) { ready ->
+        val result = FactoryObligationLoop(store, repoRoot = root).executeUntilSettled(dag.id, freeze) { ready ->
             seen += ready.map { it.id }
             ready.map { it.id }.toSet()
         }

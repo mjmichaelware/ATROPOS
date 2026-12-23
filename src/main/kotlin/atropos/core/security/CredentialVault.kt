@@ -161,14 +161,17 @@ object CredentialBootstrap {
 
     fun initialize(root: Path? = null): CredentialVault {
         val vault = root?.let { CredentialVault(it) } ?: CredentialVault()
-        val hasCreds = vault.load()
+        vault.load()
         instance = vault
-        if (!hasCreds) {
-            System.err.println("⚠️  CREDENTIAL VAULT EMPTY: No API keys found. Run '/provider connect' to configure.")
-        } else {
-            System.err.println("✅ Credential vault loaded: ${vault.names().joinToString(", ")}")
-        }
+        System.err.println(notice(vault))
         return vault
+    }
+
+    /** The vault also holds settings such as ATROPOS_HOME; only keys are announced as keys. */
+    fun notice(vault: CredentialVault): String {
+        val keys = vault.names().filter { (it.endsWith("_KEY") || it.endsWith("_TOKEN")) && vault.has(it) }.sorted()
+        return if (keys.isEmpty()) "No API keys stored. A local model (Ollama) works without one; '/providers connect <provider>' adds one."
+        else "API keys found: ${keys.joinToString(", ")}"
     }
 
     fun get(): CredentialVault {
