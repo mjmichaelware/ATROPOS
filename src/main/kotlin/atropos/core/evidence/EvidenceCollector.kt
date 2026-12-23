@@ -53,16 +53,16 @@ class EvidenceCollector(
     private val journal: EventJournalService = EventJournalService(repoRoot),
     private val evaluationHistory: EvaluationHistoryStore = EvaluationHistoryStore(repoRoot),
     private val redactionFilter: RedactionFilter = RedactionFilter(),
-    private val chaosDriver: atropos.core.neurosymbolic.ChaosWorkloadDriver = atropos.core.neurosymbolic.ChaosWorkloadDriver(),
+    private val chaosTwin: atropos.core.neurosymbolic.ChaosDigitalTwinRunner = atropos.core.neurosymbolic.ChaosDigitalTwinRunner(),
     private val heapEvaluator: atropos.core.neurosymbolic.HeapResidualEvaluator = atropos.core.neurosymbolic.HeapResidualEvaluator(),
     private val tlcHarness: atropos.core.neurosymbolic.TlcModelCheckerHarness = atropos.core.neurosymbolic.TlcModelCheckerHarness()
 ) {
     /**
-     * Records only what was measured. The chaos figures come from a synthetic workload that never
-     * touches [target], so they are labelled as such rather than reported as a pass.
+     * Records only what was measured. [target] is the folder of a finished project; a copy of it is
+     * started with hostile input.
      */
     fun collectDigitalTwinEvidence(target: String, heapDump: String?, tlaSpec: String?): CollectedEvidence {
-        val workload = chaosDriver.execute(target)
+        val chaos = chaosTwin.runChaosSimulation(Path.of(target)).render()
         val heap = heapDump?.let { heapEvaluator.evaluate(it).toString() } ?: "not_run"
         val model = tlaSpec?.let { tlcHarness.execute(it) }
         val tlc = if (model == null || !model.ran) "not_run" else model.passed.toString()
@@ -70,7 +70,7 @@ class EvidenceCollector(
             source = EvidenceSource.VERIFICATION,
             id = "digital-twin-$target",
             kind = "DIGITAL_TWIN_CHAOS",
-            payload = "chaos=synthetic_only:${workload.determinismChecksum.take(12)} heap=$heap tlc=$tlc"
+            payload = redact("chaos=$chaos heap=$heap tlc=$tlc")
         )
     }
     fun collect(
