@@ -4,6 +4,7 @@ package atropos.core.factory
 import atropos.core.planning.AtomDimension
 import atropos.core.planning.CanonicalAtomProvider
 import atropos.core.planning.InternalAtom
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,6 +18,14 @@ import kotlin.test.assertTrue
  * and the fallback that keeps an absent SpecGraph a configuration rather than
  * a failure.
  */
+@Charter(
+    id = "CH-atomizer-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a text becomes atoms, then somebody read it, every atom carries the words and lines it came from, and without a reader there are none.",
+    hit = "A reading arrives in the plan unchanged: same demands, same order, same lines; and a text nobody could read is refused with the reason.",
+    miss = "Atoms appear for a text that nobody read, or a plan is made from less than was read without a word about it.",
+    reviewBy = "2027-06-23"
+)
 class CanonicalAtomizationTest {
 
     private fun atomLine(

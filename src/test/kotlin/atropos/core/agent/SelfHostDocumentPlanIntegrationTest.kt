@@ -3,6 +3,7 @@ package atropos.core.agent
 
 import atropos.core.thinking.Thinking
 import atropos.core.thinking.ThinkingDepth
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -27,6 +28,14 @@ import kotlin.test.assertTrue
  * skip is loud, because a permanently skipped integration test is worse than
  * none.
  */
+@Charter(
+    id = "CH-selfhost-document-02",
+    guards = ["SD12-AF-02"],
+    statement = "If a long document is given to a goal as text, then the real Foundry checks every answer about it before one step is planned.",
+    hit = "The document reaches the reader whole, and the steps are what the reader and the witness agreed on.",
+    miss = "The document is cut, or steps appear although no answer passed the check.",
+    reviewBy = "2027-06-23"
+)
 class SelfHostDocumentPlanIntegrationTest {
 
     private val repoRoot: Path = Paths.get("").toAbsolutePath()

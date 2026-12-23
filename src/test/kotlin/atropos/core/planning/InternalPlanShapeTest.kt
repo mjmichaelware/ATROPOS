@@ -2,6 +2,7 @@
 package atropos.core.planning
 
 import atropos.core.dag.DagNodeState
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -16,6 +17,14 @@ import kotlin.test.assertTrue
  * silently: a plan with no edges is indistinguishable from a correct one in
  * every count the run reports.
  */
+@Charter(
+    id = "CH-plan-shape-01",
+    guards = ["SD12-AF-02"],
+    statement = "If atoms become steps, then what a step needs comes before it and no step waits for itself.",
+    hit = "Checks wait for the work, the work waits for its contract, and only steps that need nothing can start.",
+    miss = "Every step can start at once, or a circle keeps all of them waiting for ever.",
+    reviewBy = "2027-06-23"
+)
 class InternalPlanShapeTest {
 
     private val ingestion = InternalIngestionService()

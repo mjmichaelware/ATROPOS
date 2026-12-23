@@ -1,10 +1,19 @@
 package atropos.core.dag
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-ingestion-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a document is taken in, then the graph holds what a reader understood of all of it, and an unread document is stored as unread.",
+    hit = "Every demand has its lines and its strength, reading the same file again changes nothing, and what it no longer asks for is gone.",
+    miss = "Demands are guessed from words, the end of a long file is dropped, or an unread file counts as taken in.",
+    reviewBy = "2027-06-23"
+)
 class DocumentIngestionServiceTest {
     @Test
     fun ingestTextExtractsRequirements() {

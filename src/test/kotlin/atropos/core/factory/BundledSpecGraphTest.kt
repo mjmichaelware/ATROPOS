@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.factory
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertNotNull
@@ -22,6 +23,14 @@ import kotlin.test.assertTrue
  * they hold either way, and the packaged case is proven by the jar itself
  * carrying `specgraph/INDEX`.
  */
+@Charter(
+    id = "CH-bundled-foundry-01",
+    guards = ["SD12-AF-02"],
+    statement = "If the Foundry that came with the program is used, then it is complete and can be started; a folder that was named and is wrong is not replaced in silence.",
+    hit = "The unpacked copy holds the reader and is marked complete, and a wrong SPECGRAPH_ROOT finds nothing.",
+    miss = "Half a copy is used, or another Foundry than the one that was named reads the text.",
+    reviewBy = "2027-06-23"
+)
 class BundledSpecGraphTest {
 
     @Test

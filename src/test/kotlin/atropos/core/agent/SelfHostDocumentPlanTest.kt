@@ -5,6 +5,7 @@ import atropos.core.dag.DagExecutionService
 import atropos.core.factory.CanonicalAtomRecord
 import atropos.core.factory.CanonicalAtomization
 import atropos.core.ingest.IngestTerritory
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -18,6 +19,14 @@ import kotlin.test.assertTrue
  * The behaviour that was missing: a self-host goal naming a document gets a
  * graph built from that document, not the three-node cradle.
  */
+@Charter(
+    id = "CH-selfhost-document-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a goal points at a document, then its steps come from that document, or the goal does not start.",
+    hit = "There is one step for every demand, in an order that can be carried out, and an unreadable document stops the start with the reason.",
+    miss = "A goal with an unread document runs a few standard steps and reports that it is done.",
+    reviewBy = "2027-06-23"
+)
 class SelfHostDocumentPlanTest {
 
     private val repoRoot: Path = Files.createTempDirectory("atropos-selfhost-doc")

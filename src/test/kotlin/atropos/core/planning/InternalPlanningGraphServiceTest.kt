@@ -1,10 +1,19 @@
 package atropos.core.planning
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-plan-from-reading-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a plan is made from a text, then its steps are what a reader understood of that text, and an unread text gives no plan.",
+    hit = "The steps carry the statements of the reading, and nothing is stored when nobody could read.",
+    miss = "A plan is put together from words that were counted, and looks like one that was understood.",
+    reviewBy = "2027-06-23"
+)
 class InternalPlanningGraphServiceTest {
     @Test
     fun unusable_specgraph_continues_through_internal_extractor_and_persists_dag() {
