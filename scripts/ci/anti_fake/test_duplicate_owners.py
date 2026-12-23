@@ -15,6 +15,14 @@ class DuplicateOwnersTest(test_anti_fake.GateTest):
         self.assertIn("Store is declared in 2 packages", report.errors[0])
         self.assertEqual(1, len(report.warnings))
 
+    def test_code_kept_in_a_string_declares_nothing(self) -> None:
+        self.write("src/main/kotlin/a/Tree.kt", "package a\n\nclass Tree\n")
+        self.write("src/main/kotlin/b/Writer.kt", 'package b\n\nval python = """\nclass Tree(Protocol):\n    pass\n"""\n')
+        self.commit()
+        report = self.run_check(duplicate_owners)
+        self.assertEqual([], report.errors)
+        self.assertEqual([], report.warnings)
+
     def test_single_owner_passes(self) -> None:
         self.write("src/main/kotlin/a/Only.kt", "package a\n\nclass Only\n")
         self.commit()

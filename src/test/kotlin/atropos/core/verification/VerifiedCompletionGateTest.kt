@@ -5,6 +5,8 @@ import atropos.core.verification.charter.Charter
 import atropos.core.dag.DagNode
 import atropos.core.dag.DagNodeAction
 import atropos.core.dag.DagStore
+import atropos.core.planning.ExecutionEvidence
+import atropos.core.planning.StepEvidenceLog
 import atropos.core.policy.BoundedProcessRunner
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -200,7 +202,22 @@ class VerifiedCompletionGateTest {
         )
 
         assertFalse(result.passed)
-        assertTrue(result.detail.contains("no evidence directory or self-host evidence bundle"), result.detail)
+        assertTrue(result.detail.contains("no record that this step ran"), result.detail)
+    }
+
+    @Test
+    fun a_folder_that_merely_exists_is_not_evidence_but_the_steps_own_record_is() {
+        val root = repo()
+        Files.createDirectories(root.resolve("docs/bootstrap"))
+        assertFalse(gateNamed(root, node(), "Acceptance Evidence").passed)
+
+        StepEvidenceLog(root).append("node-1", ExecutionEvidence("node-1", StepEvidenceLog.COMPLETION, "ran", listOf("src/A.kt")))
+        assertTrue(gateNamed(root, node(), "Acceptance Evidence").passed)
+
+        Files.writeString(root.resolve("src/A.kt"), "class Changed\n")
+        val changed = gateNamed(root, node(), "Acceptance Evidence")
+        assertFalse(changed.passed)
+        assertTrue(changed.detail.contains("src/A.kt"), changed.detail)
     }
 
     @Test

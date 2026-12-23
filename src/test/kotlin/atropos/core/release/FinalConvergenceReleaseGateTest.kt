@@ -2,9 +2,12 @@
 package atropos.core.release
 
 import atropos.core.verification.charter.Charter
-import java.nio.file.Paths
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 @Charter(
@@ -16,18 +19,65 @@ import kotlin.test.assertTrue
     reviewBy = "2027-06-23"
 )
 class FinalConvergenceReleaseGateTest {
+    private val root = Files.createTempDirectory("atropos-release-").also { root ->
+        Files.writeString(root.resolve(".gitignore"), "build/\napps/web/.next/\n")
+        git(root, "init", "-q")
+        git(root, "add", ".")
+        git(root, "-c", "user.name=ATROPOS Test", "-c", "user.email=atropos@example.invalid", "commit", "-q", "-m", "initial")
+    }
+    private val commit = git(root, "rev-parse", "HEAD")
+    private val gate = FinalConvergenceReleaseGate(root)
 
     @Test
-    fun `sealMasterRelease creates valid Merkle certificate across platforms`() {
-        val gate = FinalConvergenceReleaseGate(Paths.get("."))
-        val cert = gate.sealMasterRelease("v1.0.0", "abcdef123456")
+    fun three_built_artifacts_are_sealed_and_the_seal_follows_their_bytes() {
+        build("build/libs/ATROPOS.jar", "jar")
+        build("apps/web/.next/server/page.js", "page")
+        build("apps/web/.next/BUILD_ID", "id")
+        build("build/apk/ATROPOS.apk", "apk")
 
-        assertEquals("v1.0.0", cert.version)
-        assertEquals("abcdef123456", cert.gitCommitSha)
-        assertEquals(3, cert.artifacts.size)
-        assertTrue(cert.rootMerkleHash.isNotBlank())
-        assertTrue(cert.artifacts.any { it.platform == "CLI_JAR" })
-        assertTrue(cert.artifacts.any { it.platform == "WEB_VERCEL" })
-        assertTrue(cert.artifacts.any { it.platform == "ANDROID_APK" })
+        val first = gate.sealMasterRelease("v1.0.0", commit)
+        build("apps/web/.next/server/page.js", "another page")
+        val second = gate.sealMasterRelease("v1.0.0", commit)
+
+        assertEquals(setOf("CLI_JAR", "WEB_VERCEL", "ANDROID_APK"), first.artifacts.map { it.platform }.toSet())
+        assertEquals(commit, first.gitCommitSha)
+        assertEquals(6L, first.artifacts.single { it.platform == "WEB_VERCEL" }.sizeBytes)
+        assertNotEquals(first.rootMerkleHash, second.rootMerkleHash)
+    }
+
+    @Test
+    fun a_platform_that_was_not_built_stops_the_release_and_is_named() {
+        build("build/libs/ATROPOS.jar", "jar")
+        build("build/apk/ATROPOS.apk", "")
+
+        val refusal = assertFailsWith<IllegalStateException> { gate.sealMasterRelease("v1.0.0", commit) }
+
+        assertTrue(refusal.message.orEmpty().contains("WEB_VERCEL (apps/web/.next)"), refusal.message)
+        assertTrue(refusal.message.orEmpty().contains("ANDROID_APK"), refusal.message)
+        assertEquals(listOf("CLI_JAR"), gate.auditAllPlatformArtifacts().map { it.platform })
+    }
+
+    @Test
+    fun a_commit_that_is_not_checked_out_is_refused() {
+        build("build/libs/ATROPOS.jar", "jar")
+        build("apps/web/.next/BUILD_ID", "id")
+        build("build/apk/ATROPOS.apk", "apk")
+
+        val refusal = assertFailsWith<IllegalStateException> { gate.sealMasterRelease("v1.0.0", "abcdef123456") }
+
+        assertTrue(refusal.message.orEmpty().contains("$commit is checked out"), refusal.message)
+    }
+
+    private fun build(path: String, content: String) {
+        val file = root.resolve(path)
+        Files.createDirectories(file.parent)
+        Files.writeString(file, content)
+    }
+
+    private fun git(directory: Path, vararg arguments: String): String {
+        val process = ProcessBuilder(listOf("git") + arguments).directory(directory.toFile()).redirectErrorStream(true).start()
+        val text = process.inputStream.bufferedReader().readText().trim()
+        check(process.waitFor() == 0) { "git ${arguments.first()} failed: $text" }
+        return text
     }
 }

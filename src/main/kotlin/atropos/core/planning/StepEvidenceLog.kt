@@ -36,8 +36,9 @@ class StepEvidenceLog(private val root: Path) {
     fun problem(nodeId: String): String? {
         val file = fileOf(nodeId)
         if (!Files.isRegularFile(file)) return "no record that this step ran"
-        val last = Files.readAllLines(file, StandardCharsets.UTF_8).lastOrNull { it.isNotBlank() }
-            ?: return "the record of this step is empty"
+        val lines = runCatching { Files.readAllLines(file, StandardCharsets.UTF_8) }
+            .getOrElse { return "the record of this step is unreadable" }
+        val last = lines.lastOrNull { it.isNotBlank() } ?: return "the record of this step is empty"
         val fields = last.split('\t').associate { it.substringBefore('=') to it.substringAfter('=', "") }
         val kind = fields["kind"].orEmpty()
         if (kind.isBlank()) return "the record of this step is unreadable"

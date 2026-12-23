@@ -46,7 +46,7 @@ class SelfHostInsideOutSandboxProofTest {
 
         val oldUserDir = System.getProperty("user.dir")
         val oldInstalledJar = System.getProperty("atropos.installed.jar")
-        val out = ByteArrayOutputStream()
+        val errors = ByteArrayOutputStream()
         var providerCalls = 0
         try {
             System.setProperty("user.dir", sandboxRoot.toString())
@@ -60,8 +60,8 @@ class SelfHostInsideOutSandboxProofTest {
                 uiEngine = AnsiTerminalEngine(
                     capabilities = ConfigurationManager(),
                     plainOutput = PlainTerminalOutput(
-                        out = PrintStream(out),
-                        errors = PrintStream(ByteArrayOutputStream())
+                        out = PrintStream(ByteArrayOutputStream()),
+                        errors = PrintStream(errors)
                     )
                 ),
                 sessionTracker = QuotaSessionTracker(),
@@ -80,7 +80,7 @@ class SelfHostInsideOutSandboxProofTest {
 
             assertEquals(RouterOutcome.CONTINUE, outcome)
             assertEquals(0, providerCalls)
-            val rendered = out.toString()
+            val rendered = errors.toString()
             assertTrue(rendered.contains("Phase 20 owner authorization required"), rendered)
         } finally {
             restoreProperty("user.dir", oldUserDir)
