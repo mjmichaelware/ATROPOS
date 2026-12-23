@@ -29,6 +29,7 @@ import atropos.bridge.projection.ThinkingProjection
 import atropos.bridge.projection.ProjectProjection
 import atropos.bridge.projection.SixAnswersProjection
 import atropos.cli.ui.DashboardRenderer
+import atropos.core.memory.MemoryRecord
 import atropos.core.project.RepositoryBinding
 import atropos.bridge.projection.VocabularyProjection
 import atropos.bridge.projection.VisualComparisonProjection
@@ -158,6 +159,7 @@ class BridgeRoutes(
      */
     private val attestations: () -> List<AttestationResult> = { emptyList() },
     private val cascade: () -> List<CascadeResolution> = { emptyList() },
+    private val memory: () -> List<MemoryRecord> = { emptyList() },
     /**
      * HOE-D02 conversation surface. Defaulted so every existing construction
      * site keeps working and so routes stay buildable without a repository:
@@ -212,6 +214,7 @@ class BridgeRoutes(
     private val thinkingHandler = BridgeThinkingHandler(thinkingView, thinking)
     private val conversationHandler = BridgeConversationHandler(conversation, responder, sessions = sessions)
     private val queueHandler = work?.let { BridgeQueueHandler(it) }
+    private val interruptHandler = work?.let { BridgeInterruptHandler(it) }
     private val sessionHandler = BridgeSessionHandler(sessions)
     private val statusHandler = BridgeStatusHandler(homeState, activeProvider, sixAnswers, checkpoint, checkpointView, work, quotaSummary = quotaSummary, clock = clock)
     private val evidenceHandler = BridgeEvidenceHandler(work, repoRoot)
@@ -261,7 +264,13 @@ class BridgeRoutes(
      *  discovers does not change with configuration; without a runner they
      *  state plainly that this build has no queue wired. */
     private fun withQueue(action: (BridgeQueueHandler) -> HttpResponse): HttpResponse =
-        queueHandler?.let(action) ?: HttpResponse.refusal(
+        queueHandler?.let(action) ?: noQueue()
+
+    private fun withInterrupts(action: (BridgeInterruptHandler) -> HttpResponse): HttpResponse =
+        interruptHandler?.let(action) ?: noQueue()
+
+    private fun noQueue(): HttpResponse =
+        HttpResponse.refusal(
             501,
             "queue-not-wired",
             "This engine build did not attach a work queue to the bridge.",
@@ -386,7 +395,6 @@ class BridgeRoutes(
                 workspaceView = workspaceView,
                 visualComparisonView = visualComparisonView,
                 factoryPreviewView = factoryPreviewView,
-                evidenceLedgerView = evidenceLedgerView,
                 reproducibilityView = reproducibilityView,
                 territoryView = territoryView,
                 authorityView = authorityView,
@@ -403,7 +411,8 @@ class BridgeRoutes(
                 cascade = cascade,
                 quotaSummary = quotaSummary,
                 repositoryBinding = ::repositoryBinding
-            )
+            ) + BridgeInterruptHandler.routes { action -> withInterrupts(action) } +
+                BridgeRecordRoutes(repoRoot, evidenceLedgerView, proposals, observationPeriods, cascade, memory).routes()
         )
         return table
     }

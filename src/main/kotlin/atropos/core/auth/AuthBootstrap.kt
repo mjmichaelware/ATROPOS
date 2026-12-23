@@ -117,6 +117,12 @@ class AuthBootstrap(
             }
         }
 
+    /** The authority documents this repository has, strongest first, each compared with what was accepted. */
+    fun attestations(): List<AttestationResult> =
+        (AgentsMdLoader.DEFAULT_CANDIDATES.map { it to AgentsMdLoader.RANK } + SwarmMdLoader.DEFAULT_CANDIDATES.map { it to SwarmMdLoader.RANK })
+            .map { (candidate, rank) -> attestor.attest(candidate, rank) }
+            .filter { it !is AttestationResult.Missing || store.read(it.path) != null }
+
     companion object {
         /** Inside the workspace, so the record travels with the tree it describes. */
         const val FINGERPRINT_TABLE: String = ".atropos/authority-fingerprints.tsv"

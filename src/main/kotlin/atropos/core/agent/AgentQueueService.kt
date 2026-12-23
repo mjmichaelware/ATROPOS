@@ -7,6 +7,8 @@ import atropos.core.policy.ExecutionPolicyEngine
 import atropos.core.policy.LifecycleActionProposals
 import atropos.core.policy.AgencyDisposition
 import atropos.core.provider.ProviderOnboardingService
+import atropos.core.queue.InterruptMode
+import atropos.core.queue.QueueInterruptCoordinator
 import java.time.Instant
 
 data class AgentQueueRunResult(
@@ -66,6 +68,17 @@ class AgentQueueService(
 
     fun cancel(reference: String, reason: String = "operator cancelled queue entry"): AgentQueueRecord? =
         manager.cancel(reference, reason)
+
+    /** Stops entries and holds the queue; every request is recorded with who made it. */
+    val interrupts: QueueInterruptCoordinator by lazy {
+        QueueInterruptCoordinator(collector.repoRoot, interrupter = { entry, mode, actor ->
+            when (mode) {
+                InterruptMode.SOFT_TURN_HALT -> cancel(entry, "stopped by $actor") != null
+                InterruptMode.HARD_PROCESS_KILL -> manager.stopNow(entry, "stopped at once by $actor") != null
+                InterruptMode.DURABLE_QUEUE_FREEZE -> false
+            }
+        })
+    }
 
     fun recover(): AgentQueueRecoveryResult = processor.recover()
 

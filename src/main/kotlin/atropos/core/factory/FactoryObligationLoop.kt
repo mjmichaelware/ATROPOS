@@ -5,6 +5,7 @@ import atropos.core.dag.DagDefinition
 import atropos.core.dag.DagNode
 import atropos.core.dag.DagNodeState
 import atropos.core.dag.DagStore
+import atropos.core.interrupt.RunBoundary
 import atropos.core.orchestration.WaveCheckpointLattice
 import java.nio.file.Path
 import java.time.Instant
@@ -92,6 +93,7 @@ class FactoryObligationLoop(
         var repairWaves = 0
         // The last repair of each step, until that step has passed.
         val repairs = mutableMapOf<String, RepairAtomResult>()
+        val boundary = RunBoundary(dagId)
         while (true) {
             val dag = dagStore.readDag(dagId) ?: return FactoryLoopResult(
                 FactoryObligationSnapshot(0, emptyList(), emptyList(), emptyList(), emptyList(), "DAG missing during resume"),
@@ -100,6 +102,8 @@ class FactoryObligationLoop(
             )
             val current = snapshot(dag)
             if (current.openWork == 0) return FactoryLoopResult(current, waves, "open_work=0")
+            val next = (current.failedAtomIds + current.runnableAtomIds).firstOrNull() ?: dagId
+            boundary.stop(next)?.let { return FactoryLoopResult(current.copy(stopReason = it), waves, it) }
             if (current.blockedAtomIds.isNotEmpty() || current.failedAtomIds.isNotEmpty()) {
                 val failedNodes = dag.nodes.filter { it.state == DagNodeState.FAILED }
                 if (failedNodes.isNotEmpty() && repairHandler != null && repairWaves < budget.maxRepairWaves) {
@@ -129,6 +133,7 @@ class FactoryObligationLoop(
             if (ready.isEmpty()) return FactoryLoopResult(current.copy(stopReason = "open atoms are not runnable"), waves, "no_runnable_atoms")
             val completed = executeWave(ready)
             if (completed.isEmpty()) {
+                boundary.stop(ready.first().id)?.let { return FactoryLoopResult(current.copy(stopReason = it), waves, it) }
                 val refreshedDag = dagStore.readDag(dagId) ?: dag
                 val failedInWave = refreshedDag.nodes.firstOrNull { it.id in ready.map { r -> r.id } && (it.state == DagNodeState.FAILED || it.id !in completed) }
                     ?: ready.first()

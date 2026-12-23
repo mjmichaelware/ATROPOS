@@ -55,7 +55,7 @@ internal class BridgeQueueHandler(
      * an acknowledgement the client would then have to poll to interpret.
      */
     fun run(request: HttpRequest): HttpResponse {
-        val id = request.query["id"].orEmpty().ifBlank { null }
+        val id = request.value("id")
         return when (val outcome = runner.run(id)) {
             is QueueRunOutcome.Ran -> HttpResponse.json(
                 JsonWriter.obj(
@@ -88,14 +88,14 @@ internal class BridgeQueueHandler(
     }
 
     fun cancel(request: HttpRequest): HttpResponse {
-        val id = request.query["id"].orEmpty()
-        if (id.isBlank()) {
+        val id = request.value("id")
+        if (id == null) {
             return HttpResponse.badRequest(
                 "Cancelling needs an 'id'.",
                 "POST /v1/queue/cancel?id=<queue-id>"
             )
         }
-        val reason = request.query["reason"].orEmpty().ifBlank { "cancelled from a client surface" }
+        val reason = request.value("reason") ?: "cancelled by ${request.value("decidedBy") ?: "a client surface"}"
         val entry = runner.cancel(id, reason)
             ?: return HttpResponse.refusal(
                 404,

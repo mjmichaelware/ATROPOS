@@ -4,6 +4,7 @@ package atropos.bridge.queue
 import atropos.core.agent.AgentQueueRecord
 import atropos.core.agent.AgentQueueRunResult
 import atropos.core.agent.AgentQueueService
+import atropos.core.queue.QueueFreezeState
 
 /**
  * Binds the bridge's queue seam to the real durable queue.
@@ -15,9 +16,7 @@ import atropos.core.agent.AgentQueueService
  */
 class AgentQueueWorkRunner(
     private val service: AgentQueueService = AgentQueueService(),
-    private val activeProvider: () -> String,
-    /** The durable queue directory, supplied by whoever bound the repo root. */
-    private val queueDirectoryOverride: java.nio.file.Path? = null
+    private val activeProvider: () -> String
 ) : ConversationWorkRunner {
 
     override fun list(limit: Int): List<QueueEntryView> =
@@ -61,12 +60,12 @@ class AgentQueueWorkRunner(
 
     override fun throttled(): Boolean = runCatching { service.shouldThrottle() }.getOrDefault(false)
 
-    /**
-     * The queue's durable root, where the bridge's freeze flag lives. The
-     * service owns the path; this only surfaces it so the freeze flag is
-     * beside the entries rather than in a second location nobody GCs.
-     */
-    override fun queueDirectory(): java.nio.file.Path? = queueDirectoryOverride
+    override fun stopNow(id: String, actor: String): Boolean = service.interrupts.executeHardInterrupt(id, actor)
+
+    override fun freeze(): QueueFreezeState = service.interrupts.readFreezeState()
+
+    override fun setFreeze(frozen: Boolean, reason: String?, actor: String): QueueFreezeState =
+        service.interrupts.setQueueFreeze(frozen, reason, actor)
 
     private fun translate(result: AgentQueueRunResult, requestedId: String?): QueueRunOutcome {
         val entry = result.queueRecord?.let(::view)

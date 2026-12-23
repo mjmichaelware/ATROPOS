@@ -295,6 +295,31 @@ class AgentQueueStore(
         }
     }
 
+    /** Ends an entry now. One that never started is cancelled; one that is under way has failed. */
+    fun stopNow(record: AgentQueueRecord, reason: String): AgentQueueRecord? {
+        val current = resolve(record.id)?.takeUnless { it.state.terminal } ?: return null
+        val now = clock()
+        val started = current.state != AgentQueueState.QUEUED
+        return update(
+            current.copy(
+                state = if (started) AgentQueueState.FAILED else AgentQueueState.CANCELLED,
+                cancellationRequested = true,
+                cancellationReason = reason,
+                failureReason = reason,
+                cancelledAt = now,
+                finishedAt = now,
+                lease = null
+            ),
+            eventType = "stopped",
+            previousState = current.state,
+            message = reason
+        )
+    }
+
+    /** True when this very program holds the entry, so that it can also end what the entry started. */
+    fun runsHere(record: AgentQueueRecord): Boolean =
+        record.lease?.owner?.startsWith("pid-${ProcessHandle.current().pid()}@") == true
+
     fun ownerId(): String {
         val pid = ProcessHandle.current().pid()
         val host = runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("localhost")

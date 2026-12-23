@@ -7,6 +7,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.time.Instant
+import org.json.JSONObject
 
 data class CasEvidencePointer(val casHash: String, val ledgerOffset: Long, val recordedAt: Instant)
 
@@ -43,7 +44,9 @@ class McpEvidenceAndAuthorityPolicy(private val repoRoot: Path) {
         }
 
         val now = Instant.now()
-        val ledgerLine = """{"timestamp":"$now","caller":"$callerId","tool":"$toolName","casHash":"$hash","bytes":${bytes.size}}""" + "\n"
+        val caller = JSONObject.quote(callerId)
+        val tool = JSONObject.quote(toolName)
+        val ledgerLine = """{"timestamp":"$now","caller":$caller,"tool":$tool,"casHash":"$hash","bytes":${bytes.size}}""" + "\n"
 
         synchronized(this) {
             val offset = if (ledgerFile.toFile().exists()) ledgerFile.toFile().length() else 0L

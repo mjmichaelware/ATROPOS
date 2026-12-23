@@ -1,9 +1,11 @@
 package atropos.core.policy
 
+import atropos.core.interrupt.RunBoundary
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
+import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -131,7 +133,7 @@ class BoundedProcessRunner(
         val stderrPath = logDirectory?.resolve("stderr.log")
         val stdout = pumps.submit<Captured> { capture(process.inputStream, safeLimit, safeLines, stdoutPath) }
         val stderr = pumps.submit<Captured> { capture(process.errorStream, safeLimit, safeLines, stderrPath) }
-        val finished = process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)
+        val finished = awaitExit(process, timeoutMillis)
         if (!finished) terminate(process)
         val out = result(stdout)
         val err = result(stderr)
@@ -146,7 +148,7 @@ class BoundedProcessRunner(
             atropos.core.thinking.Thinking.detail(
                 "process",
                 command.first() + " " +
-                    (if (finished) "exit=$code" else "timed out") +
+                    (if (finished) "exit=$code" else "ended at its time limit or by a hard stop") +
                     " in ${elapsed(started)}ms" +
                     (err.text.lineSequence().firstOrNull { it.isNotBlank() }?.let { " — ${it.take(120)}" } ?: "")
             )
@@ -318,6 +320,17 @@ class BoundedProcessRunner(
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
+    /** False when the time ran out or the operator asked for a hard stop. */
+    private fun awaitExit(process: Process, timeoutMillis: Long): Boolean {
+        val began = Instant.now()
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+        while (true) {
+            val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+            if (process.waitFor(left.coerceIn(0, STOP_CHECK_MILLIS), TimeUnit.MILLISECONDS)) return true
+            if (left <= 0 || RunBoundary.hardStopSince(began)) return false
+        }
+    }
+
     private fun terminate(process: Process) {
         process.toHandle().descendants().forEach { it.destroy() }
         process.destroy()
@@ -331,6 +344,7 @@ class BoundedProcessRunner(
     private fun elapsed(started: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
 
     private companion object {
+        const val STOP_CHECK_MILLIS = 200L
         const val MAX_ARGUMENTS = 64
         const val MAX_ARGUMENT_LENGTH = 8_192
         const val MAX_TIMEOUT_MILLIS = 1_800_000L

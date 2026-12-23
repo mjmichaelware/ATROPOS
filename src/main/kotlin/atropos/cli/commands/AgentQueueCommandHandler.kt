@@ -26,9 +26,12 @@ class AgentQueueCommandHandler(
             "run" -> run(args.drop(1))
             "resume" -> resume(args.drop(1))
             "cancel" -> cancel(args.drop(1))
+            "stop" -> stop(args.drop(1))
+            "freeze" -> hold(true, args.drop(1).joinToString(" ").ifBlank { "held by the operator" })
+            "release" -> hold(false, null)
             "recover" -> completed(AgentCommandText.formatBlock("AGENT QUEUE RECOVER", queueService.recover().render()))
             "doctor" -> doctor()
-            else -> invalidResult("usage: /agent queue [show <queue-id|latest> [--raw]|run next|run --max <count>|resume <queue-id|latest>|cancel <queue-id|latest>|recover|doctor]")
+            else -> invalidResult("usage: /agent queue [show <queue-id|latest> [--raw]|run next|run --max <count>|resume <queue-id|latest>|cancel <queue-id|latest>|stop <queue-id|latest>|freeze [reason]|release|recover|doctor]")
         }
     }
 
@@ -64,6 +67,21 @@ class AgentQueueCommandHandler(
         val reference = AgentCommandParser.parseReference(args) ?: return invalidResult("usage: /agent queue cancel [<queue-id|latest>]")
         val record = queueService.cancel(reference) ?: return invalidResult("queue entry not found: $reference")
         return completed(AgentCommandText.renderRendererOutput(queueRenderer.renderDetail(record, terminalWidth())))
+    }
+
+    private fun stop(args: List<String>): AgentQueueCommandResult {
+        val reference = AgentCommandParser.parseReference(args) ?: return invalidResult("usage: /agent queue stop [<queue-id|latest>]")
+        val record = queueService.resolve(reference) ?: return invalidResult("queue entry not found: $reference")
+        if (!queueService.interrupts.executeHardInterrupt(record.id, "operator")) return invalidResult("${record.id} has already ended as ${record.state}")
+        return completed("${record.id} is stopped; what it had started is ended. '/agent queue show ${record.id}' shows where it was.")
+    }
+
+    private fun hold(frozen: Boolean, reason: String?): AgentQueueCommandResult {
+        val state = queueService.interrupts.setQueueFreeze(frozen, reason, "operator")
+        return completed(
+            if (state.isFrozen) "Queue is frozen: ${state.frozenReason}. Nothing starts until '/agent queue release', also after a restart."
+            else "Queue is released. '/agent queue run next' runs the next entry."
+        )
     }
 
     private fun run(args: List<String>): AgentQueueCommandResult {

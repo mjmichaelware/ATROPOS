@@ -1,6 +1,8 @@
 package atropos.core.agent
 
 import atropos.core.AtroposConfig
+import atropos.core.interrupt.InterruptLevel
+import atropos.core.interrupt.InterruptRegistry
 
 /**
  * Manages queue state operations and basic queue queries.
@@ -63,6 +65,17 @@ internal class AgentQueueManager(
         enforceQueuePolicy("cancel", reference)
         val record = store.resolve(reference) ?: return null
         return store.cancel(record, reason)?.also { rememberQueue(it, "cancelled") }
+    }
+
+    /** Ends an entry now, or null when there is none or it has already ended. */
+    fun stopNow(reference: String, reason: String): AgentQueueRecord? {
+        enforceQueuePolicy("cancel", reference)
+        val record = store.resolve(reference) ?: return null
+        val startedHere = store.runsHere(record)
+        return store.stopNow(record, reason)?.also {
+            if (startedHere) InterruptRegistry.request(InterruptLevel.HARD, reason)
+            rememberQueue(it, "stopped")
+        }
     }
 
     private fun enforceQueuePolicy(operation: String, detail: String = "") {

@@ -8,6 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.time.Instant
 
 /**
  * Content-addressed storage for the raw evidence a metric was computed from.
@@ -106,6 +107,23 @@ class EvidenceStore(
     /** True when [hash] is held. */
     fun has(hash: String): Boolean = Files.isRegularFile(pathFor(hash.trim().lowercase()))
 
+    /** The stored objects, newest first. */
+    fun objects(limit: Int = Int.MAX_VALUE): List<StoredEvidence> {
+        if (!Files.isDirectory(root)) return emptyList()
+        return Files.walk(root, 2).use { stream -> stream.filter { OBJECT_NAME.matches(it.fileName.toString()) }.toList() }
+            .mapNotNull { file ->
+                runCatching {
+                    StoredEvidence(file.fileName.toString(), kindOf(file), Files.size(file), Files.getLastModifiedTime(file).toInstant())
+                }.getOrNull()
+            }
+            .sortedWith(compareByDescending<StoredEvidence> { it.storedAt }.thenBy { it.hash })
+            .take(limit)
+    }
+
+    private fun kindOf(file: Path): EvidenceKind? = runCatching {
+        EvidenceKind.valueOf(Files.readString(file.resolveSibling("${file.fileName}.kind")).trim())
+    }.getOrNull()
+
     /** Number of stored objects, for a storage report. */
     fun count(): Int {
         if (!Files.isDirectory(root)) return 0
@@ -139,7 +157,14 @@ class EvidenceStore(
         MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        val OBJECT_NAME = Regex("[0-9a-f]{64}")
+    }
 }
+
+/** @param kind null when nobody wrote down what it is. */
+data class StoredEvidence(val hash: String, val kind: EvidenceKind?, val bytes: Long, val storedAt: Instant)
 
 /** What a piece of evidence is, for a reader deciding whether to open it. */
 enum class EvidenceKind {

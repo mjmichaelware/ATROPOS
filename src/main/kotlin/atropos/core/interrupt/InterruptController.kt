@@ -32,15 +32,14 @@ class InterruptController(
      * A stronger level supersedes a weaker one already pending: an operator who
      * pressed soft and then hard has changed their mind toward stopping sooner,
      * and honouring the earlier, gentler request would ignore the later one.
-     * The reverse is refused for the same reason.
+     * The reverse is refused for the same reason. Once a run has stopped, its
+     * request is spent and the next one starts over.
      */
     fun request(level: InterruptLevel, requestedBy: String): InterruptState =
         stateRef.updateAndGet { current ->
             val pending = current.requested
-            if (pending != null && severity(pending.level) >= severity(level)) current
-            else current.copy(
-                requested = InterruptRequest(level, requestedBy, clock())
-            )
+            if (current.taken == null && pending != null && severity(pending.level) >= severity(level)) current
+            else InterruptState(requested = InterruptRequest(level, requestedBy, clock()))
         }
 
     /** True at a loop boundary when an interrupt is pending and not yet taken. */

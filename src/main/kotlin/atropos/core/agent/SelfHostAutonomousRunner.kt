@@ -2,6 +2,7 @@ package atropos.core.agent
 
 import atropos.core.dag.DagExecutionService
 import atropos.core.dag.DagDefinition
+import atropos.core.interrupt.RunBoundary
 import atropos.core.planning.InternalBatchDefiner
 import atropos.core.planning.InternalReadinessCalculator
 import atropos.core.verification.GovernedCompileGate
@@ -117,6 +118,7 @@ class SelfHostAutonomousRunner(
         var advances = 0
         var automaticRecoveries = 0
         val recoveryBudget = 2
+        val boundary = RunBoundary(goalId)
         val planned = ArrayDeque(allBatches.flatten())
         while (advances < budget.coerceAtLeast(1)) {
             if (planned.isEmpty()) {
@@ -128,6 +130,11 @@ class SelfHostAutonomousRunner(
             }
 
             val nodeId = planned.removeFirst()
+            val asked = boundary.stop(nodeId)
+            if (asked != null) {
+                steps += asked
+                break
+            }
             advances += 1
             // The one line that tells a watching operator the run is alive and
             // where it is. Without it, a long advance is indistinguishable from
@@ -145,7 +152,8 @@ class SelfHostAutonomousRunner(
             steps += advanced.message
             latest = advanced
             var nodeRecord = advanced.goal?.record
-            if (!advanced.ok) {
+            // Repairing what the operator just stopped would be going on with it.
+            if (!advanced.ok && boundary.stop(nodeId) == null) {
                 // Repair loop: attempt to repair the failed node before giving up
                 var repairAttempts = 0
                 var repairSuccess = false

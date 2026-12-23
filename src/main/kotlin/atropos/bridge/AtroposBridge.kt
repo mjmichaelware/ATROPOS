@@ -9,8 +9,14 @@ import atropos.core.AtroposRepoRootLocator
 import atropos.core.AtroposConfig
 import atropos.core.agent.AgentQueueService
 import atropos.core.agent.GoalRunStore
+import atropos.core.auth.AuthBootResult
+import atropos.core.auth.AuthBootstrap
+import atropos.core.auth.AuthCascadeResolver
 import atropos.core.checkpoint.CheckpointSummary
+import atropos.core.memory.LocalMemoryStore
+import atropos.core.monitor.ActivityFromMemory
 import atropos.core.phase20.GovernanceLedger
+import atropos.core.provider.BillingClass
 import atropos.core.provider.FileQuotaLedger
 import atropos.core.provider.StaticProviderDescriptorRegistry
 import atropos.core.provider.ProviderOnboardingService
@@ -18,6 +24,7 @@ import atropos.core.integration.McpHostManager
 import atropos.core.recovery.RestartCoordinator
 import atropos.core.recovery.CrashRecoveryService
 import atropos.bridge.projection.QuotaProjection
+import atropos.core.storage.StorageSupervisor
 import java.time.Instant
 
 /**
@@ -36,6 +43,7 @@ object LocalEngineBridge {
 
     const val PORT_VARIABLE = "ATROPOS_BRIDGE_PORT"
     const val HOST_VARIABLE = "ATROPOS_BRIDGE_HOST"
+    private const val MEMORY_ROWS = 200
 
     @Volatile
     var boundPort: Int? = null
@@ -95,6 +103,8 @@ object LocalEngineBridge {
         boundPort = port
         val repoRoot = AtroposRepoRootLocator.resolve()
         val goalRunStore = GoalRunStore(repoRoot)
+        val authority = AuthBootstrap(repoRoot)
+        val memory = LocalMemoryStore(repoRoot.resolve(".atropos/memory").toFile())
         val exportResolver = atropos.core.artifact.export.ArtifactLandingResolver(repoRoot, null)
 
         val providerOnboarding = onboarding ?: ProviderOnboardingService()
@@ -140,10 +150,16 @@ object LocalEngineBridge {
             responder = QueuedWorkConversationResponder(
                 queue = { task -> queueService.enqueue(task).id }
             ),
-            work = AgentQueueWorkRunner(
-                queueService, activeProvider,
-                queueDirectoryOverride = repoRoot.resolve(".atropos/agent/queue")
-            ),
+            work = AgentQueueWorkRunner(queueService, activeProvider),
+            attestations = authority::attestations,
+            cascade = { (authority.boot() as? AuthBootResult.Booted)?.let { AuthCascadeResolver().snapshot(it.layers) }.orEmpty() },
+            storage = { StorageSupervisor().constitution() },
+            freeProviders = {
+                val healthy = providerOnboarding.healthyProviderIds()
+                quotaRegistry.getAll().filter { it.id in healthy && it.billingClass() == BillingClass.FREE }.map { it.id }
+            },
+            memory = { memory.all(MEMORY_ROWS) },
+            activity = { ActivityFromMemory.stream(memory.all(MEMORY_ROWS)) },
             selfHost = atropos.core.agent.SelfHostGoalService(
                 repoRoot = repoRoot,
                 onboarding = providerOnboarding

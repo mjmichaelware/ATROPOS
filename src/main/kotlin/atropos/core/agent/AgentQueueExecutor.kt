@@ -1,6 +1,7 @@
 package atropos.core.agent
 
 import atropos.core.AtroposConfig
+import atropos.core.interrupt.RunBoundary
 import atropos.core.memory.LocalMemoryStore
 import atropos.core.provider.ProviderOnboardingService
 import java.time.Instant
@@ -22,8 +23,18 @@ internal class AgentQueueExecutor(
     fun executeClaimed(activeProviderName: String, claimed: AgentQueueRecord): AgentQueueRunResult {
         var queueRecord = store.markRunning(claimed)
         val leaseToken = queueRecord.lease?.token
+        val boundary = RunBoundary(claimed.id)
+
+        /** Whoever ended this entry meanwhile has the last word: it is not written back as running. */
+        fun requireOpen() {
+            val latest = store.resolve(queueRecord.id) ?: return
+            if (!latest.state.terminal) return
+            queueRecord = latest
+            throw AgentRunCancelledException(latest.failureReason ?: "queue entry ended as ${latest.state}")
+        }
 
         fun sync(checkpoint: AgentQueueCheckpoint, job: AgentJobRecord?, message: String, duration: Long = leaseSeconds()) {
+            requireOpen()
             val heartbeat = store.heartbeat(queueRecord.id, leaseToken, checkpoint, duration) ?: queueRecord
             val synced = copyFromJob(heartbeat, job, checkpoint)
             queueRecord = store.update(
@@ -35,6 +46,11 @@ internal class AgentQueueExecutor(
         }
 
         fun before(checkpoint: AgentQueueCheckpoint, job: AgentJobRecord?) {
+            requireOpen()
+            boundary.stop(checkpoint.name)?.let { why ->
+                queueRecord = finalizeInterrupted(queueRecord, why)
+                throw AgentRunCancelledException(why)
+            }
             val latest = store.resolve(queueRecord.id) ?: queueRecord
             queueRecord = latest
             if (latest.cancellationRequested) {
@@ -74,7 +90,7 @@ internal class AgentQueueExecutor(
             rememberQueue(terminal, "finalized")
             AgentQueueRunResult(terminal, job, "queue entry finalized as ${terminal.state}", ran = true)
         } catch (_: AgentRunCancelledException) {
-            AgentQueueRunResult(queueRecord, null, "queue entry cancelled before next stage", ran = true)
+            AgentQueueRunResult(queueRecord, null, queueRecord.failureReason ?: "queue entry cancelled before next stage", ran = true)
         } catch (failure: Exception) {
             val failed = finalizeInterrupted(queueRecord, failure.message ?: failure.javaClass.simpleName)
             rememberQueue(failed, "interrupted")
@@ -84,6 +100,7 @@ internal class AgentQueueExecutor(
 
     private fun finalizeFromJob(record: AgentQueueRecord, job: AgentJobRecord): AgentQueueRecord {
         val latest = store.resolve(record.id) ?: record
+        if (latest.state.terminal) return latest
         val now = clock()
         val state = when (job.status) {
             AgentJobStatus.COMPLETED -> AgentQueueState.COMPLETED
@@ -110,6 +127,7 @@ internal class AgentQueueExecutor(
 
     private fun finalizeInterrupted(record: AgentQueueRecord, reason: String): AgentQueueRecord {
         val latest = store.resolve(record.id) ?: record
+        if (latest.state.terminal) return latest
         val now = clock()
         val exhausted = latest.attempts >= latest.maxAttempts
         val state = if (exhausted) AgentQueueState.FAILED else AgentQueueState.RETRY_WAIT

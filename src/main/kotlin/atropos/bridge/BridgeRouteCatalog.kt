@@ -88,7 +88,6 @@ internal object BridgeRouteCatalog {
         workspaceView: atropos.bridge.projection.WorkspaceProjection,
         visualComparisonView: atropos.bridge.projection.VisualComparisonProjection,
         factoryPreviewView: atropos.bridge.projection.FactoryPreviewProjection,
-        evidenceLedgerView: atropos.bridge.projection.EvidenceLedgerProjection,
         reproducibilityView: atropos.bridge.projection.ReproducibilityProjection,
         territoryView: atropos.bridge.projection.TerritoryProjection,
         authorityView: atropos.bridge.projection.AuthorityProjection,
@@ -150,12 +149,6 @@ internal object BridgeRouteCatalog {
         },
         HttpRoute("GET", "/v1/preview", "factory live preview state") { _ ->
             HttpResponse.json(factoryPreviewView.render(null))
-        },
-        HttpRoute("GET", "/v1/evidence/ledger", "evidence ledger browser") { _ ->
-            HttpResponse.json(evidenceLedgerView.render(
-                atropos.core.evaluation.EvidenceStore(),
-                atropos.core.phase20.EvidenceLedger()
-            ))
         },
         HttpRoute("POST", "/v1/reproducibility", "evaluate or snapshot reproducibility") { request ->
             val body = request.bodyJsonOrNull()

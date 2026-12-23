@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.bridge.queue
 
+import atropos.core.queue.QueueFreezeState
+
 /** A queue entry as a client surface needs it. */
 data class QueueEntryView(
     val id: String,
@@ -53,10 +55,11 @@ interface ConversationWorkRunner {
     fun cancel(id: String, reason: String): QueueEntryView?
     fun throttled(): Boolean
 
-    /**
-     * The durable directory this queue keeps its state in — where a freeze
-     * flag belongs. Defaulted to null so existing implementations keep
-     * compiling; the bridge treats null as "cannot freeze" and refuses 503.
-     */
-    fun queueDirectory(): java.nio.file.Path? = null
+    /** Ends an entry at once. False when it had already ended, or when this queue cannot do it. */
+    fun stopNow(id: String, actor: String): Boolean = false
+
+    /** Whether the queue is held. Null for a queue that keeps nothing across restarts, which cannot be held. */
+    fun freeze(): QueueFreezeState? = null
+
+    fun setFreeze(frozen: Boolean, reason: String?, actor: String): QueueFreezeState? = null
 }
