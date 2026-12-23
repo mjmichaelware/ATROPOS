@@ -59,7 +59,7 @@ class WaveFilePlanner(private val model: WaveModel) {
         appendLine("Plan the files of a program in ${language.displayName}. Each file is written later by someone who sees its purpose and the passages you name for it.")
         appendLine()
         appendLine("Answer only with lines of these two forms:")
-        WaveFilePlan.FORMS.forEach(::appendLine)
+        WaveFilePlan.FORMS.forEach { appendLine(it) }
         appendLine()
         appendLine("Rules:")
         appendLine("- Every passage below is named in at least one line. Read its meaning, not its words: a wish told as a story counts.")
