@@ -2,6 +2,11 @@
 package atropos.core.policy
 
 import atropos.core.verification.charter.Charter
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @Charter(
     id = "CH-plan-only-01",
@@ -11,4 +16,39 @@ import atropos.core.verification.charter.Charter
     miss = "ATROPOS says it only plans and still changes files.",
     reviewBy = "2027-06-23"
 )
-class AgentModeTest
+class AgentModeTest {
+    private val root = Files.createTempDirectory("atropos-agent-mode-")
+
+    private fun decide(mode: String, action: PolicyActionClass, vararg command: String, paths: List<String> = emptyList()) =
+        ExecutionPolicyEngine(root, localOnly = true, agentMode = { mode })
+            .evaluate(ExecutionPolicyRequest(action, command.toList(), targetPaths = paths))
+
+    @Test
+    fun plan_only_refuses_changes_and_programs() {
+        val refused = listOf(
+            decide(AgentMode.PLAN_ONLY, PolicyActionClass.FILE_MUTATION, paths = listOf("src/A.kt")),
+            decide(AgentMode.PLAN_ONLY, PolicyActionClass.PATCH_APPLY, paths = listOf("src/A.kt")),
+            decide(AgentMode.PLAN_ONLY, PolicyActionClass.BUILD_TEST, "./gradlew", "test"),
+            decide(AgentMode.PLAN_ONLY, PolicyActionClass.SHELL, "touch", "a.txt"),
+            decide(AgentMode.PLAN_ONLY, PolicyActionClass.GIT, "git", "add", "a.txt")
+        )
+
+        refused.forEach {
+            assertEquals(PolicyDecisionType.DENY, it.decision, "${it.actionClass}: ${it.reason}")
+            assertTrue(it.reason.contains("plan-only"), it.reason)
+        }
+    }
+
+    @Test
+    fun plan_only_still_reads() {
+        assertTrue(decide(AgentMode.PLAN_ONLY, PolicyActionClass.GIT, "git", "status").allowed)
+    }
+
+    @Test
+    fun the_same_change_is_allowed_outside_plan_only() {
+        val change = decide("supervised", PolicyActionClass.FILE_MUTATION, paths = listOf("src/A.kt"))
+
+        assertTrue(change.allowed, change.reason)
+        assertFalse(change.reason.contains("plan-only"))
+    }
+}
