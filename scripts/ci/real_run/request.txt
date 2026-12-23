@@ -1,0 +1,1 @@
+Build a small Python command line program called tally. It reads text from standard input and prints three lines: "lines: N", "words: N" and "characters: N", where characters counts everything including line ends. With no input at all every count is 0.

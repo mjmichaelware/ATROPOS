@@ -1,0 +1,47 @@
+# The program as a stranger gets it, with a real model: the jar is built, started in an empty
+# folder, and asked to build something. The model is a small free one on the runner itself, so no
+# key and no account is involved. Everything asked here is made up; the log is public.
+#
+# Minutes, not seconds, so it runs only when this check itself changes or when somebody asks.
+name: real run
+
+on:
+  push:
+    paths:
+      - .github/workflows/real-run.yml
+      - scripts/ci/real_run/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      OLLAMA_MODEL: qwen2.5-coder:3b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '17', distribution: 'temurin' }
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: build the jar
+        run: ./gradlew --no-daemon -q jar
+
+      - name: start a local model
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh > /dev/null
+          for try in $(seq 30); do curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break; sleep 1; done
+          ollama pull "$OLLAMA_MODEL" 2> /dev/null
+          ollama list
+
+      - name: ask it to build something
+        run: |
+          pip install --quiet mcp
+          bash scripts/ci/real_run/run.sh "$PWD/build/libs/ATROPOS.jar"
