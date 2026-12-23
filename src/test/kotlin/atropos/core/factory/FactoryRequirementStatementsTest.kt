@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.factory
 
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,6 +15,14 @@ import kotlin.test.assertTrue
  * from the same content — so the canonical atomizer could never have planned a
  * factory run.
  */
+@Charter(
+    id = "CH-factory-requirements-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a request is written down as requirements, then every sentence of it stands there in its own words, and nothing that nobody asked for.",
+    hit = "Each passage of the request becomes one requirement the atomizer can read, beside the rules that hold for every run.",
+    miss = "Single words become requirements, such as a program that must support 'called', and the sentence they came from is lost.",
+    reviewBy = "2027-06-23"
+)
 class FactoryRequirementStatementsTest {
 
     private val intent = AppIntent(
