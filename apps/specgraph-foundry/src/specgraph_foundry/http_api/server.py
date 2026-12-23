@@ -4,6 +4,7 @@ from .application import DEFAULT_MAX_ARTIFACT_BYTES, DEFAULT_MAX_SOURCE_BYTES, _
 from .server_origins import (  # re-exported: server is the module
     _ARTIFACT_DOWNLOAD_RE,     # callers import these from.
     is_origin_allowed,
+    parse_allowed_hosts,
 )
 import json
 import os
@@ -61,18 +62,6 @@ from .storage import SupabaseStorageClient
 
 DEFAULT_MAX_REQUEST_BYTES = 2 * 1024 * 1024
 
-
-
-def parse_allowed_hosts() -> tuple[str, ...]:
-    raw = os.environ.get(
-        "SPECGRAPH_ALLOWED_HOSTS",
-        "127.0.0.1,localhost",
-    )
-    return tuple(
-        item.strip()
-        for item in raw.split(",")
-        if item.strip()
-    )
 
 
 def parse_allowed_origins() -> set[str]:
@@ -225,14 +214,12 @@ def serve(
         application=application,
         artifact_db=artifact_db,
         artifact_signing_key=artifact_signing_key,
-        db=db,
         limiter=limiter,
         max_request_bytes=max_request_bytes,
         observability=observability,
         resource_settings=resource_settings,
         security_settings=security_settings,
         semaphore=semaphore,
-        signing_key=signing_key,
     )
 
 

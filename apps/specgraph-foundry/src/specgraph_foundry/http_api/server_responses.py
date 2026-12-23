@@ -13,7 +13,7 @@ from .server_origins import (
 )
 from .database_artifact_storage import verify_artifact_token
 from .models import ApiResponse
-from .server_handler import is_origin_allowed
+from .security import security_headers
 import json
 import sys
 import time
@@ -34,7 +34,7 @@ def send(
         response.status
     )
 
-    security_headers(handler, )
+    send_security_headers(handler)
 
     origin = handler.headers.get(
         "origin"
@@ -49,7 +49,7 @@ def send(
     handler.send_header(
         "content-type",
         (
-            "handler.application_/json; "
+            "application/json; "
             "charset=utf-8"
         ),
     )
@@ -81,7 +81,7 @@ def send_binary(
     filename: str,
 ) -> None:
     handler.send_response(200)
-    security_headers(handler, )
+    send_security_headers(handler)
     origin = handler.headers.get("origin")
     if origin and is_origin_allowed(origin, handler.allowed_origins_):
         cors_headers(handler, origin)
@@ -103,7 +103,7 @@ def serve_artifact_download(
     db: Database,
     signing_key: str,
 ) -> None:
-    object_path = verify_artifact_token(token, handler.signing_key_)
+    object_path = verify_artifact_token(token, signing_key)
     if object_path is None:
         send(handler, 
             ApiResponse(
@@ -120,7 +120,7 @@ def serve_artifact_download(
         return
 
     try:
-        with handler.db_.connect() as connection:
+        with db.connect() as connection:
             row = connection.execute(
                 "SELECT data, media_type FROM artifact_blobs WHERE object_path = ?",
                 (object_path,),
@@ -162,7 +162,7 @@ def serve_artifact_download(
     send_binary(handler, data, media_type=media_type, filename=filename)
 
 
-def security_headers(handler) -> None:
+def send_security_headers(handler) -> None:
     for key, value in security_headers().items():
         handler.send_header(key, value)
 

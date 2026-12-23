@@ -195,8 +195,8 @@ class ResearchService:
         worker_id: str | None,
         payload: dict[str, object],
     ) -> None:
-        """Delegates to :func:`research_events.event`."""
-        return event(
+        """Delegates to :func:`research_events.record_research_event`."""
+        return record_research_event(
             connection,
             task_id,
             event_type,

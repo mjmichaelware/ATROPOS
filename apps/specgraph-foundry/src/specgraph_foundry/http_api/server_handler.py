@@ -17,7 +17,7 @@ from .server_origins import (
     is_origin_allowed,
 )
 from .server_request_handling import handle
-from .server_responses import cors_headers, security_headers, send, send_binary, serve_artifact_download
+from .server_responses import cors_headers, send, send_binary, send_security_headers, serve_artifact_download
 
 import re
 from typing import TYPE_CHECKING
@@ -28,7 +28,6 @@ from .observability import safe_route
 from .resource_limits import JsonLimitExceeded
 from .resource_limits import validate_json_limits
 from .security import SecurityRejection
-from .security import security_headers
 from .security import validate_content_type
 from .security import validate_headers
 from .security import validate_host
@@ -56,14 +55,12 @@ def build_handler(
     application,
     artifact_db,
     artifact_signing_key,
-    db,
     limiter,
     max_request_bytes,
     observability,
     resource_settings,
     security_settings,
     semaphore,
-    signing_key,
 ):
     """Returns a handler class bound to this server's collaborators."""
     class Handler(BaseHTTPRequestHandler):
@@ -73,14 +70,12 @@ def build_handler(
         application_ = application
         artifact_db_ = artifact_db
         artifact_signing_key_ = artifact_signing_key
-        db_ = db
         limiter_ = limiter
         max_request_bytes_ = max_request_bytes
         observability_ = observability
         resource_settings_ = resource_settings
         security_settings_ = security_settings
         semaphore_ = semaphore
-        signing_key_ = signing_key
 
         server_version = (
             "SpecGraphFoundry"
@@ -189,8 +184,8 @@ def build_handler(
 
 
         def _security_headers(self) -> None:
-            """Delegates to :func:`server_responses.security_headers`."""
-            return security_headers(
+            """Delegates to :func:`server_responses.send_security_headers`."""
+            return send_security_headers(
                 self,
             )
 

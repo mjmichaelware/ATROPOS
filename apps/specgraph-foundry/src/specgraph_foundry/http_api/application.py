@@ -30,6 +30,7 @@ from .gateway import AuthenticatedApi
 from .operation_handlers import OperationHandlerRegistry
 from .operations import OperationSettings
 from .operations import OperationStore
+from .server_origins import parse_allowed_hosts
 from .source_upload_errors import SourceUploadSettings
 from .source_uploads import SourceUploadService
 from .storage import SupabaseStorageClient

@@ -26,6 +26,8 @@ jobs:
           python-version: '3.12'
       - name: every tracked python file parses
         run: git ls-files -z '*.py' | xargs -0 python3 -W error::SyntaxWarning -m py_compile
+      - name: every name in them is defined
+        run: python3 scripts/ci/python_names.py
       - name: install foundry
         working-directory: apps/specgraph-foundry
         run: python3 -m pip install -q -e . pytest

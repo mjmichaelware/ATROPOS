@@ -58,6 +58,15 @@ def handle(handler) -> None:
         )
         return
     try:
+        answer(handler, started, preflight_request_id)
+    finally:
+        # Whatever goes wrong, the place in the queue is given back.
+        handler.semaphore_.release()
+
+
+def answer(handler, started: float, preflight_request_id: str) -> None:
+    """The request path once there is room for it."""
+    try:
         validate_host(
             handler.headers.get("host"),
             handler.security_settings_,
@@ -96,7 +105,6 @@ def handle(handler) -> None:
                     },
                 )
             )
-            handler.semaphore_.release()
             return
         length = int(
             handler.headers.get(
@@ -135,7 +143,6 @@ def handle(handler) -> None:
                 ),
             )
         )
-        handler.semaphore_.release()
         return
     except ValueError:
         send(handler, 
@@ -154,7 +161,6 @@ def handle(handler) -> None:
                 },
             )
         )
-        handler.semaphore_.release()
         return
 
     if (
@@ -178,7 +184,6 @@ def handle(handler) -> None:
                 },
             )
         )
-        handler.semaphore_.release()
         return
 
     payload: dict[str, object] = {}
@@ -217,7 +222,6 @@ def handle(handler) -> None:
                     },
                 )
             )
-            handler.semaphore_.release()
             return
         except JsonLimitExceeded:
             send(handler, 
@@ -236,7 +240,6 @@ def handle(handler) -> None:
                     },
                 )
             )
-            handler.semaphore_.release()
             return
 
         if not isinstance(
@@ -259,7 +262,6 @@ def handle(handler) -> None:
                     },
                 )
             )
-            handler.semaphore_.release()
             return
 
         payload = parsed
@@ -274,7 +276,6 @@ def handle(handler) -> None:
         serve_artifact_download(handler, 
             token, handler.artifact_db_, handler.artifact_signing_key_
         )
-        handler.semaphore_.release()
         return
 
     request = new_request(
@@ -337,4 +338,3 @@ def handle(handler) -> None:
             json.dumps(response.body).encode("utf-8")
         ),
     )
-    handler.semaphore_.release()

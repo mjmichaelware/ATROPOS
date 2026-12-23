@@ -9,18 +9,16 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 def serve(api, host: str, port: int) -> None:
-    api = self
-
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            api._handle()
+            self._handle()
 
         def do_POST(self) -> None:
-            api._handle()
+            self._handle()
 
         def _handle(self) -> None:
             length = int(
-                api.headers.get(
+                self.headers.get(
                     "content-length",
                     "0",
                 )
@@ -31,7 +29,7 @@ def serve(api, host: str, port: int) -> None:
             if length:
                 try:
                     parsed = json.loads(
-                        api.rfile.read(
+                        self.rfile.read(
                             length
                         ).decode("utf-8")
                     )
@@ -39,7 +37,7 @@ def serve(api, host: str, port: int) -> None:
                     UnicodeDecodeError,
                     json.JSONDecodeError,
                 ):
-                    api._send(
+                    self._send(
                         400,
                         {
                             "error": "INVALID_JSON",
@@ -51,7 +49,7 @@ def serve(api, host: str, port: int) -> None:
                     return
 
                 if not isinstance(parsed, dict):
-                    api._send(
+                    self._send(
                         400,
                         {
                             "error": "INVALID_JSON",
@@ -65,12 +63,12 @@ def serve(api, host: str, port: int) -> None:
                 payload = parsed
 
             status, response = api.dispatch(
-                api.command,
-                api.path,
+                self.command,
+                self.path,
                 payload,
             )
 
-            api._send(status, response)
+            self._send(status, response)
 
         def _send(
             self,
@@ -83,17 +81,17 @@ def serve(api, host: str, port: int) -> None:
                 sort_keys=True,
             ).encode("utf-8")
 
-            api.send_response(status)
-            api.send_header(
+            self.send_response(status)
+            self.send_header(
                 "content-type",
                 "application/json; charset=utf-8",
             )
-            api.send_header(
+            self.send_header(
                 "content-length",
                 str(len(encoded)),
             )
-            api.end_headers()
-            api.wfile.write(encoded)
+            self.end_headers()
+            self.wfile.write(encoded)
 
     server = ThreadingHTTPServer(
         (host, port),

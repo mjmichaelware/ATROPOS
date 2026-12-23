@@ -304,7 +304,6 @@ class ExportService:
 
 
     @staticmethod
-    @staticmethod
     def _normalize_binding(
         record: dict[str, object],
     ) -> dict[str, object]:
@@ -317,8 +316,5 @@ class ExportService:
         directory: Path,
     ) -> list[dict[str, object]]:
         """Delegates to :func:`export_queries.list_export_artifacts`."""
-        return list_export_artifacts(
-            self.database,
-            directory,
-        )
+        return list_export_artifacts(directory)
 

@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from .operation_models import OperationCancelled, WorkerLeaseLost
+
 @dataclass(frozen=True)
 class HandlerContext:
     owner_id: str
