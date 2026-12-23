@@ -112,6 +112,8 @@ class InMemoryQuotaLedger(seed: List<ProviderQuotaRecord> = emptyList()) : Quota
             remainingTokens = usage.remainingTokens ?: current.remainingTokens,
             latencyMsAvg = ((oldAvg + usage.latencyMs) / 2).coerceAtLeast(0),
             successScore = (current.successScore + 0.1).coerceAtMost(1.0),
+            cooldownUntilEpochMs = null,
+            resetAtEpochMs = null,
             lastErrorClass = null,
             lastErrorSummary = null
         )
@@ -132,24 +134,14 @@ class InMemoryQuotaLedger(seed: List<ProviderQuotaRecord> = emptyList()) : Quota
     }
     override fun recordFailure(providerId: String, failure: ProviderFailure, nowEpochMs: Long) {
         val current = records[providerId] ?: return
-        val nextState = when (failure.type) {
-            NormalizedProviderFailureType.AUTH_FAILED -> ProviderAvailabilityState.AUTH_FAILED
-            NormalizedProviderFailureType.BILLING_REQUIRED -> ProviderAvailabilityState.BILLING_REQUIRED
-            NormalizedProviderFailureType.RATE_LIMITED -> ProviderAvailabilityState.COOLDOWN
-            NormalizedProviderFailureType.QUOTA_EXHAUSTED -> ProviderAvailabilityState.EXHAUSTED_UNTIL_RESET
-            NormalizedProviderFailureType.TIMEOUT,
-            NormalizedProviderFailureType.UNAVAILABLE -> ProviderAvailabilityState.COOLDOWN
-            NormalizedProviderFailureType.MODEL_MISSING -> ProviderAvailabilityState.DEGRADED
-            else -> ProviderAvailabilityState.DEGRADED
-        }
-        records[providerId] = current.copy(
-            state = nextState,
-            cooldownUntilEpochMs = failure.retryAfterMs?.let { nowEpochMs + it },
-            resetAtEpochMs = failure.resetAtEpochMs,
-            lastErrorClass = failure.type.name.lowercase(),
-            lastErrorSummary = ProviderRedactor.redact(failure.cleanSummary),
-            successScore = (current.successScore - 0.15).coerceAtLeast(0.0)
-        )
+        // How long to wait after which failure is decided in one place. Without it a timeout was stored
+        // as waiting with no end, and the provider was never used again.
+        records[providerId] = ProviderFailureClassifier(nowEpochMs = { nowEpochMs })
+            .classify(current, failure)
+            .copy(
+                lastErrorClass = failure.type.name.lowercase(),
+                lastErrorSummary = ProviderRedactor.redact(failure.cleanSummary)
+            )
     }
 }
 
@@ -212,25 +204,34 @@ class FileQuotaLedger(private val file: File, seed: List<ProviderQuotaRecord> = 
                     paidLocked = d.isPaid()
                 )
             }
+        /** Older files hold waits with no end. Those providers are tried again instead of never. */
+        private fun endableWait(state: ProviderAvailabilityState, cooldownUntil: Long?, resetAt: Long?): ProviderAvailabilityState {
+            val endless = state == ProviderAvailabilityState.COOLDOWN && cooldownUntil == null ||
+                state == ProviderAvailabilityState.EXHAUSTED_UNTIL_RESET && resetAt == null
+            return if (endless) ProviderAvailabilityState.DEGRADED else state
+        }
+
         private fun load(file: File): List<ProviderQuotaRecord> {
             if (!file.exists()) return emptyList()
             return file.readLines().filter { it.isNotBlank() }.mapNotNull { line ->
                 val p = line.split("\t")
                 if (p.size < 14) return@mapNotNull null
                 runCatching {
+                    val cooldownUntil = p[8].toLongOrNull()
+                    val resetAt = p[9].toLongOrNull()
                     ProviderQuotaRecord(
                         providerId = p[0],
                         costMode = CostMode.valueOf(p[1]),
                         quotaWeight = p[2].toInt(),
                         configured = p[3].toBoolean(),
                         verified = p[4].toBoolean(),
-                        state = ProviderAvailabilityState.valueOf(p[5]),
+                        state = endableWait(ProviderAvailabilityState.valueOf(p[5]), cooldownUntil, resetAt),
                         usedRequests = p[6].toInt(),
                         usedTokens = p[7].toInt(),
                         remainingRequests = p.getOrNull(14)?.toIntOrNull(),
                         remainingTokens = p.getOrNull(15)?.toIntOrNull(),
-                        resetAtEpochMs = p[9].toLongOrNull(),
-                        cooldownUntilEpochMs = p[8].toLongOrNull(),
+                        resetAtEpochMs = resetAt,
+                        cooldownUntilEpochMs = cooldownUntil,
                         lastErrorClass = p[10].ifBlank { null },
                         lastErrorSummary = p[11].ifBlank { null },
                         latencyMsAvg = p.getOrNull(16)?.toLongOrNull(),

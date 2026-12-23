@@ -30,7 +30,8 @@ data class OllamaStatus(
     val host: String
 )
 
-class ProviderFailureClassifier {
+/** Names the kind of error an exception stands for. What to do about it is [atropos.core.provider.ProviderFailureClassifier]'s. */
+class ProviderErrorReader {
     fun classify(providerName: String, failure: Exception): ProviderError {
         val provider = providerName.lowercase()
         val message = failure.message ?: failure.javaClass.simpleName

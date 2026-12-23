@@ -11,7 +11,7 @@ import atropos.core.ProviderError
 import atropos.core.ProviderFactory
 import atropos.core.AIProvider
 import atropos.core.FailureType
-import atropos.core.ProviderFailureClassifier
+import atropos.core.ProviderErrorReader
 
 data class ProviderCascadeResult(
     val providerName: String,
@@ -30,7 +30,7 @@ data class ProviderCascadeResult(
  */
 class ProviderCascadeRouter(
     private val factory: ProviderFactory,
-    private val classifier: ProviderFailureClassifier = ProviderFailureClassifier(),
+    private val classifier: ProviderErrorReader = ProviderErrorReader(),
     private val registry: ProviderDescriptorRegistry = StaticProviderDescriptorRegistry(),
     private val localHealth: () -> Boolean = { OllamaHealthProbe().probe().online },
     private val providerResolver: ((String) -> AIProvider)? = null,

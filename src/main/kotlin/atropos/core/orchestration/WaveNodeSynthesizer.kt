@@ -12,7 +12,7 @@ import atropos.core.factory.ProjectLanguage
 import atropos.core.factory.ProjectLanguageLayout
 import atropos.core.provider.ProviderOnboardingService
 import atropos.core.ProviderFactory
-import atropos.core.ProviderFailureClassifier
+import atropos.core.ProviderErrorReader
 import atropos.core.provider.StaticProviderDescriptorRegistry
 import atropos.core.provider.ProviderCascadeRouter
 import atropos.core.AtroposConfig
@@ -159,7 +159,7 @@ class WaveNodeSynthesizer(
     private fun synthesizeProviderCall(node: DagNode, worktreeRoot: Path, request: WaveExecutionRequest): SynthesisResult {
         val cascadeRouter = ProviderCascadeRouter(
             factory = ProviderFactory({ config }),
-            classifier = ProviderFailureClassifier(),
+            classifier = ProviderErrorReader(),
             registry = StaticProviderDescriptorRegistry(),
             localHealth = { OllamaHealthProbe().probe().online },
             localOnly = { config.runtime.localOnly },
