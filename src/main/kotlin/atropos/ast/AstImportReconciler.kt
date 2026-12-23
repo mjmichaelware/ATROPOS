@@ -38,21 +38,23 @@ internal class AstImportReconciler(private val repoRoot: Path) {
                         expectedPathSuffixes = matches.map { it.expectedPathSuffix }.distinct().sorted()
                     )
                 }
-                symbolIndex.containsKey(importPath) -> {
-                    val matches = symbolIndex.getValue(importPath)
-                    AstImportResolution(
-                        importPath = rawImport,
-                        status = if (matches.size == 1) AstImportStatus.LOCAL_EXACT else AstImportStatus.AMBIGUOUS,
-                        matches = matches.map { it.qualifiedName }.sorted(),
-                        expectedPathSuffixes = matches.map { it.expectedPathSuffix }.distinct().sorted()
-                    )
-                }
                 else -> {
+                    // Kotlin imports a name, so overloads and a function beside a class are one import.
+                    // Only two types with the same full name leave open which one is meant.
+                    val matches = symbolIndex[importPath]
+                        ?: symbolIndex[withoutCompanion(importPath)]
+                        ?: enumHolding(importPath, symbolIndex)
+                        ?: emptyList()
+                    val types = matches.count { it.kind in TYPE_KINDS }
                     AstImportResolution(
                         importPath = rawImport,
-                        status = AstImportStatus.UNRESOLVED,
-                        matches = emptyList(),
-                        expectedPathSuffixes = emptyList()
+                        status = when {
+                            matches.isEmpty() -> AstImportStatus.UNRESOLVED
+                            types > 1 -> AstImportStatus.AMBIGUOUS
+                            else -> AstImportStatus.LOCAL_EXACT
+                        },
+                        matches = matches.map { it.qualifiedName }.distinct().sorted(),
+                        expectedPathSuffixes = matches.map { it.expectedPathSuffix }.distinct().sorted()
                     )
                 }
             }
@@ -149,6 +151,18 @@ internal class AstImportReconciler(private val repoRoot: Path) {
         return violations.distinctBy { it.rule to it.imports }
     }
 
+    /** The symbol graph names what a companion holds by its class: `Foo.Companion.X` is `Foo.X` there. */
+    private fun withoutCompanion(importPath: String): String =
+        importPath.split('.').filterNot { it == "Companion" }.joinToString(".")
+
+    /** The entries of an enum are not declarations of their own, so `Color.RED` is found through `Color`. */
+    private fun enumHolding(importPath: String, symbolIndex: Map<String, List<AstSymbol>>): List<AstSymbol>? {
+        val entry = Regex("\\b${Regex.escape(importPath.substringAfterLast('.'))}\\b")
+        return symbolIndex[importPath.substringBeforeLast('.')]
+            ?.filter { it.kind == AstSymbolKind.ENUM && entry.containsMatchIn(KotlinLexicalMasker.maskNonCode(Files.readString(it.file))) }
+            ?.takeIf { it.isNotEmpty() }
+    }
+
     private fun resolveScopedPath(path: String): Path {
         val root = repoRoot.toAbsolutePath().normalize()
         val target = root.resolve(path).normalize()
@@ -180,4 +194,11 @@ internal class AstImportReconciler(private val repoRoot: Path) {
         importPath.substringAfter(" as ", "").trim().ifBlank {
             normalizeImportPath(importPath).substringAfterLast('.')
         }
+
+    private companion object {
+        val TYPE_KINDS = setOf(
+            AstSymbolKind.CLASS, AstSymbolKind.ENUM, AstSymbolKind.ANNOTATION,
+            AstSymbolKind.OBJECT, AstSymbolKind.INTERFACE, AstSymbolKind.TYPEALIAS
+        )
+    }
 }

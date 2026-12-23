@@ -1,5 +1,6 @@
 package atropos.core.verification
 
+import atropos.ast.AstSymbol
 import atropos.ast.AstSymbolGraph
 import atropos.ast.AstImportStatus
 import atropos.cli.input.CommandRegistry
@@ -90,7 +91,7 @@ class DeterministicChecks(
         }
     }
 
-    fun checkImportReconciliation(path: Path): List<DeterministicFinding> {
+    fun checkImportReconciliation(path: Path, symbols: Lazy<List<AstSymbol>>): List<DeterministicFinding> {
         val relative = portablePath(repoRoot.relativize(path))
         val wildcardFindings = Files.readAllLines(path, StandardCharsets.UTF_8)
             .filter { it.trimStart().startsWith("import ") && it.trim().removePrefix("import ").contains(".*") }
@@ -109,7 +110,7 @@ class DeterministicChecks(
         ) {
             return wildcardFindings
         }
-        val reconciliation = astGraph.reconcileImports(relative)
+        val reconciliation = astGraph.reconcileImports(relative, symbols.value)
         val statusFindings = reconciliation.resolutions.mapNotNull { resolution ->
             when (resolution.status) {
                 AstImportStatus.LOCAL_EXACT, AstImportStatus.EXTERNAL -> null
@@ -152,7 +153,7 @@ class DeterministicChecks(
         return wildcardFindings + statusFindings + ruleFindings
     }
 
-    fun checkAstImpact(paths: List<Path>): List<DeterministicFinding> {
+    fun checkAstImpact(paths: List<Path>, symbols: Lazy<List<AstSymbol>>): List<DeterministicFinding> {
         // A temporary or generated audit root may intentionally contain a
         // standalone source file rather than the repository's canonical
         // src/main/kotlin and src/test/kotlin roots. There is no graph impact
@@ -162,7 +163,7 @@ class DeterministicChecks(
         val normalizedPaths = paths.map { it.toAbsolutePath().normalize() }
         return normalizedPaths.mapNotNull { path ->
             val relativePath = portablePath(repoRoot.relativize(path))
-            val impacted = astGraph.impactOfPaths(listOf(relativePath))
+            val impacted = astGraph.impactOfPaths(listOf(relativePath), symbols.value)
             if (impacted.any { it.kind != atropos.ast.AstSymbolKind.FILE }) return@mapNotNull null
             finding(
                 invariantId = "ast_impact",

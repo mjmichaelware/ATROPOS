@@ -49,7 +49,7 @@ class CallerCompletenessGate(private val repoRoot: Path) {
         "GovernedCompileGate",
         // Tier 4 classes
         "DeploymentOps",
-        "AppDeploymentService",
+        "DeploymentService",
         // Document 5 classes
         "PartitionSynthesisResult",
         "DeploymentResult",
@@ -218,7 +218,7 @@ class CallerCompletenessGate(private val repoRoot: Path) {
             "AutonomousWaveOrchestrator",
             "DeploymentOps",
             "DatabaseContainerMockSandboxDriver",
-            "AppDeploymentService",
+            "DeploymentService",
             "ZeroEntropyCertificateEmitter"
         )
         return auditSubset(tier4Classes)

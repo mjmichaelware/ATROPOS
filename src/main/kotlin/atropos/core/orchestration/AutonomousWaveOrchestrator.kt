@@ -188,7 +188,17 @@ class AutonomousWaveOrchestrator(
         val lattice = contractLatticeSynth.synthesize(doc, cluster, targetDir)
 
         val testSuiteGen = atropos.core.verification.Wave1TestSuiteGenerator()
-        testSuiteGen.generate(lattice, targetDir)
+        val tests = testSuiteGen.generate(lattice, targetDir)
+        if (!tests.verifiedFailsOnStub) {
+            return OrchestrationReport(
+                success = false,
+                artifactPath = null,
+                h0 = promptArtifact.h0,
+                hDoc = doc.hDoc,
+                stageReached = "WAVE_1_NO_PROVEN_TESTS",
+                failureReason = "No tests were seen to fail on empty stubs (${tests.stubOutcome}). " + tests.refused.joinToString("; ")
+            )
+        }
 
         val workerSynth = atropos.core.synthesis.DecoupledWorkerSynthesizer(
             worktreeService = worktreeService,

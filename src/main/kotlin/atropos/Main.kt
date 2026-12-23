@@ -99,12 +99,15 @@ fun main(args: Array<String>) {
 
     if (args.any { it == "--systemic-seal" }) {
         val gate = atropos.core.doctor.SystemicSealAuditGate(java.nio.file.Path.of("."))
-        val passed = gate.verifySeal()
-        if (passed) {
+        val report = gate.auditAllDocuments()
+        if (report.sealed) {
             println("SEAL_STATUS = THE_ARCHITECTURE_IS_DEFINITIVELY_COMPLETE_AND_CLOSED")
             return
         } else {
             println("SEAL_STATUS = SEAL_VERIFICATION_FAILED")
+            report.missingSymbols.forEach { println("  missing: $it") }
+            report.unwiredSymbols.forEach { println("  used by nothing: $it") }
+            report.violations.forEach { println("  $it") }
             exitProcess(1)
         }
     }

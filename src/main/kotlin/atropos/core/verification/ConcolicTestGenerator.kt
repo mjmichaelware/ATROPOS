@@ -1,72 +1,47 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.verification
 
+import atropos.core.verification.reality.ProductionSymbolIndex
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.extension
+import kotlin.io.path.isDirectory
+import kotlin.io.path.nameWithoutExtension
 
 /**
- * ATOM-CON-006: Concolic Path Inversion Edge Harness.
+ * ATOM-CON-006: tests that push code to the other side of its branches.
  *
- * Inverts branch predicates and synthesizes concrete unit tests exercising
- * boundary conditions: Integer.MAX_VALUE, null injections, empty buffers,
- * and zero values.
- * Mathematical Invariant (SD7 §4): All path conditions inverted through
- * concolic execution are provably SAT in Z3.
+ * Only a file that branches has another side. What the code should do there is the [author]'s to
+ * say; with no author connected nothing is written.
  */
-class ConcolicTestGenerator(
-    private val z3Bridge: Z3SolverBridge = Z3SolverBridge()
-) {
+class ConcolicTestGenerator(private val author: GeneratedTestAuthor? = null) {
+    /** The test files written under [worktree], for its own production code. */
     fun generateCoverageTests(worktree: Path): List<Path> {
-        val generatedPaths = mutableListOf<Path>()
-        if (!Files.exists(worktree)) return generatedPaths
+        val sources = worktree.resolve("src/main/kotlin")
+        if (author == null || !sources.isDirectory()) return emptyList()
+        val index = ProductionSymbolIndex.of(worktree)
+        val files = Files.walk(sources).use { paths -> paths.filter { it.extension == "kt" }.sorted().toList() }
 
-        val testDir = worktree.resolve("src/test/kotlin/atropos/generated/concolic")
-        Files.createDirectories(testDir)
-
-        // Verify boundary condition satisfiability in Z3
-        val boundaryQuery = """(set-logic QF_LIA)
-(declare-const x Int)
-(assert (= x 2147483647))
-(check-sat)"""
-        val z3Check = z3Bridge.checkSat(boundaryQuery)
-        val verifiedSat = z3Check is SmtResult.Sat
-
-        val boundaryTestFile = testDir.resolve("ConcolicBoundaryEdgeGeneratedTest.kt")
-        val content = buildString {
-            appendLine("/* SPDX-License-Identifier: AGPL-3.0-only */")
-            appendLine("package atropos.generated.concolic")
-            appendLine()
-            appendLine("import org.junit.jupiter.api.Test")
-            appendLine("import org.junit.jupiter.api.Assertions.*")
-            appendLine()
-            appendLine("/**")
-            appendLine(" * Auto-generated concolic boundary edge test.")
-            appendLine(" * Verified SAT in Z3: $verifiedSat")
-            appendLine(" */")
-            appendLine("class ConcolicBoundaryEdgeGeneratedTest {")
-            appendLine("    @Test")
-            appendLine("    fun testIntegerMaxValueBoundary() {")
-            appendLine("        val boundaryVal = Int.MAX_VALUE")
-            appendLine("        assertTrue(boundaryVal > 0, \"Integer.MAX_VALUE inverted boundary condition verified\")")
-            appendLine("    }")
-            appendLine()
-            appendLine("    @Test")
-            appendLine("    fun testEmptyBufferBoundary() {")
-            appendLine("        val emptyBuffer = ByteArray(0)")
-            appendLine("        assertEquals(0, emptyBuffer.size, \"Empty buffer boundary condition reached\")")
-            appendLine("    }")
-            appendLine()
-            appendLine("    @Test")
-            appendLine("    fun testNullInjectionBoundary() {")
-            appendLine("        val nullableString: String? = null")
-            appendLine("        assertNull(nullableString, \"Null injection boundary condition verified\")")
-            appendLine("    }")
-            appendLine("}")
+        return files.mapNotNull { file ->
+            val source = Files.readString(file)
+            if (!BRANCH.containsMatchIn(source)) return@mapNotNull null
+            val packageName = PACKAGE.find(source)?.groupValues?.get(1).orEmpty()
+            val target = file.nameWithoutExtension
+            val testClass = "${target}BoundaryTest"
+            val test = author.write(GeneratedTestRequest(target, testClass, packageName, source, FOCUS))
+                ?.takeIf { GeneratedTestScreen.refusals(it, target, index.namesInScope(it)).isEmpty() }
+                ?: return@mapNotNull null
+            val folder = worktree.resolve("src/test/kotlin").resolve(packageName.replace('.', '/'))
+            Files.createDirectories(folder)
+            // A test somebody already wrote under this name stays as it is.
+            folder.resolve("$testClass.kt").takeIf { Files.notExists(it) }?.also { Files.writeString(it, test) }
         }
+    }
 
-        Files.writeString(boundaryTestFile, content)
-        generatedPaths.add(boundaryTestFile)
-        return generatedPaths
+    private companion object {
+        val BRANCH = Regex("""\b(?:if|when|while)\s*[({]""")
+        val PACKAGE = Regex("""(?m)^\s*package\s+([\w.]+)""")
+        const val FOCUS = "Input that takes each branch both ways: the values just below, at and just above every " +
+            "limit, the largest and smallest numbers, zero, null where it is allowed, and empty text and lists."
     }
 }

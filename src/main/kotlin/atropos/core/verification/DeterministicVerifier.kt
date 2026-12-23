@@ -84,17 +84,19 @@ class DeterministicVerifier(
             findings += scopeFindings
             if (scopeFindings.isEmpty()) path else null
         }
+        // Read once for all files, not once per file: the whole source is parsed each time.
+        val symbols = lazy(astGraph::build)
         inScopePaths.forEach { path ->
             if (path.fileName.toString().substringAfterLast('.', "") == "kt" && Files.isRegularFile(path)) {
                 findings += checks.checkPackagePathInvariant(path)
                 findings += checks.checkDuplicateImports(path)
-                findings += checks.checkImportReconciliation(path)
+                findings += checks.checkImportReconciliation(path, symbols)
             }
         }
         val kotlinPaths = inScopePaths.filter {
             it.fileName.toString().substringAfterLast('.', "") == "kt" && Files.isRegularFile(it)
         }
-        if (kotlinPaths.isNotEmpty()) findings += checks.checkAstImpact(kotlinPaths)
+        if (kotlinPaths.isNotEmpty()) findings += checks.checkAstImpact(kotlinPaths, symbols)
         findings += checks.checkCommandRegistryIntegrity()
         findings += checks.checkRedactionInvariant()
         findings += checks.checkForbiddenPaths(inScopePaths)

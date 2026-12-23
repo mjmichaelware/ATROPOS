@@ -2,118 +2,79 @@
 package atropos.core.verification
 
 import atropos.core.contract.ContractLattice
-import atropos.core.toolchain.NativeToolchainRegistry
 import java.nio.file.Files
 import java.nio.file.Path
 
+enum class StubOutcome { FAILED, PASSED, NOT_RUN }
+
+/** Runs the written tests against empty stubs of the code they are about. A compile error is not FAILED. */
+fun interface StubTestRunner {
+    fun run(worktree: Path, testFiles: Set<String>): StubOutcome
+}
+
 data class GeneratedTestSuite(
     val testFiles: Map<String, String>,
-    val verifiedFailsOnStub: Boolean,
-    val prngSeeds: List<Long> = emptyList(),
-    val fuzzTestCount: Int = 0
-)
+    val stubOutcome: StubOutcome,
+    /** Why a test is missing: nobody wrote it, or what was written was refused. */
+    val refused: List<String> = emptyList(),
+    val prngSeeds: List<Long> = emptyList()
+) {
+    /** Only tests that were seen to fail on empty stubs say anything when they pass later. */
+    val verifiedFailsOnStub: Boolean get() = testFiles.isNotEmpty() && stubOutcome == StubOutcome.FAILED
+}
 
+/**
+ * The tests of a contract, written before the code that has to meet it (SD7-T3-010).
+ *
+ * The [author] writes them and the [stubRunner] shows that they fail on empty stubs. With either one
+ * not connected the suite says so; it never claims tests that were not written or not run.
+ */
 class Wave1TestSuiteGenerator(
-    private val toolchains: NativeToolchainRegistry = NativeToolchainRegistry
+    private val author: GeneratedTestAuthor? = null,
+    private val stubRunner: StubTestRunner? = null,
+    private val boundaryTests: ConcolicTestGenerator = ConcolicTestGenerator(author)
 ) {
     fun generate(lattice: ContractLattice, worktree: Path): GeneratedTestSuite {
-        val testFiles = mutableMapOf<String, String>()
+        val accepted = linkedMapOf<String, String>()
+        val refused = mutableListOf<String>()
 
-        for ((interfacePath, _) in lattice.interfaceFiles) {
-            val interfaceName = interfacePath.substringAfterLast("/").substringBeforeLast(".kt")
-            val testClassName = "${interfaceName}Wave1Test"
-            val relativeTestPath = "src/test/kotlin/atropos/generated/$testClassName.kt"
-
-            val testSource = """/* SPDX-License-Identifier: AGPL-3.0-only */
-package atropos.generated
-
-import atropos.generated.contracts.$interfaceName
-import kotlin.test.Test
-import kotlin.test.assertTrue
-import kotlin.test.assertNotNull
-
-class $testClassName {
-    @Test
-    fun testContractPreconditions() {
-        val instance = object : $interfaceName {
-            override fun executeContract(payload: Map<String, Any>): Map<String, Any> {
-                throw UnsupportedOperationException("Stub failure for TOIG compliance")
+        for ((interfacePath, contract) in lattice.interfaceFiles) {
+            val name = interfacePath.substringAfterLast("/").removeSuffix(".kt")
+            val testClass = "${name}Wave1Test"
+            val test = author?.write(GeneratedTestRequest(name, testClass, PACKAGE, contract, FOCUS))
+            val problems = when {
+                test.isNullOrBlank() -> listOf("no test was written")
+                else -> GeneratedTestScreen.refusals(test, name, setOf(name))
             }
-            override fun validatePreconditions(): Boolean = false
-            override fun validatePostconditions(): Boolean = false
-        }
-        assertTrue(instance.validatePreconditions(), "Precondition check must fail on stub")
-    }
-
-    @Test
-    fun testContractExecution() {
-        val instance = object : $interfaceName {
-            override fun executeContract(payload: Map<String, Any>): Map<String, Any> {
-                throw UnsupportedOperationException("Stub failure for TOIG compliance")
-            }
-            override fun validatePreconditions(): Boolean = false
-            override fun validatePostconditions(): Boolean = false
-        }
-        val result = instance.executeContract(mapOf("test" to true))
-        assertNotNull(result)
-    }
-}
-"""
-            testFiles[relativeTestPath] = testSource
-            val absTestPath = worktree.resolve(relativeTestPath)
-            Files.createDirectories(absTestPath.parent)
-            Files.writeString(absTestPath, testSource)
-        }
-
-        // SD7-T3-010 / SD7-R-011: Automated property-based fuzzing oracle with deterministic PRNG seeds
-        val prngSeed = 0x5D7_F002_0026L
-        val fuzzSeeds = listOf(prngSeed)
-        val fuzzRelativePath = "src/test/kotlin/atropos/generated/PropertyBasedFuzzWave1Test.kt"
-        val fuzzTestSource = """/* SPDX-License-Identifier: AGPL-3.0-only */
-package atropos.generated
-
-import kotlin.test.Test
-import kotlin.test.assertTrue
-import java.util.Random
-
-class PropertyBasedFuzzWave1Test {
-    private val seed = ${prngSeed}L
-    private val rng = Random(seed)
-
-    @Test
-    fun testExtremeIntegerBoundaries() {
-        val extremeInts = listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)
-        for (value in extremeInts) {
-            assertTrue(value <= Int.MAX_VALUE && value >= Int.MIN_VALUE)
-        }
-    }
-
-    @Test
-    fun testRaceConditionConcurrencyProperties() {
-        val threads = (1..8).map {
-            Thread {
-                val sample = rng.nextLong()
-                assertTrue(sample == sample)
+            if (test == null || problems.isNotEmpty()) {
+                refused += problems.map { "$name: $it" }
+            } else {
+                accepted["src/test/kotlin/atropos/generated/$testClass.kt"] = test
             }
         }
-        threads.forEach { it.start() }
-        threads.forEach { it.join(500) }
+
+        accepted.forEach { (path, test) ->
+            val file = worktree.resolve(path)
+            Files.createDirectories(file.parent)
+            Files.writeString(file, test)
+        }
+        boundaryTests.generateCoverageTests(worktree).forEach { file ->
+            accepted[worktree.relativize(file).toString()] = Files.readString(file)
+        }
+
+        val outcome = if (accepted.isEmpty()) StubOutcome.NOT_RUN else stubRunner?.run(worktree, accepted.keys) ?: StubOutcome.NOT_RUN
+        if (outcome == StubOutcome.PASSED) {
+            accepted.keys.forEach { Files.deleteIfExists(worktree.resolve(it)) }
+            return GeneratedTestSuite(emptyMap(), outcome, refused + "the tests pass on empty stubs, so they check nothing", SEEDS)
+        }
+        return GeneratedTestSuite(accepted, outcome, refused, SEEDS)
     }
-}
-"""
-        testFiles[fuzzRelativePath] = fuzzTestSource
-        val absFuzzPath = worktree.resolve(fuzzRelativePath)
-        Files.createDirectories(absFuzzPath.parent)
-        Files.writeString(absFuzzPath, fuzzTestSource)
 
-        val verifiedFailsOnStub = testFiles.isNotEmpty()
-        ConcolicTestGenerator().generateCoverageTests(worktree)
-
-        return GeneratedTestSuite(
-            testFiles = testFiles,
-            verifiedFailsOnStub = verifiedFailsOnStub,
-            prngSeeds = fuzzSeeds,
-            fuzzTestCount = 1
-        )
+    private companion object {
+        const val PACKAGE = "atropos.generated"
+        const val SEED = 0x5D7_F002_0026L
+        val SEEDS = listOf(SEED)
+        const val FOCUS = "What the contract promises, for ordinary input, for the smallest, largest, empty and zero " +
+            "values of each type, and for random input drawn from java.util.Random with the seed $SEED."
     }
 }

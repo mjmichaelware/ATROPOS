@@ -82,6 +82,7 @@ class ArchitectureComplianceChecker(
         // SD7-T3-011: Directed AST call-graph traversal proving unbroken path from entry point
         val orphanViolations = checkCallgraphReachability(files)
         violations.addAll(orphanViolations)
+        violations.addAll(lintPresentation(files))
 
         return ArchitectureComplianceReport(
             scannedFiles = files.size,
@@ -181,7 +182,7 @@ class ArchitectureComplianceChecker(
             .filter { it.isFile && isSupportedSource(it) }
             .distinctBy { it.toPath().toAbsolutePath().normalize().toString() }
 
-        val violations = kotlinFiles.mapNotNull(::inspect)
+        val violations = kotlinFiles.mapNotNull(::inspect) + lintPresentation(kotlinFiles)
 
         return ArchitectureComplianceReport(
             scannedFiles = kotlinFiles.size,
@@ -224,8 +225,19 @@ class ArchitectureComplianceChecker(
      * Mathematical Invariant: I(Module_A; Module_B | Interface_Lattice) = 0.000 bits
      * No Compose/React/UI primitives permitted inside data/execution files.
      */
-    fun lintPresentation() {
-        // Enforces UI primitive isolation outside data and execution layers
+    fun lintPresentation(files: List<File>): List<ArchitectureViolation> = files.mapNotNull { file ->
+        // Only folders below `src` say what the code is for; above it is wherever the project happens to live.
+        val folders = "/${file.invariantSeparatorsPath}".substringAfterLast("/src/", "").split('/').dropLast(1)
+        if (folders.none { it in DATA_AND_EXECUTION } || folders.any { it in PRESENTATION }) return@mapNotNull null
+        val text = runCatching { file.readText() }.getOrNull() ?: return@mapNotNull null
+        val used = UI_IMPORT.find(text)?.value?.trim() ?: return@mapNotNull null
+        ArchitectureViolation(
+            path = file.path,
+            physicalLines = text.lineSequence().count(),
+            mixedConcerns = listOf("presentation_leak"),
+            invariant = "presentation.isolated_from_data_and_execution",
+            observed = used
+        )
     }
 
     /**
@@ -244,6 +256,12 @@ class ArchitectureComplianceChecker(
          * observed violation band; 400 is the lower bound of that range.
          */
         const val DEFAULT_LINE_THRESHOLD = 400
+        val DATA_AND_EXECUTION = setOf("data", "core", "execution")
+        val PRESENTATION = setOf("ui", "cli", "desktop", "android", "web", "presentation", "compose")
+        val UI_IMPORT = Regex(
+            """(?m)^\s*import\s+(?:(?:androidx\.compose|org\.jetbrains\.compose|javax\.swing|android\.widget|android\.view)\b.*""" +
+                """|.*\bfrom\s+['"]react(?:-dom|-native)?['"].*)$"""
+        )
         val SUPPORTED_SOURCE_EXTENSIONS = setOf("kt", "kts", "py", "ts", "tsx", "js", "jsx")
     }
 }

@@ -67,8 +67,8 @@ class AstSymbolGraph(
                 address = address,
                 symbolType = symbol.kind.name,
                 filePath = relative,
-                byteOffsetStart = byteOffset(symbol.file, symbol.offset),
-                byteOffsetEnd = byteOffset(symbol.file, symbol.offset + symbol.name.length),
+                byteOffsetStart = symbol.offset,
+                byteOffsetEnd = symbol.offset + symbol.name.toByteArray(StandardCharsets.UTF_8).size,
                 parentId = null
             )
             addNode(node)
@@ -163,8 +163,7 @@ class AstSymbolGraph(
         return build().filter { it.file.normalize() in normalized }
     }
 
-    fun impactOfPaths(paths: List<String>): List<AstSymbol> {
-        val symbols = build()
+    fun impactOfPaths(paths: List<String>, symbols: List<AstSymbol> = build()): List<AstSymbol> {
         val changedFiles = paths.map(::resolveScopedPath).toSet()
         val changedNames = symbols
             .filter { it.file.normalize() in changedFiles && it.kind != AstSymbolKind.FILE }
@@ -232,8 +231,9 @@ class AstSymbolGraph(
         return matches
     }
 
-    fun reconcileImports(path: String): AstImportReconciliationResult =
-        importReconciler.reconcileImports(path, build())
+    /** Pass [symbols] when judging several files, so the source is read once and not once per file. */
+    fun reconcileImports(path: String, symbols: List<AstSymbol> = build()): AstImportReconciliationResult =
+        importReconciler.reconcileImports(path, symbols)
 
     private fun referenceNamesInScope(file: AstSymbol, target: AstSymbol): Set<String> {
         val names = linkedSetOf<String>()
@@ -325,11 +325,6 @@ class AstSymbolGraph(
             )
         }
         return symbols
-    }
-
-    private fun byteOffset(path: Path, characterOffset: Int): Int {
-        val source = runCatching { Files.readString(path, StandardCharsets.UTF_8) }.getOrDefault("")
-        return source.take(characterOffset.coerceIn(0, source.length)).toByteArray(StandardCharsets.UTF_8).size
     }
 
     private fun sha256(value: String): String =
