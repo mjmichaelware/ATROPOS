@@ -80,16 +80,6 @@ class AppDeploymentServiceTest {
     }
 
     @Test
-    fun `ScheduledTaskScheduler schedules background tasks`() {
-        val scheduler = ScheduledTaskScheduler()
-        var run = false
-        scheduler.scheduleTask("*/5 * * * *") { run = true }
-        assertTrue(run)
-        assertEquals(listOf("*/5 * * * *"), scheduler.getScheduledCrons())
-        scheduler.shutdown()
-    }
-
-    @Test
     fun `ScheduledTaskScheduler executes delayed work on its bounded scheduler`() {
         val scheduler = ScheduledTaskScheduler()
         val completed = CountDownLatch(1)

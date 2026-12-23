@@ -2,6 +2,9 @@
 package atropos.core.factory
 
 import atropos.core.project.RepositoryBinding
+import atropos.core.util.CronExpression
+import java.time.Duration
+import java.time.ZonedDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -179,15 +182,29 @@ class RollbackService(private val service: DeploymentService) {
     }
 }
 
-class ScheduledTaskScheduler {
+class ScheduledTaskScheduler(private val now: () -> ZonedDateTime = ZonedDateTime::now) {
     private val tasks = mutableListOf<String>()
     private val executor = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "atropos-scheduled-task").apply { isDaemon = true }
     }
 
+    /** Runs [job] at every time [cronExpr] names, until [shutdown]. A run that fails does not end the series. */
     fun scheduleTask(cronExpr: String, job: () -> Unit) {
+        val cron = CronExpression.parse(cronExpr)
         tasks.add(cronExpr)
-        job()
+        runAtNext(cron, job)
+    }
+
+    private fun runAtNext(cron: CronExpression, job: () -> Unit) {
+        val from = now()
+        val run = Runnable {
+            try {
+                job()
+            } finally {
+                if (!executor.isShutdown) runAtNext(cron, job)
+            }
+        }
+        executor.schedule(run, Duration.between(from, cron.next(from)).toMillis(), TimeUnit.MILLISECONDS)
     }
 
     fun scheduleBackgroundTask(
