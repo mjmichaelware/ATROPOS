@@ -38,7 +38,7 @@ class SolverVerdictTest {
 
     @Test
     fun `a solver verdict is passed on`() {
-        assertEquals(SmtResult.Sat, solver("sat").checkSat(query))
+        assertEquals(SmtResult.Sat(), solver("sat").checkSat(query))
         assertEquals(SmtResult.Unsat, solver("unsat").checkSat(query))
         assertIs<SmtResult.Unknown>(solver("unknown").checkSat(query))
     }
@@ -61,6 +61,27 @@ class SolverVerdictTest {
         assertIs<SmtResult.Unknown>(missing.checkSat("(assert (> X 5))(assert (< x 5))(check-sat)"))
         assertIs<SmtResult.Unknown>(missing.checkSat("; (assert false)\n(assert (> x 5))(check-sat)"))
         assertIs<SmtResult.Unknown>(missing.checkSat("(assert (or (= x true) (= x false)))(check-sat)"))
+    }
+
+    @Test
+    fun `the values the solver chose are read from its model`() {
+        // Real Z3 5.5.0 output.
+        val model = "sat\n(\n  (define-fun amount () Real\n    (- 2.0))\n  (define-fun limit () Real\n    (- (/ 5.0 2.0)))\n  (define-fun on () Bool\n    true)\n)"
+        val path = listOf(PathCondition("a", "(< amount limit)", true))
+        val found = ConcolicPathInversion(solver = solver(model)).invertPath(path, 0)
+        assertEquals(mapOf<String, Any>("amount" to "(- 2.0)", "limit" to "(- (/ 5.0 2.0))", "on" to "true"), found.candidateInputs)
+        assertEquals(emptyMap<String, Any>(), ConcolicPathInversion(solver = missing).invertPath(path, 0).candidateInputs)
+    }
+
+    @Test
+    fun `a postcondition holds only when no input breaks it`() {
+        val x = listOf("(declare-const x Int)")
+        val query = { bridge: Z3SolverBridge -> bridge.evaluatePathCondition(x, "(> x 5)", "(> x 3)", listOf("(< x 9)")) }
+        assertEquals(SmtResult.Unsat, query(solver("unsat")))
+        assertEquals(SmtResult.Sat(), query(solver("sat")))
+        assertIs<SmtResult.Unknown>(query(missing))
+        // Two path constraints that cannot both hold are settled without a solver.
+        assertEquals(SmtResult.Unsat, missing.evaluatePathCondition(x, "(> x 5)", "true", listOf("(< x 5)")))
     }
 
     @Test
