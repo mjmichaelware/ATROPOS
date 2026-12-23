@@ -2,13 +2,12 @@
 package atropos.core.provider
 
 import atropos.core.parser.KotlinLexicalMasker
+import atropos.core.parser.PythonSourceCheck
 import atropos.core.parser.TreeSitterGrammarBridge
 import atropos.core.verification.AstStubHollowScanner
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.nio.file.Path
-import java.util.concurrent.TimeUnit
 
 data class ExtractedPatchFile(
     val relativePath: String,
@@ -33,12 +32,13 @@ data class SyntaxValidationResult(
  *
  * Strips all conversational preamble, apologies, markdown fences, and conversational
  * wrappers from arbitrary AI provider responses. Validates AST / syntax integrity
- * (Kotlin structural/TreeSitter checks, Python ast.parse, JSON parse) locally, before
+ * (Kotlin structural/TreeSitter checks, Python syntax and names, JSON parse) locally, before
  * anything is written to disk.
  */
 class AdversarialResponseNormalizer(
     private val hollowScanner: AstStubHollowScanner = AstStubHollowScanner(),
-    private val grammarBridge: TreeSitterGrammarBridge = TreeSitterGrammarBridge()
+    private val grammarBridge: TreeSitterGrammarBridge = TreeSitterGrammarBridge(),
+    private val python: PythonSourceCheck = PythonSourceCheck()
 ) {
 
     fun extractAndNormalize(rawResponse: String): NormalizerExtraction {
@@ -131,7 +131,7 @@ class AdversarialResponseNormalizer(
                 validateKotlin(filePath, code, violations)
             }
             cleanPath.endsWith(".py") -> {
-                validatePython(filePath, code, violations)
+                violations.addAll(python.faults(code))
             }
             cleanPath.endsWith(".json") -> {
                 validateJson(filePath, code, violations)
@@ -168,27 +168,6 @@ class AdversarialResponseNormalizer(
         if (parseTree.parseErrors.isNotEmpty()) {
             for (err in parseTree.parseErrors) {
                 violations.add("Kotlin AST structure error: $err")
-            }
-        }
-    }
-
-    private fun validatePython(filePath: String, code: String, violations: MutableList<String>) {
-        val pythonBinary = resolvePythonExecutable()
-        if (pythonBinary != null) {
-            try {
-                val pb = ProcessBuilder(pythonBinary, "-c", "import ast, sys; ast.parse(sys.stdin.read())")
-                pb.redirectErrorStream(true)
-                val process = pb.start()
-                process.outputStream.bufferedWriter().use { it.write(code) }
-                val finished = process.waitFor(2000, TimeUnit.MILLISECONDS)
-                if (finished && process.exitValue() != 0) {
-                    val errOutput = process.inputStream.bufferedReader().readText().trim()
-                    violations.add("Python ast.parse validation error: ${errOutput.takeLast(400)}")
-                } else if (!finished) {
-                    process.destroyForcibly()
-                }
-            } catch (e: Exception) {
-                // Without Python the project's own check has to find it.
             }
         }
     }
@@ -253,17 +232,6 @@ class AdversarialResponseNormalizer(
             }
         }
         return ""
-    }
-
-    private fun resolvePythonExecutable(): String? {
-        val candidate = File("/usr/bin/python3")
-        if (candidate.exists() && candidate.canExecute()) return candidate.absolutePath
-        val pathDirs = System.getenv("PATH")?.split(File.pathSeparator).orEmpty()
-        for (dir in pathDirs) {
-            val py = File(dir, "python3")
-            if (py.exists() && py.canExecute()) return py.absolutePath
-        }
-        return null
     }
 
     private companion object {

@@ -64,6 +64,18 @@ class WaveFileAuthorTest {
         assertEquals("def greet():\n    return 'hi'\n", written())
         assertEquals(2, asked.size)
         assertContains(asked.last(), "SyntaxError")
+        assertContains(asked.last(), "=== Your last answer ===\ndef greet(\n")
+    }
+
+    @Test
+    fun `a name nobody defines is sent back with its line`() {
+        val asked = mutableListOf<String>()
+        write("a greeting tool in Python") {
+            asked += it
+            WaveAnswer.Text("a", if (asked.size == 1) "print(os.getcwd())\n" else "import os\nprint(os.getcwd())\n")
+        }
+        assertEquals("import os\nprint(os.getcwd())\n", written())
+        assertContains(asked.last(), "line 1: 'os' is used but never imported or defined")
     }
 
     @Test

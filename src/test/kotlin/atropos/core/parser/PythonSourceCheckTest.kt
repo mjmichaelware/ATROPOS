@@ -2,6 +2,8 @@
 package atropos.core.parser
 
 import atropos.core.verification.charter.Charter
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @Charter(
     id = "CH-python-names-01",
@@ -11,4 +13,31 @@ import atropos.core.verification.charter.Charter
     miss = "Code that must fail on its first call passes for finished, or working code is sent back.",
     reviewBy = "2027-06-23"
 )
-class PythonSourceCheckTest
+class PythonSourceCheckTest {
+    private val check = PythonSourceCheck()
+
+    @Test
+    fun what_must_fail_when_it_is_reached_is_named_with_its_line() {
+        mapOf(
+            "def f():\n    return tally()" to "line 2: 'tally' is used but never imported or defined",
+            "import unittest\nunittest.mock.patch('a')" to "line 2: 'unittest.mock' is used without 'import unittest.mock'",
+            "import unittest as u\nu.StringIO()" to "line 2: the module 'unittest' has no 'StringIO'",
+            "from collections import OrderDict" to "line 1: the module 'collections' has no 'OrderDict'",
+            "class A:\n    def f(self):\n        return x\n\n\ny = [x for z in range(3)]" to "line 3: 'x' is used but never imported or defined",
+            "def f(:\n    pass" to "line 1: SyntaxError: invalid syntax"
+        ).forEach { (code, fault) -> assertEquals(listOf(fault), check.faults(code), code) }
+    }
+
+    @Test
+    fun what_can_work_is_left_alone() {
+        listOf(
+            "import os.path\nfrom unittest import mock\n\n\ndef f(a, *b, c=1, **d):\n    global e\n    e = os.getcwd()\n    return a, b, c, d, mock\n\n\nprint(e, __file__, __name__)",
+            "try:\n    import tomllib\nexcept ImportError:\n    tomllib = None\ntry:\n    text = unicode\nexcept NameError:\n    text = str",
+            "import signal\nif hasattr(signal, 'NOTHING'):\n    print(signal.NOTHING)",
+            "from store import *\nkeep('a')",
+            "import json\n\n\ndef f(json):\n    return json.anything",
+            "with open('a') as f, open('b') as g:\n    if (n := f.read()):\n        print({k: v for k, v in zip(n, g)}, lambda q: q)",
+            "class A:\n    b = 1\n    c = b\n\n    def f(self):\n        return __class__, super(), 'ä'"
+        ).forEach { code -> assertEquals(emptyList(), check.faults(code), code) }
+    }
+}

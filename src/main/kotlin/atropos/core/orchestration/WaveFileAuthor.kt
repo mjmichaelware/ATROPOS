@@ -26,13 +26,16 @@ class WaveFileAuthor(private val model: WaveModel) {
         val language = ProjectLanguage.layoutFor(ProjectLanguage.detect(request.projectSpec.prompt))
         val brief = WaveFileBrief.compose(path, purpose, root, request)
         var problem = ""
+        var last: String? = null
         repeat(TRIES) { attempt ->
-            val sentBack = if (problem.isEmpty()) "" else "\nYour last answer could not be used: $problem\nAnswer again in full.\n"
+            val shown = last?.takeIf { it.length <= MAX_SHOWN_CHARS }?.let { "\n=== Your last answer ===\n${it.trimEnd()}\n" }.orEmpty()
+            val sentBack = if (problem.isEmpty()) "" else "$shown\nYour last answer could not be used: $problem\nAnswer again in full.\n"
             val answer = when (val asked = model.ask(brief + sentBack, "Writing $path for step $stepId")) {
                 is WaveAnswer.Unavailable -> return SynthesisResult(false, "$path was not written: ${asked.reason}")
                 is WaveAnswer.Text -> asked
             }
             val source = CodeFenceExtractor.wholeFile(answer.text)
+            last = source
             problem = if (source == null) "${answer.author} sent no complete file" else wrongLanguage(answer, language)
             if (source != null && problem.isEmpty()) {
                 problem = normalizer.validateSyntax(path, source).violations.joinToString("; ")
@@ -67,6 +70,9 @@ class WaveFileAuthor(private val model: WaveModel) {
 
     private companion object {
         const val TRIES = 3
+
+        /** A longer answer is not shown again: the question would no longer fit a small model. */
+        const val MAX_SHOWN_CHARS = 8_000
 
         /** Files that can carry a comment on their first line. A manifest such as package.json cannot. */
         val SOURCE_EXTENSIONS = setOf("py", "ts", "tsx", "js", "mjs", "go", "rs", "java", "kt", "kts")
