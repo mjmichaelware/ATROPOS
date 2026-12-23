@@ -918,3 +918,13 @@ After every coherent batch:
 - Known and not fixed here: a generated program can still read files in the home folder. Shortcuts the design asks for and nothing listens for are now marked as not built.
 - New overall estimate: unchanged.
 - Fingerprints: dee66916, 073ce94e, and the commits that follow it.
+
+### 2026-12-23T16:49:41Z · Agent: Claude Code · Batch: SD12-AF-tool-servers
+- Paths touched: src/main/kotlin/atropos/core/integration/{McpHostManager,McpConfigParser,McpHealthProbeSupervisor,MarkItDownIngestService}.kt; new McpDialogue.kt and McpStdioWire.kt; cli/McpCommandHandler.kt; removed mcp/supervisor/ServerHealthProbeSupervisor.kt (an alias nothing used); tests McpHostManagerTest, McpGovernanceTest, MarkItDownIngestServiceTest, BridgeMcpHandlerTest, new McpServerConversationTest; scripts/backend-atom-contract-test.sh; .github/workflows/factory-test.yml (keeps the built jar for three days).
+- Atoms / phases affected: SD12-AF-02, SD12-AF-03; ADD-MCP-001, ADD-MCP-009.
+- Predicate moved: a tool server is called healthy only after it accepted the greeting and listed its tools, and an mcp.json that names a server can be read at all.
+- % delta: unchanged.
+- Why the delta is justified: the reader took the value in "name":"local" for a further key and refused every file with a server in it. Past that, the greeting left out what every server requires; the official library (1.30.0 and 2.4.1) refused it, and the refusal counted as health because it carried the right number. Remote servers never got their session number back. MarkItDown was asked with an argument it does not have, and its error message would have been stored as the document. The tests that would have shown this had no charter, so CI never ran them. The messages now sent were tried against both library versions; the tests use a stand-in that refuses what the library refuses.
+- Known and not fixed here: GenericMcpHostManager is a second host nothing uses, with no gate and no time limit; the documents name it, so the audit comparison decides. No agent is offered a tool from a server yet. Every server is asked for its health before each call.
+- New overall estimate: unchanged.
+- Fingerprints: c8e8b721 and the commit that carries this row.

@@ -52,13 +52,7 @@ internal object McpConfigParser {
         require(rootStart < text.length && text[rootStart] == '{') { "mcp.json root must be an object" }
         val rootEnd = matchingEnd(text, rootStart, '{', '}')
         require(text.substring(rootEnd + 1).isBlank()) { "mcp.json has trailing content" }
-        require(!hasTopLevelTrailingComma(text.substring(rootStart, rootEnd + 1))) {
-            "mcp.json root object cannot have a trailing comma"
-        }
         val servers = namedServers(text).map { (name, objectText) ->
-            require(!hasTopLevelTrailingComma(objectText)) {
-                "mcp.json server object cannot have a trailing comma"
-            }
             val url = stringMember(objectText, "url")
             val args = rawMember(objectText, "args")?.let(::stringValues).orEmpty()
             val environment = rawMember(objectText, "env")?.let(::stringMap).orEmpty()
@@ -180,6 +174,7 @@ internal object McpConfigParser {
             require(raw[colon] == ':') { "mcp.json $name member '$key' is missing ':'" }
             val start = skipWhitespace(raw, colon + 1)
             val value = rawValue(raw, start)
+            require(value.isNotEmpty()) { "mcp.json $name member '$key' has no value" }
             members += key to value
             index = skipWhitespace(raw, start + value.length)
             if (index < raw.length - 1) {
@@ -202,47 +197,8 @@ internal object McpConfigParser {
         return raw == "true"
     }
 
-    private fun rawMember(text: String, name: String): String? {
-        var index = skipWhitespace(text, 0)
-        require(index < text.length && text[index] == '{') { "mcp.json object expected" }
-        var objectDepth = 0
-        var arrayDepth = 0
-        while (index < text.length) {
-            when (text[index]) {
-                '"' -> {
-                    val end = stringEnd(text, index)
-                    if (objectDepth == 1 && arrayDepth == 0) {
-                        val key = decode(text.substring(index, end + 1))
-                        val colon = skipWhitespace(text, end + 1)
-                        require(colon < text.length && text[colon] == ':') {
-                            "mcp.json object member '$key' is missing ':'"
-                        }
-                        val valueStart = skipWhitespace(text, colon + 1)
-                        if (key == name) return rawValue(text, valueStart)
-                    }
-                    index = end + 1
-                }
-                '{' -> {
-                    objectDepth++
-                    index++
-                }
-                '}' -> {
-                    objectDepth--
-                    index++
-                }
-                '[' -> {
-                    arrayDepth++
-                    index++
-                }
-                ']' -> {
-                    arrayDepth--
-                    index++
-                }
-                else -> index++
-            }
-        }
-        return null
-    }
+    private fun rawMember(text: String, name: String): String? =
+        members(text, "object").firstOrNull { it.first == name }?.second
 
     private fun rawValue(text: String, start: Int): String {
         var index = start
@@ -298,31 +254,6 @@ internal object McpConfigParser {
     private fun extractBalanced(text: String, start: Int, open: Char, close: Char): String =
         text.substring(start, matchingEnd(text, start, open, close) + 1)
 
-    private fun hasTopLevelTrailingComma(text: String): Boolean {
-        var quoted = false
-        var escaped = false
-        var objectDepth = 0
-        var arrayDepth = 0
-        var lastTopLevel = '\u0000'
-        text.forEach { current ->
-            if (quoted) {
-                if (escaped) escaped = false
-                else if (current == '\\') escaped = true
-                else if (current == '"') quoted = false
-                return@forEach
-            }
-            when (current) {
-                '"' -> quoted = true
-                '{' -> objectDepth++
-                '}' -> objectDepth--
-                '[' -> arrayDepth++
-                ']' -> arrayDepth--
-                else -> if (objectDepth == 1 && arrayDepth == 0 && !current.isWhitespace()) lastTopLevel = current
-            }
-        }
-        return lastTopLevel == ','
-    }
-
     private fun matchingEnd(text: String, start: Int, open: Char, close: Char): Int {
         var depth = 0
         var index = start
@@ -341,7 +272,7 @@ internal object McpConfigParser {
             }
             index++
         }
-        error("mcp.json has an unterminated $open...$close value")
+        throw IllegalArgumentException("mcp.json has an unterminated $open...$close value")
     }
 
     private fun stringEnd(text: String, start: Int): Int {
@@ -355,7 +286,7 @@ internal object McpConfigParser {
             }
             index++
         }
-        error("mcp.json has an unterminated string")
+        throw IllegalArgumentException("mcp.json has an unterminated string")
     }
 
     private fun skipWhitespace(text: String, start: Int): Int {
