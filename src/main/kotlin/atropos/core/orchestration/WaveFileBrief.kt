@@ -25,7 +25,6 @@ object WaveFileBrief {
             appendLine("language: ${language.displayName}")
             appendLine("name: ${intent.name} (package or module name where one is needed: $packageName)")
             appendLine("kind: ${intent.kind}")
-            if (intent.features.isNotEmpty()) appendLine("features: ${intent.features.joinToString(", ")}")
             asked(path, request)
             existing(path, worktree)
             section(

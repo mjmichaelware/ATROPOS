@@ -28,12 +28,13 @@ class FactoryRequirementStatementsTest {
     private val intent = AppIntent(
         name = "todo",
         kind = "cli",
-        features = listOf("todo", "list", "stores", "tasks", "file", "mark", "done")
+        features = listOf("todo", "list", "called", "tasks", "file", "mark", "done")
     )
+    private val request = "Build a todo list called todo. It stores tasks in a file\n\n- mark a task as done"
 
     @Test
     fun `every statement is a modal requirement the atomizer can see`() {
-        val statements = FactoryRequirementStatements.statements(intent)
+        val statements = FactoryRequirementStatements.statements(intent, request)
 
         assertTrue(statements.isNotEmpty())
         statements.forEach { statement ->
@@ -46,22 +47,32 @@ class FactoryRequirementStatementsTest {
     }
 
     @Test
-    fun `every feature reaches the document as its own requirement`() {
-        val rendered = FactoryRequirementStatements.render(intent)
+    fun `every sentence of the request becomes a requirement in its own words`() {
+        val said = FactoryRequirementStatements.statements(intent, request).filter { "of the request says" in it }
 
-        intent.features.forEach { feature ->
-            assertTrue(rendered.contains("MUST support $feature."), "$feature never became a requirement")
-        }
+        assertEquals(
+            listOf(
+                "The cli MUST do what passage 1 of the request says: Build a todo list called todo.",
+                "The cli MUST do what passage 2 of the request says: It stores tasks in a file.",
+                "The cli MUST do what passage 3 of the request says: - mark a task as done."
+            ),
+            said
+        )
+    }
+
+    @Test
+    fun `no single word becomes a requirement`() {
+        assertFalse("MUST support" in FactoryRequirementStatements.render(intent, request))
     }
 
     /**
      * These hold on every run regardless of prompt, and are stated as
      * requirements rather than as metadata so they are atomized alongside the
-     * features — they are the ones that must not be quietly dropped.
+     * request — they are the ones that must not be quietly dropped.
      */
     @Test
     fun `the invariants are stated as requirements, not as metadata`() {
-        val statements = FactoryRequirementStatements.statements(AppIntent("x", "cli", emptyList()))
+        val statements = FactoryRequirementStatements.statements(AppIntent("x", "cli", emptyList()), "")
 
         assertTrue(statements.any { it.contains("MUST compile") })
         assertTrue(statements.any { it.contains("tests MUST pass") })
@@ -76,12 +87,12 @@ class FactoryRequirementStatementsTest {
      */
     @Test
     fun `rendering is deterministic`() {
-        assertEquals(FactoryRequirementStatements.render(intent), FactoryRequirementStatements.render(intent))
+        assertEquals(FactoryRequirementStatements.render(intent, request), FactoryRequirementStatements.render(intent, request))
     }
 
     @Test
     fun `a prompt with no features still states the invariants`() {
-        val rendered = FactoryRequirementStatements.render(AppIntent("app", "cli", emptyList()))
+        val rendered = FactoryRequirementStatements.render(AppIntent("app", "cli", emptyList()), "Build a simple app")
 
         assertTrue(rendered.contains("## Requirements"))
         assertTrue(rendered.contains("MUST compile"))

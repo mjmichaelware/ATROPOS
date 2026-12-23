@@ -135,7 +135,7 @@ project_id=$projectId
 prompt_fingerprint=$fingerprint
 prompt_sha256=$promptSha
 goal=Generate a ${spec.intent.kind} named ${spec.intent.name} from the user request.
-scope=${spec.intent.features.joinToString(", ").ifBlank { "general application behavior" }}
+scope=Every sentence of the request, listed under Requirements.
 non_goals=No unrelated host-repository mutation; no provider prose executes directly.
 tests=Generated source must compile and its executable tests must pass.
 acceptance=Real source behavior, bounded territory, Git history, evidence, and independent audit.
@@ -144,7 +144,7 @@ confidence_breakdown=${confidence.breakdown}
 prompt_spans=$promptSpans
 ${clarificationEvidence?.let { "clarification_answers_sha256=${it.answersSha256}\nclarification_lineage_sha256=${it.lineageSha256}\n" }.orEmpty()}${research.render().trimEnd()}
 
-${FactoryRequirementStatements.render(spec.intent)}
+${FactoryRequirementStatements.render(spec.intent, redacted)}
 """
         writeAtomically(runRoot.resolve("requirements.md"), researchDocument)
         val requirementsMemoryStatus = if (effectiveMemory == null) {

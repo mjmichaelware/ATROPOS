@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.factory
 
+import atropos.core.orchestration.RequestPassages
+
 /**
- * Renders a factory run's intent as modal requirement sentences.
+ * Renders what a factory run was asked for as modal requirement sentences.
  *
  * The requirements document was written entirely as `key=value` lines. That is
  * readable, but SpecGraph's `AtomService.extract_document` keys on modal
@@ -19,7 +21,11 @@ package atropos.core.factory
  * internal extractor silently planned instead. The `key=value` block is kept —
  * other readers parse it — and the modal statements are added alongside it.
  *
- * Deterministic and pure. The same intent must produce byte-identical text, or
+ * Every sentence of the request stands there in its own words. Taking single words out of it
+ * instead gave requirements such as "The cli MUST support called.", which nobody asked for,
+ * and lost the sentence that said what was meant.
+ *
+ * Deterministic and pure. The same request must produce byte-identical text, or
  * the document hash changes between runs and the lineage check that ties an
  * atomization to its prompt fails on a document that did not meaningfully
  * change.
@@ -27,35 +33,35 @@ package atropos.core.factory
 object FactoryRequirementStatements {
 
     /**
-     * The intent as a `## Requirements` section.
+     * The request as a `## Requirements` section.
      *
      * MUST rather than SHALL throughout. Both are modal, but mixing them implies
      * a distinction in obligation that nothing here intends, and a generated
      * document should not invent a hierarchy the prompt never stated.
      */
-    fun render(intent: AppIntent): String = buildString {
+    fun render(intent: AppIntent, request: String): String = buildString {
         appendLine("## Requirements")
         appendLine()
-        statements(intent).forEach { appendLine(it) }
+        statements(intent, request).forEach { appendLine(it) }
     }.trimEnd()
 
     /**
      * The individual sentences, in a stable order.
      *
-     * Ordered as: what the artifact is, then one sentence per feature, then the
-     * invariants that hold regardless of the prompt. Feature order follows the
-     * intent's own list rather than being sorted, so the document reads in the
-     * order the operator said things.
+     * Ordered as: what the artifact is, then the passages of the request in the
+     * order the operator said them, then the invariants that hold regardless of
+     * the prompt.
      */
-    fun statements(intent: AppIntent): List<String> = buildList {
+    fun statements(intent: AppIntent, request: String): List<String> = buildList {
         add("The ${intent.kind} named ${intent.name} MUST be generated from the user request.")
 
-        intent.features.forEach { feature ->
-            add("The ${intent.kind} MUST support ${feature.trim()}.")
+        RequestPassages.of(request).forEach { passage ->
+            val end = if (passage.text.last() in ".!?") "" else "."
+            add("The ${intent.kind} MUST do what passage ${passage.number} of the request says: ${passage.text}$end")
         }
 
         // Invariants. Present on every run, and stated as requirements rather
-        // than as metadata so they are atomized alongside the features -- these
+        // than as metadata so they are atomized alongside the request -- these
         // are the ones that must not be quietly dropped when a plan is trimmed.
         add("The generated source MUST compile.")
         add("The generated executable tests MUST pass.")
