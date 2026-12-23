@@ -82,6 +82,21 @@ class TestFileCheckTest {
         assertEquals(listOf("line 1: 'add' is used but never imported or defined"), faults("print(add(1, 2))\n"))
     }
 
+    /** Another real one: ten tests, each reading its input from a file that does not exist. */
+    @Test
+    fun `a test that reads a file nobody wrote is named`() {
+        pythonProject()
+        write("main.py", "print(1)\n")
+        write("tests/there.txt", "x")
+        fun reading(line: String) = faults("import unittest\n\nimport main\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        $line\n")
+        val told = "line 8: it reads 'tests/in.txt', and nobody writes that file: put the input into the test"
+        assertEquals(listOf(told), reading("self.assertEqual(main, open('tests/in.txt', 'r').read())"))
+        assertEquals(listOf(told), reading("self.assertEqual(main, open('tests/in.txt', encoding='utf-8').read())"))
+        assertEquals(emptyList(), reading("self.assertEqual(main, open('tests/there.txt').read())"))
+        assertEquals(emptyList(), reading("open('tests/in.txt', 'w').write('x')"))
+        assertEquals(emptyList(), reading("open('in.txt', 'w').write('x'); open('in.txt').read()"))
+    }
+
     @Test
     fun `the author is told the form and gets a test back that would never run`() {
         pythonProject()
@@ -92,6 +107,7 @@ class TestFileCheckTest {
         }.write("tests/test_main.py", "Tests of what was asked for", "node-test", project, waveRequest("a Python tool that adds two numbers", project))
         assertEquals(true, result.success)
         assertContains(asked[0], "Plain functions are never run.")
+        assertContains(asked[0], "subprocess.run([sys.executable, \"main.py\"], input=")
         assertContains(asked[1], "'test_adds' is never run")
         assertContains(Files.readString(project.resolve("tests/test_main.py")), "class Adds(unittest.TestCase)")
     }

@@ -14,6 +14,13 @@ object WaveFileBrief {
     /** Room for the files already there. The request itself is never shortened. */
     private const val MAX_CONTEXT_CHARS = 40_000
 
+    /** Smaller models put strings into sys.stdin or open files that nobody wrote. This way needs neither. */
+    private val PYTHON_RUN = """
+        |- When the program reads its input and prints its answer, run it like this:
+        |    result = subprocess.run([sys.executable, "main.py"], input="the input", capture_output=True, text=True)
+        |    self.assertEqual(result.stdout, "what it has to print")
+    """.trimMargin()
+
     fun compose(path: String, purpose: String, worktree: Path, request: WaveExecutionRequest): String {
         val intent = request.projectSpec.intent
         val language = ProjectLanguage.layoutFor(ProjectLanguage.detect(request.projectSpec.prompt))
@@ -39,6 +46,7 @@ object WaveFileBrief {
             if (RepairBrief.isTest(path)) {
                 appendLine("- A test must fail when the program does not do what was asked. It imports or runs the program and never holds a copy of it.")
                 testForm(language)?.let { appendLine("- $it") }
+                if (language == ProjectLanguage.PYTHON) appendLine(PYTHON_RUN)
                 appendLine("- Let the test work out what has to be counted or calculated, for example len(text). A number counted in the head is often wrong.")
             }
             appendLine("- Answer with the contents of $path and nothing else.")
