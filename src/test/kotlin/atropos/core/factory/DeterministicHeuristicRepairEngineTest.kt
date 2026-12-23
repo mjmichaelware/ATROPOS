@@ -3,6 +3,7 @@ package atropos.core.factory
 
 import atropos.core.dag.DagNode
 import atropos.core.dag.DagNodeAction
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createTempDirectory
@@ -11,6 +12,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-rule-repair-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a program is repaired by rule, then the project's own check passes with the repair, and without that the project stays as it was.",
+    hit = "A missing import, colon or package marker and wrongly escaped quotes are repaired, and the check has passed on a copy first.",
+    miss = "A change that proved nothing stays in the project, or a test is changed so that it passes.",
+    reviewBy = "2027-06-23"
+)
 class DeterministicHeuristicRepairEngineTest {
 
     @Test
