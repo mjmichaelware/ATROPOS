@@ -384,21 +384,21 @@ class McpHostManager(
         }
     }
 
-    private companion object {
+    companion object {
         /** How the person at this machine is named. Nobody who calls from outside may use it. */
         const val OWNER = "mcp-cli"
 
         /** The list of tools alone can take a hundred thousand characters. */
-        const val DEFAULT_RESPONSE_BYTES = 1024 * 1024
-        const val DEFAULT_REMOTE_RESPONSE_BYTES = 16 * 1024 * 1024
-        const val MAX_RESPONSE_BYTES = DEFAULT_REMOTE_RESPONSE_BYTES
-        const val PROBE_SECONDS = 5L
-        const val CALL_SECONDS = 15L
-        const val SESSION_HEADER = "Mcp-Session-Id"
-        val ENV_REFERENCE = Regex("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}")
-        val SECRET_ENV_NAME = Regex("(?i)(key|token|secret|password|credential|authorization)")
-        val HEADER_NAME = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
-        val FORBIDDEN_HEADERS = setOf("host", "content-length", "transfer-encoding")
+        private const val DEFAULT_RESPONSE_BYTES = 1024 * 1024
+        private const val DEFAULT_REMOTE_RESPONSE_BYTES = 16 * 1024 * 1024
+        private const val MAX_RESPONSE_BYTES = DEFAULT_REMOTE_RESPONSE_BYTES
+        private const val PROBE_SECONDS = 5L
+        private const val CALL_SECONDS = 15L
+        private const val SESSION_HEADER = "Mcp-Session-Id"
+        private val ENV_REFERENCE = Regex("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}")
+        private val SECRET_ENV_NAME = Regex("(?i)(key|token|secret|password|credential|authorization)")
+        private val HEADER_NAME = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+        private val FORBIDDEN_HEADERS = setOf("host", "content-length", "transfer-encoding")
 
         fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
