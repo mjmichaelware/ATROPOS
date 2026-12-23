@@ -40,7 +40,8 @@ class WaveFileAuthor(private val model: WaveModel) {
     /** Names the request a source file came from. The author's own text follows unchanged. */
     private fun withLineage(source: String, path: String, language: ProjectLanguage, request: WaveExecutionRequest): String {
         if (path.substringAfterLast('.', "") !in SOURCE_EXTENSIONS) return source
-        val mark = "${ProjectLanguageLayout.forLanguage(language).commentPrefix} ATROPOS lineage: prompt_sha256=${request.lineage.promptSha256}\n"
+        val comment = ProjectLanguageLayout.forLanguage(language).commentPrefix
+        val mark = "$comment ATROPOS lineage: prompt_sha256=${request.lineage.promptSha256}\n"
         if (!source.startsWith("#!")) return mark + source
         val firstLine = source.substringBefore('\n') + "\n"
         return firstLine + mark + source.substringAfter('\n', "")

@@ -120,7 +120,9 @@ data class WaveExecutionResult(
     val gitCommit: String? = null,
     val treeSha256: String? = null,
     val artifactPath: Path? = null,
-    val report: BuildExecutionReport? = null
+    val report: BuildExecutionReport? = null,
+    /** The stored graph this run worked through, by the name it can be read back under. */
+    val dagId: String? = null
 ) {
     /**
      * SD7-R-064: 2-parameter constructor for WaveExecutionResult(success, artifactPath)

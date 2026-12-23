@@ -27,15 +27,17 @@ object WaveOutcome {
             failedAtoms = ids(DagNodeState.FAILED),
             blockedAtoms = ids(DagNodeState.BLOCKED),
             message = if (success) "wave execution completed: ${completed.size} atoms verified" else stopped(unfinished, loop),
-            treeSha256 = hashes.takeIf { it.isNotEmpty() }?.let(AppFileHelper::treeDigest)
+            treeSha256 = hashes.takeIf { it.isNotEmpty() }?.let(AppFileHelper::treeDigest),
+            dagId = dag.id
         )
     }
 
     private fun stopped(unfinished: List<DagNode>, loop: FactoryLoopResult): String {
+        val redaction = RedactionFilter()
         val steps = unfinished.joinToString("; ") { node ->
-            val reason = listOfNotNull(node.failureReason, node.result).distinct().joinToString(": ").trim()
             // The end of a tool's output names the error; its beginning is mostly the way there.
-            "${node.id} is ${node.state.name.lowercase()}" + if (reason.isBlank()) "" else " (${RedactionFilter().redact(reason).takeLast(MAX_REASON)})"
+            val reason = redaction.redact(listOfNotNull(node.failureReason, node.result).distinct().joinToString(": ").trim()).takeLast(MAX_REASON)
+            "${node.id} is ${node.state.name.lowercase()}" + if (reason.isBlank()) "" else " ($reason)"
         }
         return "stopped after ${loop.wavesExecuted} waves, ${loop.terminationReason}: $steps"
     }

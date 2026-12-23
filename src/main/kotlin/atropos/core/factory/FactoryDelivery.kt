@@ -36,7 +36,7 @@ class FactoryDelivery(
             branch = branch,
             treeSha256 = tree,
             exportPath = project.toString(),
-            planningDagId = "dag-${request.requestId}",
+            planningDagId = result.dagId,
             plannedAtomIds = result.completedAtoms
         )
     }

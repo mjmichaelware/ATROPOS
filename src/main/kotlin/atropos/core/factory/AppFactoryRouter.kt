@@ -117,7 +117,7 @@ class AppFactoryRouter(
         return plan(prompt).copy(
             id = request.requestId,
             generatedProject = delivery.deliver(request, result),
-            planningDagId = "dag-${request.requestId}",
+            planningDagId = result.dagId,
             plannedAtomIds = result.completedAtoms,
             promptFingerprint = request.lineage.promptFingerprint,
             promptSha256 = request.lineage.promptSha256,
