@@ -323,6 +323,26 @@ class DagExecutionServiceTest {
     }
 
     @Test
+    fun a_file_step_writes_in_its_own_project_and_nowhere_protected() {
+        val repoRoot = project()
+        val service = DagExecutionService(repoRoot = repoRoot)
+        fun write(id: String, folder: String, file: String): DagNodeExecutionResult {
+            val step = node(id, Instant.now(), action = DagNodeAction.CREATE_FILE, command = "$folder/$file::hello", outputs = emptyList())
+            return service.evaluateNode(service.createDag(id, listOf(step.copy(territory = listOf(folder)))).id, id)
+        }
+
+        val written = write("writes", "docs/notes", "New.md")
+        Files.createSymbolicLink(repoRoot.resolve("docs/hooks"), repoRoot.resolve(".git/hooks"))
+        val hook = write("hook", "docs", "hooks/pre-commit")
+
+        assertTrue(written.ok, written.message)
+        assertEquals("hello\n", Files.readString(repoRoot.resolve("docs/notes/New.md")))
+        assertFalse(hook.ok)
+        assertTrue(hook.message.contains("protected path"), hook.message)
+        assertFalse(Files.exists(repoRoot.resolve(".git/hooks/pre-commit")))
+    }
+
+    @Test
     fun shell_node_refuses_git_push_before_process_start() {
         val repoRoot = Files.createTempDirectory("atropos-dag-shell-policy-")
         val now = Instant.parse("2026-07-27T09:30:00Z")

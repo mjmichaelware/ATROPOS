@@ -22,13 +22,16 @@ class QueueInterruptCoordinatorTest {
     @Test
     fun `executes soft and hard interrupts and freezes queue durably`() {
         val tempDir = Files.createTempDirectory("queue-coord-test")
-        val coordinator = QueueInterruptCoordinator(tempDir)
+        val running = mutableSetOf("entry-101", "entry-102")
+        val coordinator = QueueInterruptCoordinator(tempDir, interrupter = QueueInterrupter { entry, _, _ -> running.remove(entry) })
 
         val softOk = coordinator.executeSoftInterrupt("entry-101", "operator-web")
         assertTrue(softOk)
 
         val hardOk = coordinator.executeHardInterrupt("entry-102", "operator-web")
         assertTrue(hardOk)
+        assertTrue(running.isEmpty())
+        assertFalse(coordinator.executeHardInterrupt("entry-102", "operator-web"), "it was already stopped")
 
         val frozenState = coordinator.setQueueFreeze(true, "Emergency maintenance", "admin")
         assertTrue(frozenState.isFrozen)
@@ -42,5 +45,26 @@ class QueueInterruptCoordinatorTest {
         assertFalse(unfreeze.isFrozen)
 
         tempDir.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun `nothing is stopped while nothing is connected that could stop it`() {
+        val coordinator = QueueInterruptCoordinator(Files.createTempDirectory("queue-coord-unconnected"))
+
+        assertFalse(coordinator.executeSoftInterrupt("entry-1", "operator-web"))
+        assertFalse(coordinator.executeHardInterrupt("entry-1", "operator-web"))
+    }
+
+    @Test
+    fun `a damaged freeze record keeps the queue frozen`() {
+        val root = Files.createTempDirectory("queue-coord-damaged")
+        QueueInterruptCoordinator(root).setQueueFreeze(true, "maintenance", "admin")
+        val record = root.resolve(".atropos/queue/freeze_state.json")
+        val whole = Files.readString(record)
+
+        for (damaged in listOf(whole.take(whole.length / 2), "", "{}", "\u0000\u0001")) {
+            Files.writeString(record, damaged)
+            assertTrue(QueueInterruptCoordinator(root).readFreezeState().isFrozen, "record: $damaged")
+        }
     }
 }

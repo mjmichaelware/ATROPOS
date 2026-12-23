@@ -30,7 +30,7 @@ class ProtectedPathPolicyTest {
 
     /** The refusal reason, available on the sealed result the tests hold. */
     private val ProtectedPathResult.reason: String
-        get() = (this as ProtectedPathResult.Protected).reason
+        get() = (this as? ProtectedPathResult.Protected)?.reason.orEmpty()
 
     @Test
     fun `direct writes to protected ATROPOS source files are rejected`() {
@@ -102,6 +102,23 @@ class ProtectedPathPolicyTest {
         // Check via real path method
         val realResult = policy.checkPathReal(symlink.resolve("core/agent/AgentService.kt"))
         assertTrue(realResult.isProtected, "Real path check should detect symlink escape: ${realResult.reason}")
+    }
+
+    @Test
+    fun `a new file is judged by where it would land`() {
+        val policy = createPolicy(repoRoot)
+        Files.createDirectories(repoRoot.resolve("my-project"))
+        Files.createSymbolicLink(repoRoot.resolve("my-project/git-link"), repoRoot.resolve(".git"))
+        Files.createSymbolicLink(repoRoot.resolve("my-project/way-out"), Files.createTempDirectory("atropos-outside-"))
+        Files.createSymbolicLink(repoRoot.resolve("my-project/nowhere"), repoRoot.resolve("never-made"))
+
+        assertTrue(policy.checkPath("my-project/new/deep/File.txt").isAllowed)
+        assertTrue(policy.checkPath(repoRoot.resolve("my-project/New.txt").toString()).isAllowed)
+        val refused = listOf(
+            "my-project/git-link/hooks/pre-commit", "my-project/way-out/New.txt", "my-project/nowhere",
+            "my-project/new/../../.git/hooks/pre-commit", "my-project/%2e%2e/New.txt", ".git/hooks/pre-commit"
+        )
+        for (path in refused) assertTrue(policy.checkPath(path).isProtected, path)
     }
 
     @Test

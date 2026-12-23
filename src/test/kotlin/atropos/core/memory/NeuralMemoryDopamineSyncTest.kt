@@ -5,6 +5,7 @@ import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -43,5 +44,25 @@ class NeuralMemoryDopamineSyncTest {
         assertTrue(failures[0].steps[0].actionSummary.contains("[REDACTED_SECRET]"))
 
         tempDir.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun `what was recorded is what is sent, and only an accepted transfer counts`() {
+        val root = Files.createTempDirectory("dopamine-push")
+        val sent = mutableListOf<Map<String, Any?>>()
+        var accepts = true
+        val sync = NeuralMemoryDopamineSync(root, ship = { _, _, records -> sent += records; accepts })
+        fun record(issue: String) =
+            sync.recordTrajectory(EpisodicMemoryRecord(issue, "own", 5L, "sha", 1.0, listOf(TrajectoryStep(1, 10, "read it", 0, 1.0))))
+
+        assertFalse(sync.pushDopamineSync(hfToken = "token"), "nothing was recorded yet")
+        record("one")
+        record("two")
+        assertFalse(sync.pushDopamineSync(hfToken = " "), "there is no token")
+        assertTrue(sent.isEmpty())
+        assertTrue(sync.pushDopamineSync(hfToken = "token"))
+        assertEquals(listOf<Any?>("one", "two"), sent.map { it["issueId"] })
+        accepts = false
+        assertFalse(sync.pushDopamineSync(hfToken = "token"), "the dataset refused it")
     }
 }

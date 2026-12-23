@@ -32,7 +32,7 @@ class DynamicIssueRouterTest {
 
     @Test
     fun `selects appropriate provider and evicts sticky state`() {
-        val router = DynamicIssueRouter()
+        val router = DynamicIssueRouter(DefaultQuotaClient(InMemoryQuotaLedger(emptyList())))
         val providers = listOf(
             ProviderDescriptor("groq", "Groq Llama 3.3", CostMode.FREE, 1, emptySet(), contextWindowTokens = 8_192),
             ProviderDescriptor("deepseek_direct", "DeepSeek V3", CostMode.FREE, 1, emptySet(), contextWindowTokens = 64_000),
@@ -52,5 +52,25 @@ class DynamicIssueRouterTest {
         assertEquals(ContextBracket.RANGE_OVER_128K, targetHuge.bracket)
 
         router.evictStickyState()
+    }
+
+    @Test
+    fun `a provider that used up its quota is passed over until it resets`() {
+        val providers = listOf(
+            ProviderDescriptor("groq", "Groq", CostMode.FREE, 1, emptySet(), contextWindowTokens = 8_192),
+            ProviderDescriptor("cerebras", "Cerebras", CostMode.FREE, 1, emptySet(), contextWindowTokens = 8_192)
+        )
+        fun choice(resetInMs: Long): String {
+            val used = ProviderQuotaRecord(
+                "groq", CostMode.FREE, 1,
+                state = ProviderAvailabilityState.EXHAUSTED_UNTIL_RESET,
+                resetAtEpochMs = System.currentTimeMillis() + resetInMs
+            )
+            return DynamicIssueRouter(DefaultQuotaClient(InMemoryQuotaLedger(listOf(used))))
+                .selectNextProvider("issue-$resetInMs", 4_000, providers).selectedProviderId
+        }
+
+        assertEquals("cerebras", choice(resetInMs = 3_600_000))
+        assertEquals("groq", choice(resetInMs = -1_000))
     }
 }

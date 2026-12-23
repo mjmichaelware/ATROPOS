@@ -1,5 +1,7 @@
 package atropos.datacenter.harvester
 
+import atropos.core.benchmark.AgentRoleType
+import atropos.core.benchmark.RoleFederationState
 import atropos.core.verification.charter.Charter
 import atropos.datacenter.harvester.sources.PlatformIssueSource
 import atropos.datacenter.shipper.HuggingFaceShipper
@@ -30,7 +32,7 @@ class AutonomousIssueHarvesterServiceTest {
     }
 
     @Test
-    fun `harvester triages allowlisted owner repo with conditional reward and no marketing`() {
+    fun `an issue nobody worked on is neither solved nor proposed`() {
         val forbiddenSample = String(java.util.Base64.getDecoder().decode("Q2xhdWRl"))
         val testIssues = listOf(
             IssueRecord(
@@ -54,20 +56,52 @@ class AutonomousIssueHarvesterServiceTest {
         val summary = service.executeHarvesterRun(listOf("mjmichaelware/ATROPOS"))
 
         assertEquals(1, summary.totalItemsHarvested)
-        assertEquals(1, summary.triagedItemsCount)
+        assertEquals(0, summary.triagedItemsCount)
         assertFalse(summary.isThrottled)
         assertTrue(summary.items.isNotEmpty())
 
         val item = summary.items.first()
         assertEquals("6146", item.id)
-        assertTrue(item.triageSuccess)
+        assertFalse(item.triageSuccess)
+        assertEquals("", item.patchDiffSummary)
+        assertEquals(0L, item.executionTimeMs)
         // Verify competitor names are completely redacted from summary title
         assertFalse(item.title.contains(forbiddenSample, ignoreCase = true))
         assertTrue(item.title.contains("[REDACTED_PROVIDER]"))
 
-        // Verify delayed RLHF reward: 0.0 upfront until maintainer acceptance
-        assertEquals("PENDING_MAINTAINER_ACCEPTANCE", item.rewardStatus)
+        assertEquals("NOTHING_TO_PROPOSE", item.rewardStatus)
         assertTrue(item.contributionEligible)
+    }
+
+    @Test
+    fun `a verified patch waits for its maintainer`() {
+        val issue = IssueRecord("GitHub", "mjmichaelware/ATROPOS", "7", "Crash on start", "It stops at once.")
+        val solver = IssueSolver { solved, _ ->
+            RoleFederationState(solved.issueId, AgentRoleType.REGRESSION_AUDITOR, emptyList(), true, "--- a/A\n+++ b/A\n", true, "verified")
+        }
+        val service = AutonomousIssueHarvesterService(
+            sources = listOf(FakeIssueSource(issues = listOf(issue))),
+            triagePipeline = AutonomousIssueTriagePipeline(solver, { _, _ -> null }),
+            streamer = NeurodevelopmentalTelemetryStreamer(),
+            shipper = HuggingFaceShipper(apiKey = "mock-key")
+        )
+
+        val summary = service.executeHarvesterRun(listOf("mjmichaelware/ATROPOS"))
+
+        assertEquals(1, summary.triagedItemsCount)
+        assertEquals("PENDING_MAINTAINER_ACCEPTANCE", summary.items.single().rewardStatus)
+    }
+
+    @Test
+    fun `a run that found nothing claims nothing`() {
+        val service = AutonomousIssueHarvesterService(sources = listOf(FakeIssueSource()))
+
+        val summary = service.executeHarvesterRun(listOf("mjmichaelware/ATROPOS"))
+
+        assertEquals(0, summary.totalItemsHarvested)
+        assertFalse(summary.huggingFaceSynced)
+        assertFalse(summary.supabaseSynced)
+        assertEquals(null, summary.quotaRemaining, "no source reported a quota")
     }
 
     @Test
