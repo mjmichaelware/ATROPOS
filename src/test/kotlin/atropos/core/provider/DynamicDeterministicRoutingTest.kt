@@ -127,7 +127,8 @@ class DynamicDeterministicRoutingTest {
             currentCode = "{}",
             language = ProjectLanguage.TYPESCRIPT,
             cascadeRouter = router,
-            initialProvider = "gemini-hallucinating"
+            initialProvider = "gemini-hallucinating",
+            check = { code -> if ("fixed" in code) emptyList() else listOf(slice) }
         )
 
         // Gemini failed pre-parser interception strikes, and cascaded without throwing IllegalStateException

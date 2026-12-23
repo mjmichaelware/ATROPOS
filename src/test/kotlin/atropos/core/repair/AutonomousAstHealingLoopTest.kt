@@ -2,10 +2,15 @@
 package atropos.core.repair
 
 import atropos.core.verification.charter.Charter
+import atropos.core.AIProvider
+import atropos.core.ProviderFactory
+import atropos.core.factory.ProjectLanguage
+import atropos.core.provider.ProviderCascadeRouter
 import java.nio.file.Path
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @Charter(
@@ -19,7 +24,7 @@ import kotlin.test.assertTrue
 class AutonomousAstHealingLoopTest {
 
     @Test
-    fun `slices compiler logs and generates surgical healing iterations`() {
+    fun `every error in a compiler log is found with its place`() {
         val loop = AutonomousAstHealingLoop(Path.of("."))
 
         val rawLog = """
@@ -33,10 +38,45 @@ class AutonomousAstHealingLoopTest {
         assertEquals(15, slices[0].line)
         assertEquals(20, slices[0].column)
         assertTrue(slices[0].message.contains("Unresolved reference: foo"))
+    }
 
-        val healResult = loop.executeRepairIteration(1, slices[0], "+ original diff")
-        assertTrue(healResult.diagnosticResolved)
-        assertNotNull(healResult.repairedDiff)
-        assertTrue(loop.verifyHealedDiff("+ original diff", healResult.repairedDiff!!))
+    /** Answers with [answers] in turn, and with the last of them from then on. */
+    private fun heal(vararg answers: String): HealingAttemptResult = AutonomousAstHealingLoop(Path.of(".")).healWithGracefulFailover(
+        slice = DiagnosticSlice("Main.kt", 1, 9, "KOTLIN_COMPILE_ERR", "Unresolved reference: foo", ""),
+        currentCode = "val a = foo",
+        language = ProjectLanguage.KOTLIN,
+        cascadeRouter = ProviderCascadeRouter(factory = ProviderFactory(), providerResolver = { provider ->
+            object : AIProvider {
+                override val name = provider
+                override fun complete(prompt: String, context: String): String {
+                    asked += prompt
+                    return answers[minOf(asked.size, answers.size) - 1]
+                }
+            }
+        }),
+        initialProvider = "groq",
+        check = { code ->
+            listOf("foo", "bar").filter { it in code }.map { DiagnosticSlice("Main.kt", 1, 9, "KOTLIN_COMPILE_ERR", "Unresolved reference: $it", "") }
+        }
+    )
+
+    private val asked = mutableListOf<String>()
+
+    @Test
+    fun `an error is healed when the check no longer finds it`() {
+        val healed = heal("val a = bar", "val a = 1")
+        assertTrue(healed.diagnosticResolved)
+        assertEquals(2, healed.attemptNumber)
+        assertEquals("val a = 1", healed.repairedDiff)
+        assertContains(asked[1], "Unresolved reference: bar")
+        assertContains(asked[1], "val a = bar")
+    }
+
+    @Test
+    fun `an answer alone heals nothing`() {
+        val result = heal("val a = foo // [HEALED] resolved: foo")
+        assertFalse(result.diagnosticResolved)
+        assertEquals(listOf("Unresolved reference: foo"), result.remainingErrors.map { it.message })
+        assertEquals(3, asked.size)
     }
 }

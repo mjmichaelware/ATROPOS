@@ -21,7 +21,9 @@ data class KotlinParseTree(
     val imports: List<String>,
     val declarations: List<KotlinDeclaration>,
     val fullAstDepthLimitReached: Boolean = false,
-    val parseErrors: List<String> = emptyList()
+    val parseErrors: List<String> = emptyList(),
+    /** The text this tree was read from. */
+    val source: String = ""
 )
 
 class TreeSitterGrammarBridge {
@@ -78,7 +80,8 @@ class TreeSitterGrammarBridge {
             imports = imports,
             declarations = declarations,
             fullAstDepthLimitReached = false,
-            parseErrors = structuralErrors(masked)
+            parseErrors = structuralErrors(masked),
+            source = code
         )
     }
 

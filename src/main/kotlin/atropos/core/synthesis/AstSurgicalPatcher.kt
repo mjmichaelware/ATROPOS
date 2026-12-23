@@ -3,7 +3,9 @@ package atropos.core.synthesis
 
 import atropos.core.dopamine.ProviderDopamineRewardTracker
 import atropos.core.factory.ProjectLanguage
+import atropos.core.parser.DeclarationExtent
 import atropos.core.parser.KotlinParseTree
+import atropos.core.parser.TreeSitterGrammarBridge
 import atropos.core.provider.AdversarialResponseNormalizer
 import atropos.core.util.CodeFenceExtractor
 
@@ -75,33 +77,37 @@ class AstSurgicalPatcher(
     }
 
     /**
-     * Splices [replacement] into the enclosing declaration matching [diagnosticScope] within [tree].
-     * Full file rewrites are strictly rejected.
+     * The source of [tree] with the declaration [diagnosticScope] exchanged for [replacement] and
+     * nothing else changed. The scope is a name, or `Outer.inner` where a name occurs more than once.
+     * Annotations and comments above the declaration stay, so [replacement] starts with its modifiers.
+     *
+     * Refuses a scope that is missing or ambiguous, and a replacement that is something else than
+     * that one declaration: a whole file, a different name, or broken code.
      */
     fun spliceNode(tree: KotlinParseTree, diagnosticScope: String, replacement: String): String {
-        val cleanedReplacement = CodeFenceExtractor.cleanCodeFences(replacement)
-        val targetDeclaration = tree.declarations.firstOrNull { it.name == diagnosticScope }
-            ?: tree.declarations.firstOrNull { diagnosticScope.contains(it.name) }
+        val named = tree.declarations.filter { declaration ->
+            val path = (declaration.scope + declaration.name).joinToString(".")
+            path == diagnosticScope || path.endsWith(".$diagnosticScope")
+        }
+        require(named.isNotEmpty()) { "'$diagnosticScope' is not declared here" }
+        require(named.size == 1) { "'$diagnosticScope' is declared ${named.size} times here" }
+        val target = named.single()
 
-        return buildString {
-            if (tree.packageName.isNotBlank()) {
-                appendLine("package ${tree.packageName}")
-                appendLine()
-            }
-            for (importLine in tree.imports) {
-                appendLine("import $importLine")
-            }
-            if (tree.imports.isNotEmpty()) {
-                appendLine()
-            }
+        val sent = CodeFenceExtractor.cleanCodeFences(replacement).trim()
+        val sentTree = parser.parseTree(sent)
+        require(sentTree.packageName.isEmpty() && sentTree.imports.isEmpty()) { "a whole file was sent, not the declaration '$diagnosticScope'" }
+        val declared = requireNotNull(sentTree.declarations.firstOrNull()) { "what was sent declares nothing" }
+        require(declared.name == target.name && declared.kind == target.kind) { "what was sent does not declare '${target.name}'" }
+        require(DeclarationExtent.of(sent, declared.characterOffset) == sent.indices) { "more was sent than the declaration '${target.name}' itself" }
 
-            if (targetDeclaration != null) {
-                appendLine("// Spliced scope: ${targetDeclaration.name} (${targetDeclaration.kind})")
-                appendLine(cleanedReplacement)
-            } else {
-                appendLine("// Spliced diagnostic scope: $diagnosticScope")
-                appendLine(cleanedReplacement)
-            }
-        }.trimEnd() + "\n"
+        val extent = DeclarationExtent.of(tree.source, target.characterOffset)
+        val patched = tree.source.replaceRange(extent, sent)
+        val broken = parser.parseTree(patched).parseErrors - tree.parseErrors.toSet()
+        require(broken.isEmpty()) { "the file would be broken: ${broken.joinToString()}" }
+        return patched
+    }
+
+    private companion object {
+        val parser = TreeSitterGrammarBridge()
     }
 }
