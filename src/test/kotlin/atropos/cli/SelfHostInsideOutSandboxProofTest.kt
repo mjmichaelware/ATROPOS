@@ -188,7 +188,7 @@ class SelfHostInsideOutSandboxProofTest {
         Files.writeString(repoRoot.resolve("settings.gradle.kts"), "pluginManagement {}\nrootProject.name = \"ATROPOS\"\n")
         Files.writeString(
             repoRoot.resolve("build.gradle.kts"),
-            "plugins { id(\"org.jetbrains.kotlin.jvm\") version \"1.9.24\" }\n"
+            "plugins { id(\"org.jetbrains.kotlin.jvm\") version \"2.0.20\" }\n"
         )
         Files.createDirectories(repoRoot.resolve("gradle/wrapper"))
         Files.writeString(
