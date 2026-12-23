@@ -93,13 +93,13 @@ class DagNodeShellExecutor(
 
         return if (isBuild) {
             when (lang) {
-                ProjectLanguage.PYTHON -> "python3 -m py_compile \$(find . -name '*.py' ! -path '*/.*') 2>/dev/null || true"
-                ProjectLanguage.TYPESCRIPT -> "npm run build 2>/dev/null || npx tsc --noEmit 2>/dev/null || true"
+                ProjectLanguage.PYTHON -> "python3 -m compileall -q -x '/\\.' ."
+                ProjectLanguage.TYPESCRIPT -> "npm run build 2>/dev/null || npx tsc --noEmit"
                 ProjectLanguage.GO -> "go build ./..."
                 ProjectLanguage.RUST -> "cargo check"
                 ProjectLanguage.JAVA -> "mvn compile"
                 ProjectLanguage.KOTLIN -> "./gradlew compileKotlin"
-                else -> "echo build"
+                else -> "sh verify.sh"
             }
         } else {
             when (lang) {
@@ -109,7 +109,7 @@ class DagNodeShellExecutor(
                 ProjectLanguage.RUST -> "cargo test"
                 ProjectLanguage.JAVA -> "mvn test"
                 ProjectLanguage.KOTLIN -> "./gradlew test"
-                else -> "sh verify.sh 2>/dev/null || echo test"
+                else -> "sh verify.sh"
             }
         }
     }

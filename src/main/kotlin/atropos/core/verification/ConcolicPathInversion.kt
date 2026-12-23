@@ -17,6 +17,7 @@ data class ConcolicInversionResult(
     val invertedBranchId: String,
     val invertedPredicate: String,
     val smtLibQuery: String,
+    /** Inputs the solver found that reach the other side. Empty when it found none. */
     val candidateInputs: Map<String, Any>,
     val coversNewBranch: Boolean
 )
@@ -62,18 +63,15 @@ class ConcolicPathInversion(
             appendLine("(get-model)")
         }
 
-        val candidateInputs = mapOf(
-            "branchId" to target.branchId,
-            "targetPredicate" to invertedPredicate
-        )
+        val reached = solver.checkSat(smtQuery) as? SmtResult.Sat
 
         return ConcolicInversionResult(
             originalBranchCount = bounded.size,
             invertedBranchId = target.branchId,
             invertedPredicate = invertedPredicate,
             smtLibQuery = smtQuery,
-            candidateInputs = candidateInputs,
-            coversNewBranch = solver.checkSat(smtQuery) is SmtResult.Sat
+            candidateInputs = reached?.model.orEmpty(),
+            coversNewBranch = reached != null
         )
     }
 

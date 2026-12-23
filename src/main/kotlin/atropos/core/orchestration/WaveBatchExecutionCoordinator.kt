@@ -46,7 +46,7 @@ class WaveBatchExecutionCoordinator(
     private val worktreeService: IsolatedWorktreeService,
     private val completionGate: VerifiedCompletionGate,
     private val memoryStore: LocalMemoryStore,
-    private val contractSynthesizer: ContractLatticeSynthesizer
+    private val contractSynthesizer: WaveNodeSynthesizer
 ) {
     private val activeWorktrees = ConcurrentHashMap<String, WorktreeRecord>()
     private val attenuationSandbox = CapabilityAttenuationSandbox("atropos-crypto-worktree-sandbox".toByteArray(StandardCharsets.UTF_8))

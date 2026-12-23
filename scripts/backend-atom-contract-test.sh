@@ -109,7 +109,7 @@ text src/main/kotlin/atropos/cli/ProviderChatDispatcher.kt 'ProviderDecisionEngi
 text src/main/kotlin/atropos/core/Routing.kt 'private val onboarding: ProviderOnboardingService? = null'
 text src/main/kotlin/atropos/core/agent/AgentService.kt 'ProviderTruthService(config, onboarding = onboarding)'
 text src/main/kotlin/atropos/core/autonomous/AutonomousOrchestrator.kt 'ProviderTruthService(onboarding = onboarding)'
-text src/main/kotlin/atropos/core/dag/DagExecutionService.kt 'ContractLatticeSynthesizer'
+text src/main/kotlin/atropos/core/dag/DagExecutionService.kt 'WaveNodeSynthesizer'
 text src/main/kotlin/atropos/core/dag/DagExecutionService.kt 'executeWaveBatchWithContext'
 text src/main/kotlin/atropos/core/dag/DagExecutionService.kt 'worktreeService.createWorktree'
 text src/main/kotlin/atropos/core/dag/DagExecutionService.kt 'territoryService'

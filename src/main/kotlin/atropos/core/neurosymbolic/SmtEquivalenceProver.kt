@@ -54,8 +54,8 @@ class SmtEquivalenceProver(private val solver: Z3SolverBridge = Z3SolverBridge()
             Triple(worktree.relativize(file).toString(), query, solver.checkSat(query))
         }
         val evidence = verdicts.map { (name, query, verdict) -> "$name\n$query\n$verdict" }
-        verdicts.firstOrNull { it.third is SmtResult.Sat }?.let { (name, _, _) ->
-            return SmtProofResult(false, sha256(evidence), name, backend, "counterexample exists for $name")
+        verdicts.firstOrNull { it.third is SmtResult.Sat }?.let { (name, _, verdict) ->
+            return SmtProofResult(false, sha256(evidence), name, backend, "counterexample for $name: ${(verdict as SmtResult.Sat).model}")
         }
         verdicts.firstOrNull { it.third is SmtResult.Unknown }?.let { (name, _, verdict) ->
             return open("$name: ${(verdict as SmtResult.Unknown).reason}", backend, evidence)
@@ -68,7 +68,7 @@ class SmtEquivalenceProver(private val solver: Z3SolverBridge = Z3SolverBridge()
         return SmtProofResult(
             discharged = verdict is SmtResult.Unsat,
             proofHash = sha256(listOf(formula, verdict.toString())),
-            counterExample = if (verdict is SmtResult.Sat) "the query is satisfiable" else null,
+            counterExample = (verdict as? SmtResult.Sat)?.let { "satisfiable: ${it.model}" },
             detail = verdict.toString()
         )
     }

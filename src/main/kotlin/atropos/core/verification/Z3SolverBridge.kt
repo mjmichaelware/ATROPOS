@@ -6,7 +6,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 sealed interface SmtResult {
-    data object Sat : SmtResult
+    data class Sat(val model: Map<String, String> = emptyMap()) : SmtResult
     data object Unsat : SmtResult
     data class Unknown(val reason: String) : SmtResult
 }
@@ -74,11 +74,29 @@ class Z3SolverBridge(
             return SmtResult.Unknown("Z3 rejected part of the query: ${it.take(200)}")
         }
         return when (verdict) {
-            "sat" -> SmtResult.Sat
+            "sat" -> SmtResult.Sat(readModel(stdout))
             "unsat" -> SmtResult.Unsat
             else -> SmtResult.Unknown("Z3 could not decide the query")
         }
     }
+
+    /** The values Z3 chose, when the query asked for them with `(get-model)`. */
+    private fun readModel(stdout: String): Map<String, String> = MODEL_VALUE.findAll(stdout)
+        .associate { it.groupValues[1] to it.groupValues[2].replace(Regex("\\s+"), " ") }
+
+    /**
+     * Asks whether [postcondition] can fail when [precondition] and every path constraint hold.
+     * Unsat means it cannot. [declarations] are the `(declare-const …)` lines the terms need.
+     */
+    fun evaluatePathCondition(
+        declarations: List<String>,
+        precondition: String,
+        postcondition: String,
+        pathConstraints: List<String>
+    ): SmtResult = checkSat(
+        (declarations + (listOf(precondition) + pathConstraints + "(not $postcondition)").map { "(assert $it)" } +
+            listOf("(check-sat)", "(get-model)")).joinToString("\n")
+    )
 
     /** Contradictions visible without a solver. Only ever answers Unsat, or null for "cannot tell". */
     private fun evaluateDeductively(query: String): SmtResult? {
@@ -114,5 +132,9 @@ class Z3SolverBridge(
         }
 
         return null
+    }
+
+    private companion object {
+        val MODEL_VALUE = Regex("""\(define-fun\s+(\S+)\s+\(\)\s+\S+\s+([^\s()]+|\((?:[^()]|\([^()]*\))*\))\s*\)""")
     }
 }

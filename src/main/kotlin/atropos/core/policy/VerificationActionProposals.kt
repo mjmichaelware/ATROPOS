@@ -17,13 +17,13 @@ import java.util.UUID
  */
 object VerificationActionProposals {
     fun defaultBuildCommand(language: ProjectLanguage): List<String> = when (language) {
-        ProjectLanguage.PYTHON -> listOf("python3", "-m", "py_compile")
+        ProjectLanguage.PYTHON -> listOf("python3", "-m", "compileall", "-q", "-x", "/\\.", ".")
         ProjectLanguage.TYPESCRIPT -> listOf("npm", "run", "build")
         ProjectLanguage.GO -> listOf("go", "build", "./...")
         ProjectLanguage.RUST -> listOf("cargo", "check")
         ProjectLanguage.JAVA -> listOf("mvn", "compile")
         ProjectLanguage.KOTLIN -> listOf("./gradlew", "compileKotlin")
-        else -> listOf("sh", "-c", "echo build")
+        else -> listOf("sh", "verify.sh")
     }
 
     fun defaultTestCommand(language: ProjectLanguage): List<String> = when (language) {
@@ -33,7 +33,7 @@ object VerificationActionProposals {
         ProjectLanguage.RUST -> listOf("cargo", "test")
         ProjectLanguage.JAVA -> listOf("mvn", "test")
         ProjectLanguage.KOTLIN -> listOf("./gradlew", "test")
-        else -> listOf("sh", "-c", "echo test")
+        else -> listOf("sh", "verify.sh")
     }
 
     /** Dynamic language-aware build/test proposal. */

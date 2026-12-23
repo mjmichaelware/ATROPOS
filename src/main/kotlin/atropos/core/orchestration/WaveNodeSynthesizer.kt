@@ -23,11 +23,12 @@ import java.nio.file.Path
 import java.time.Instant
 
 /**
- * Wave-0 Contract Lattice Synthesizer.
+ * Plans the nodes of a wave and writes what each node asks for. The Wave-0 contract lattice itself
+ * belongs to [atropos.core.contract.ContractLatticeSynthesizer].
  * Stripped of hardcoded Kotlin boilerplate; language-agnostic scaffolding
  * respecting the detected [ProjectLanguage].
  */
-class ContractLatticeSynthesizer(
+class WaveNodeSynthesizer(
     private val repoRoot: Path,
     private val onboarding: ProviderOnboardingService = ProviderOnboardingService(),
     private val config: AtroposConfig = AtroposConfig.load()
@@ -87,7 +88,7 @@ class ContractLatticeSynthesizer(
             ProjectLanguage.RUST -> Triple("tests/test_main.rs", listOf("tests/"), "cargo test")
             ProjectLanguage.JAVA -> Triple("src/test/java/$packageName/MainTest.java", listOf("src/test/java/$packageName/"), "mvn test")
             ProjectLanguage.KOTLIN -> Triple("src/test/kotlin/$packageName/MainTest.kt", listOf("src/test/kotlin/$packageName/"), "./gradlew test")
-            else -> Triple("tests/test_main.py", listOf("tests/"), "sh verify.sh 2>/dev/null || echo ok")
+            else -> Triple("tests/test_main.py", listOf("tests/"), "sh verify.sh")
         }
 
         val nodes = mutableListOf<DagNode>()

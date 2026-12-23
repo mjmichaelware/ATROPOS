@@ -15,7 +15,7 @@ import atropos.core.worktree.WorktreeCreateResult
 import atropos.core.worktree.WorktreeRecord
 import atropos.core.worktree.WorktreeRollbackResult
 import atropos.core.policy.ActionActor
-import atropos.core.orchestration.ContractLatticeSynthesizer
+import atropos.core.orchestration.WaveNodeSynthesizer
 import atropos.core.orchestration.SynthesisResult
 import java.nio.file.Path
 import java.time.Instant
@@ -36,7 +36,7 @@ class DagExecutionService(
     private val territoryService: TerritoryGrantService = TerritoryGrantService(TerritoryService(TerritoryStore(repoRoot))),
     private val partitionManager: PartitionClusterManager = PartitionClusterManager(),
     private val completionGate: VerifiedCompletionGate = VerifiedCompletionGate(),
-    private val contractSynthesizer: ContractLatticeSynthesizer = ContractLatticeSynthesizer(repoRoot),
+    private val contractSynthesizer: WaveNodeSynthesizer = WaveNodeSynthesizer(repoRoot),
     private val dagStore: DagStore = DagStore(repoRoot),
     private val onboarding: atropos.core.provider.ProviderOnboardingService? = null,
     private val dopamineListener: atropos.core.dopamine.AutomaticDopamineExecutionListener =
@@ -231,7 +231,7 @@ class DagExecutionService(
                     return fileMutationExecutor.execute(node, node)
                 }
                 else -> {
-                    // Dispatch to ContractLatticeSynthesizer for actual synthesis
+                    // Dispatch to WaveNodeSynthesizer for actual synthesis
                     val synthesisResult = contractSynthesizer.synthesizeNode(node, worktreeRecord.worktreePath, request)
                     if (!synthesisResult.success) {
                         return DagNodeExecutionResult(

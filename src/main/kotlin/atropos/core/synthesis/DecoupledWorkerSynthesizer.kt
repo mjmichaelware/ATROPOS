@@ -12,7 +12,7 @@ import atropos.core.worktree.IsolatedWorktreeService
 import java.nio.file.Files
 import java.nio.file.Path
 
-data class SynthesisResult(
+data class WorkerSynthesisResult(
     val clusterId: String,
     val success: Boolean,
     val worktreePath: Path,
@@ -30,7 +30,7 @@ class DecoupledWorkerSynthesizer(
         cluster: PartitionCluster,
         lattice: ContractLattice,
         h0: String
-    ): SynthesisResult {
+    ): WorkerSynthesisResult {
         val wtResult = runCatching {
             worktreeService.createWorktree(cluster.clusterId, cluster.assignedTerritory.toList())
         }.getOrNull()
@@ -84,7 +84,7 @@ class DecoupledWorkerSynthesizer(
         }
         atropos.core.neurosymbolic.TriModelDisputationArbitrator().arbitrate(listOf(h0))
 
-        return SynthesisResult(
+        return WorkerSynthesisResult(
             clusterId = cluster.clusterId,
             success = compileResult.passed && compileResult.exitCode == 0 && refutation == null,
             worktreePath = worktreePath,

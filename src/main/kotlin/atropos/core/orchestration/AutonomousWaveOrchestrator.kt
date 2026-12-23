@@ -37,7 +37,7 @@ import java.time.Instant
  * Autonomous wave executor that drives the factory DAG through typed waves.
  *
  * Replaces the old template-driven generation pipeline. All synthesis originates
- * from the Wave-0 ContractLatticeSynthesizer; no static templates remain.
+ * from the Wave-0 WaveNodeSynthesizer; no static templates remain.
  */
 class AutonomousWaveOrchestrator(
     private val repoRoot: Path,
@@ -52,7 +52,7 @@ class AutonomousWaveOrchestrator(
     private val memoryStore: LocalMemoryStore,
     private val onboarding: ProviderOnboardingService,
     private val agencyGate: BoundedAgencyGate,
-    private val contractSynthesizer: ContractLatticeSynthesizer
+    private val contractSynthesizer: WaveNodeSynthesizer
 ) {
     private val researchOrchestrator: atropos.core.research.ResearchOrchestrator =
         atropos.core.research.ResearchOrchestrator(atropos.core.research.SoftFailResearchStack(memoryStore))
@@ -92,7 +92,7 @@ class AutonomousWaveOrchestrator(
                 policyEngine = ExecutionPolicyEngine(repoRoot),
                 territory = territoryService
             )
-            val contractSynthesizer = ContractLatticeSynthesizer(repoRoot)
+            val contractSynthesizer = WaveNodeSynthesizer(repoRoot)
             val executionService = DagExecutionService(
                 repoRoot = repoRoot,
                 worktreeService = worktreeService,
@@ -141,7 +141,7 @@ class AutonomousWaveOrchestrator(
             policyEngine = ExecutionPolicyEngine(AtroposRepoRootLocator.resolve()),
             territory = TerritoryGrantService(TerritoryService(TerritoryStore(AtroposRepoRootLocator.resolve())))
         ),
-        contractSynthesizer = ContractLatticeSynthesizer(AtroposRepoRootLocator.resolve())
+        contractSynthesizer = WaveNodeSynthesizer(AtroposRepoRootLocator.resolve())
     )
 
     fun executeOrchestration(
