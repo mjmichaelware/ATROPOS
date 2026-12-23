@@ -1,5 +1,6 @@
 package atropos.cli
 
+import atropos.core.verification.charter.Charter
 import atropos.cli.config.ConfigurationManager
 import atropos.cli.session.QuotaSessionTracker
 import atropos.cli.ui.AnsiTerminalEngine
@@ -24,6 +25,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-self-host-sandbox-01",
+    guards = ["SD12-TT-07"],
+    statement = "If a person asks ATROPOS for a change to itself, then the change must be made, compiled, verified and promoted with evidence, and a hard failure must stop it.",
+    hit = "The sandbox run ends in a promoted jar with hashes and gate evidence, and the failing run leaves the active jar untouched.",
+    miss = "A run reports promotion without evidence, or a failed run changes the active jar.",
+    reviewBy = "2027-06-23"
+)
 class SelfHostInsideOutSandboxProofTest {
     @Test
     fun self_host_slash_command_builds_atropos_itself_in_sandbox_and_records_evidence() {

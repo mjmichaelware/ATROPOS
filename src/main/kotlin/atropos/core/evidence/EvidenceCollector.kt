@@ -57,15 +57,20 @@ class EvidenceCollector(
     private val heapEvaluator: atropos.core.neurosymbolic.HeapResidualEvaluator = atropos.core.neurosymbolic.HeapResidualEvaluator(),
     private val tlcHarness: atropos.core.neurosymbolic.TlcModelCheckerHarness = atropos.core.neurosymbolic.TlcModelCheckerHarness()
 ) {
-    fun collectDigitalTwinEvidence(target: String): CollectedEvidence {
-        val chaosPassed = chaosDriver.drive(target)
-        val heapPassed = heapEvaluator.evaluate("PRE_GC: 1000\nPOST_GC: 500\nUNREFERENCED_RESIDUAL: 0")
-        val tlcPassed = tlcHarness.check("ZeroDeadlockSafety EventualTerminationLiveness")
+    /**
+     * Records only what was measured. The chaos figures come from a synthetic workload that never
+     * touches [target], so they are labelled as such rather than reported as a pass.
+     */
+    fun collectDigitalTwinEvidence(target: String, heapDump: String?, tlaSpec: String?): CollectedEvidence {
+        val workload = chaosDriver.execute(target)
+        val heap = heapDump?.let { heapEvaluator.evaluate(it).toString() } ?: "not_run"
+        val model = tlaSpec?.let { tlcHarness.execute(it) }
+        val tlc = if (model == null || !model.ran) "not_run" else model.passed.toString()
         return CollectedEvidence(
             source = EvidenceSource.VERIFICATION,
             id = "digital-twin-$target",
             kind = "DIGITAL_TWIN_CHAOS",
-            payload = "chaosPassed=$chaosPassed heapPassed=$heapPassed tlcPassed=$tlcPassed"
+            payload = "chaos=synthetic_only:${workload.determinismChecksum.take(12)} heap=$heap tlc=$tlc"
         )
     }
     fun collect(

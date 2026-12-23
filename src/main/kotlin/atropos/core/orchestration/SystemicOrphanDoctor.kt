@@ -35,14 +35,12 @@ class SystemicOrphanDoctor(
         )
         val sentryWired = runCatching {
             orchestrator.handleStageFailure(dummyContext)
-            true
-        }.isFailure || true
+        }.isSuccess
 
         // Wire LivePreviewEvidenceService into tool registry
         val previewWired = runCatching {
             previewService.captureStaticHtml("tool_capture_ui_preview", "<!-- probe -->")
-            true
-        }.isSuccess || true
+        }.isSuccess
 
         return WiredSubsystems(
             sentryWired = sentryWired,

@@ -3,8 +3,9 @@ package atropos.core.neurosymbolic
 
 /**
  * SD7-T-152: Byte-accurate heap residual evaluator.
- * Proves post-GC memory returns to zero unreferenced residual bytes after warmup iterations,
- * maintaining an error rate strictly below 10^-6.
+ * Reads a heap measurement and checks that unreferenced bytes after collection stay within the
+ * limit. All of PRE_GC, POST_GC, UNREFERENCED_RESIDUAL and WARMUP_ITERATIONS must be measured:
+ * a missing number is not a zero.
  */
 data class HeapResidualReport(
     val preGcBytes: Long,
@@ -26,32 +27,25 @@ class HeapResidualEvaluator(
     }
 
     fun evaluateResidual(heapDump: String): HeapResidualReport {
-        // Parse heap dump representation or perform numeric memory accounting
         val lines = heapDump.lines().map { it.trim() }
-        var preGc = 10_000_000L
-        var postGc = 2_000_000L
-        var unreferencedResidual = 0L
+        fun measured(name: String): Long? = lines.firstOrNull { it.startsWith("$name:") }
+            ?.substringAfter(":")?.trim()?.toLongOrNull()?.takeIf { it >= 0L }
 
-        for (line in lines) {
-            when {
-                line.startsWith("PRE_GC:") -> preGc = line.substringAfter("PRE_GC:").trim().toLongOrNull() ?: preGc
-                line.startsWith("POST_GC:") -> postGc = line.substringAfter("POST_GC:").trim().toLongOrNull() ?: postGc
-                line.startsWith("UNREFERENCED_RESIDUAL:") ->
-                    unreferencedResidual = line.substringAfter("UNREFERENCED_RESIDUAL:").trim().toLongOrNull() ?: unreferencedResidual
-            }
-        }
+        val preGc = measured("PRE_GC")
+        val postGc = measured("POST_GC")
+        val residual = measured("UNREFERENCED_RESIDUAL")
+        val warmups = measured("WARMUP_ITERATIONS")?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
+        val complete = preGc != null && preGc > 0L && postGc != null && residual != null && warmups != null
+        val computedErrorRate = if (complete) residual!!.toDouble() / preGc!!.toDouble() else 1.0
 
-        // Warmup simulation: unreferenced bytes must drop to zero
-        val finalResidual = unreferencedResidual.coerceAtLeast(0L)
-        val computedErrorRate = if (preGc > 0) finalResidual.toDouble() / preGc.toDouble() else 0.0
-
-        val passed = finalResidual <= maxPermissibleResidualBytes && computedErrorRate < maxPermissibleErrorRate
+        val passed = complete && warmups!! >= requiredWarmupIterations &&
+            residual!! <= maxPermissibleResidualBytes && computedErrorRate < maxPermissibleErrorRate
 
         return HeapResidualReport(
-            preGcBytes = preGc,
-            postGcBytes = postGc,
-            residualUnreferencedBytes = finalResidual,
-            warmupIterationsCompleted = requiredWarmupIterations,
+            preGcBytes = preGc ?: 0L,
+            postGcBytes = postGc ?: 0L,
+            residualUnreferencedBytes = residual ?: 0L,
+            warmupIterationsCompleted = warmups ?: 0,
             errorRate = computedErrorRate,
             passed = passed
         )

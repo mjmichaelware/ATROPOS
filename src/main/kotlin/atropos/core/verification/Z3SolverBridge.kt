@@ -14,8 +14,8 @@ sealed interface SmtResult {
 /**
  * ATOM-SMT-005: Z3 SMT Invariant Verification Engine.
  *
- * Discharges sat/unsat queries via background Z3 solver process or deductive
- * SMT-LIB2 evaluator without external side effects.
+ * Asks a Z3 process. A few contradictions are recognised without it. When Z3 is missing, times out
+ * or rejects the query the answer is Unknown: no solver, no verdict.
  * Mathematical Invariant (SD7 §5): Proof assurance PROVED_VALID iff
  * SMT(Theory(L1) ∧ φ) = UNSAT for counterexamples.
  */
@@ -49,19 +49,43 @@ class Z3SolverBridge(
             Files.deleteIfExists(tempFile)
 
             when {
-                result.stdout.contains("unsat") -> SmtResult.Unsat
-                result.stdout.contains("sat") -> SmtResult.Sat
+                result.launchError != null -> SmtResult.Unknown("Z3 did not start: ${result.launchError}")
                 result.timedOut -> SmtResult.Unknown("Z3 process timed out after ${timeoutMs}ms")
-                result.launchError != null -> evaluateDeductivelyFallback(smtLibQuery, result.launchError)
-                else -> SmtResult.Unknown("Unexpected Z3 output: ${result.stdout.take(200)}")
+                else -> readVerdict(result.stdout)
             }
         } catch (e: Exception) {
-            evaluateDeductivelyFallback(smtLibQuery, e.message ?: e.javaClass.simpleName)
+            SmtResult.Unknown("Z3 did not run: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
+    /**
+     * Reads one verdict from Z3's output. Z3 drops an assertion it cannot parse and still answers
+     * `sat` for what is left, so an error printed before the verdict makes that verdict worthless.
+     * Errors after it are harmless (`get-model` on an unsat query prints one).
+     */
+    internal fun readVerdict(stdout: String): SmtResult {
+        val lines = stdout.lines().map { it.trim() }
+        val verdicts = lines.withIndex().filter { it.value in setOf("sat", "unsat", "unknown") }
+        if (verdicts.size != 1) {
+            return SmtResult.Unknown("expected one Z3 verdict, saw ${verdicts.size}: ${stdout.take(200)}")
+        }
+        val (at, verdict) = verdicts.single()
+        lines.take(at).firstOrNull { it.startsWith("(error") }?.let {
+            return SmtResult.Unknown("Z3 rejected part of the query: ${it.take(200)}")
+        }
+        return when (verdict) {
+            "sat" -> SmtResult.Sat
+            "unsat" -> SmtResult.Unsat
+            else -> SmtResult.Unknown("Z3 could not decide the query")
+        }
+    }
+
+    /** Contradictions visible without a solver. Only ever answers Unsat, or null for "cannot tell". */
     private fun evaluateDeductively(query: String): SmtResult? {
-        val normalized = query.lowercase().replace(Regex("\\s+"), " ")
+        // Symbols are case-sensitive in SMT-LIB, and a commented-out assertion asserts nothing.
+        val normalized = query.replace(Regex(";[^\n]*"), " ").replace(Regex("\\s+"), " ")
+        // Scoped or repeated checks need the solver: an assertion may not apply to every check.
+        if ("(push" in normalized || Regex("\\(check-sat").findAll(normalized).count() > 1) return null
 
         if (normalized.contains("(assert false)") || normalized.contains("(assert (not true))")) {
             return SmtResult.Unsat
@@ -82,23 +106,13 @@ class Z3SolverBridge(
             }
         }
 
-        // Direct contradiction: (= x true) and (= x false)
-        if (normalized.contains("(= x true)") && normalized.contains("(= x false)")) {
+        // Direct contradiction: one symbol asserted both true and false
+        val asserted = Regex("""\(assert \(= ([^\s()]+) (true|false)\)\)""").findAll(normalized)
+            .groupBy({ it.groupValues[1] }, { it.groupValues[2] })
+        if (asserted.values.any { it.toSet().size == 2 }) {
             return SmtResult.Unsat
         }
 
         return null
-    }
-
-    private fun evaluateDeductivelyFallback(query: String, errorReason: String): SmtResult {
-        val evaluated = evaluateDeductively(query)
-        if (evaluated != null) return evaluated
-
-        val trimmed = query.trim()
-        if (trimmed.startsWith("(set-logic") || trimmed.contains("(check-sat)")) {
-            // Well-formed query with non-contradictory assertions defaults to Sat
-            return SmtResult.Sat
-        }
-        return SmtResult.Unknown("Z3 solver bridge fallback: $errorReason")
     }
 }

@@ -7,6 +7,7 @@ import atropos.core.planning.PartitionCluster
 import atropos.core.provider.ProviderCascadeRouter
 import atropos.core.toolchain.NativeToolchainRegistry
 import atropos.core.toolchain.ToolchainDiagnostic
+import atropos.core.verification.DiagnosticSeverity
 import atropos.core.worktree.IsolatedWorktreeService
 import java.nio.file.Files
 import java.nio.file.Path
@@ -77,14 +78,17 @@ class DecoupledWorkerSynthesizer(
         // Neurosymbolic verification suite
         atropos.core.neurosymbolic.ActorTerritoryMessageChecker().verifyNoSharedMemory(worktreePath)
         atropos.core.neurosymbolic.HoareLogicAnnotationScanner().checkCoverage(worktreePath)
-        atropos.core.neurosymbolic.SmtEquivalenceProver().dischargeContracts(worktreePath)
+        val proof = atropos.core.neurosymbolic.SmtEquivalenceProver().dischargeContracts(worktreePath)
+        val refutation = proof.counterExample?.let { obligation ->
+            ToolchainDiagnostic(obligation, 0, 0, "SMT_CONTRACT_REFUTED", proof.detail, DiagnosticSeverity.ERROR)
+        }
         atropos.core.neurosymbolic.TriModelDisputationArbitrator().arbitrate(listOf(h0))
 
         return SynthesisResult(
             clusterId = cluster.clusterId,
-            success = compileResult.passed && compileResult.exitCode == 0,
+            success = compileResult.passed && compileResult.exitCode == 0 && refutation == null,
             worktreePath = worktreePath,
-            diagnostics = compileResult.diagnostics
+            diagnostics = compileResult.diagnostics + listOfNotNull(refutation)
         )
     }
 

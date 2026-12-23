@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.verification
 
+import atropos.core.verification.charter.Charter
 import atropos.core.dag.DagNode
 import atropos.core.dag.DagNodeAction
 import atropos.core.dag.DagStore
@@ -20,6 +21,14 @@ import kotlin.test.assertTrue
  * Verification is fail-closed: a check that inspected nothing does not get to
  * report safety. Every "nothing to inspect" path asserted here used to pass.
  */
+@Charter(
+    id = "CH-verified-completion-01",
+    guards = ["SD12-TT-07"],
+    statement = "If a node is reported complete, then every gate it needs must have passed on evidence from this run.",
+    hit = "A node with passing evidence completes; one with a failing, missing or skipped gate does not.",
+    miss = "A node completes although a gate failed, was skipped or never looked at the work.",
+    reviewBy = "2027-06-23"
+)
 class VerifiedCompletionGateTest {
 
     private fun repo(): Path {

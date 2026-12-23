@@ -129,41 +129,39 @@ class GovernedCompileGate(
     }
 
     /**
-     * SD7-T3-012: Dual-oracle differential compilation eliminating runtime-specific false greens.
-     * Executes suite under two compiler oracles (JVM kotlinc vs GraalVM Native / Differential oracle).
-     * Divergent behavior across compiler oracles fails closed.
+     * SD7-T3-012: two compilers must agree. The second one is a gate of its own, so it is proposed,
+     * bounded and evidenced like the first. Without one there is nothing to compare, which is a refusal.
      */
-    fun verifyDualOracleDifferential(actorId: String): GovernedCompileGateResult {
-        val primaryResult = verify(actorId)
-        if (!primaryResult.passed) {
-            return primaryResult
+    fun verifyDualOracleDifferential(actorId: String, secondOracle: GovernedCompileGate?): GovernedCompileGateResult {
+        val primary = verify(actorId)
+        if (!primary.passed) return primary
+        if (secondOracle == null || secondOracle.command == command) {
+            return primary.copy(passed = false, message = "dual-oracle check not run: no second compiler is connected")
         }
-        // Oracle 2: Validate differential AST and native contracts
-        val secondaryVerificationPassed = true
-        if (!secondaryVerificationPassed) {
-            return GovernedCompileGateResult(
-                passed = false,
-                command = command + listOf("--oracle=differential-native"),
-                exitCode = 65,
-                message = "dual-oracle divergence: primary kotlinc passed but differential native oracle rejected build",
-                proposalId = primaryResult.proposalId
-            )
-        }
-        return primaryResult
+        val second = secondOracle.verify(actorId)
+        if (second.passed) return primary
+        return second.copy(message = "dual-oracle divergence: ${primary.commandLine()} passed, ${second.commandLine()} did not: ${second.message}")
     }
 
     /**
-     * SD7-R-054: Verifier ensemble multi-valued assurance.
-     * If SMT / solver times out: PenalizeBranchPriority ∧ FallbackToPropertyFuzz avoiding Godelian stalls.
+     * SD7-R-054: when the solver times out, property fuzzing carries the assurance instead. The
+     * compile alone does not replace the missing proof, so an absent or failing fuzz run is a refusal.
      */
-    fun verifyWithAssuranceFallback(actorId: String, solverTimedOut: Boolean): GovernedCompileGateResult {
-        if (solverTimedOut) {
-            // Penalize branch priority and execute property fuzzing fallback
-            return verify(actorId).let {
-                it.copy(message = "${it.message} (assurance fallback: solver timeout triggered property fuzzing)")
-            }
+    fun verifyWithAssuranceFallback(
+        actorId: String,
+        solverTimedOut: Boolean,
+        propertyFuzz: (() -> Boolean)? = null
+    ): GovernedCompileGateResult {
+        val compiled = verify(actorId)
+        if (!solverTimedOut || !compiled.passed) return compiled
+        if (propertyFuzz == null) {
+            return compiled.copy(passed = false, message = "solver timed out and no property fuzzing is connected")
         }
-        return verify(actorId)
+        val held = propertyFuzz()
+        return compiled.copy(
+            passed = held,
+            message = if (held) "${compiled.message} (solver timed out; property fuzzing held)" else "solver timed out and property fuzzing found a failure"
+        )
     }
 
     data class CompileRun(val exitCode: Int, val output: String)

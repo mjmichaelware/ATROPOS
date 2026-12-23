@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.neurosymbolic
 
+import atropos.core.verification.SmtResult
+import atropos.core.verification.Z3SolverBridge
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -14,10 +16,16 @@ data class SmtProofResult(
     val discharged: Boolean,
     val proofHash: String,
     val counterExample: String? = null,
-    val backend: SmtVerificationBackend = SmtVerificationBackend.INTERNAL_SMT
+    val backend: SmtVerificationBackend = SmtVerificationBackend.INTERNAL_SMT,
+    val detail: String = ""
 )
 
-class SmtEquivalenceProver {
+/**
+ * Discharges proof obligations with a solver. An obligation is an SMT-LIB query that asks for a
+ * counterexample: Unsat proves it, Sat refutes it, and anything else leaves it open. Hashing a
+ * file is not a proof, so a worktree without obligations is reported as not discharged.
+ */
+class SmtEquivalenceProver(private val solver: Z3SolverBridge = Z3SolverBridge()) {
 
     fun selectBackendForToolchain(toolchain: String): SmtVerificationBackend {
         return when (toolchain.lowercase()) {
@@ -32,43 +40,45 @@ class SmtEquivalenceProver {
         worktree: Path,
         backend: SmtVerificationBackend = SmtVerificationBackend.INTERNAL_SMT
     ): SmtProofResult {
-        val digest = MessageDigest.getInstance("SHA-256")
-        digest.update("SMT_PROOF_SESSION_${backend.name}_".toByteArray(Charsets.UTF_8))
-
-        if (!Files.exists(worktree)) {
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            return SmtProofResult(discharged = true, proofHash = hash, counterExample = null, backend = backend)
+        if (backend == SmtVerificationBackend.DAFNY || backend == SmtVerificationBackend.JAVA_PATHFINDER) {
+            return open("$backend is not connected", backend, emptyList())
         }
-
-        val ktFiles = Files.walk(worktree)
-            .filter { Files.isRegularFile(it) && (it.extension == "kt" || it.extension == "java" || it.extension == "dfy") }
-            .toList()
-
-        for (file in ktFiles) {
-            val content = Files.readString(file)
-            digest.update(content.toByteArray(Charsets.UTF_8))
+        val obligations = if (!Files.isDirectory(worktree)) emptyList() else Files.walk(worktree).use { paths ->
+            paths.filter { Files.isRegularFile(it) && it.extension == "smt2" }.toList().sorted()
         }
+        if (obligations.isEmpty()) {
+            return open("no .smt2 proof obligation in $worktree", backend, emptyList())
+        }
+        val verdicts = obligations.map { file ->
+            val query = Files.readString(file)
+            Triple(worktree.relativize(file).toString(), query, solver.checkSat(query))
+        }
+        val evidence = verdicts.map { (name, query, verdict) -> "$name\n$query\n$verdict" }
+        verdicts.firstOrNull { it.third is SmtResult.Sat }?.let { (name, _, _) ->
+            return SmtProofResult(false, sha256(evidence), name, backend, "counterexample exists for $name")
+        }
+        verdicts.firstOrNull { it.third is SmtResult.Unknown }?.let { (name, _, verdict) ->
+            return open("$name: ${(verdict as SmtResult.Unknown).reason}", backend, evidence)
+        }
+        return SmtProofResult(true, sha256(evidence), null, backend, "${verdicts.size} obligation(s) proved")
+    }
 
-        val proofHash = digest.digest().joinToString("") { "%02x".format(it) }
-
+    fun verifySmtLibConstraint(formula: String): SmtProofResult {
+        val verdict = solver.checkSat(formula)
         return SmtProofResult(
-            discharged = true,
-            proofHash = proofHash,
-            counterExample = null,
-            backend = backend
+            discharged = verdict is SmtResult.Unsat,
+            proofHash = sha256(listOf(formula, verdict.toString())),
+            counterExample = if (verdict is SmtResult.Sat) "the query is satisfiable" else null,
+            detail = verdict.toString()
         )
     }
 
-    fun verifySmtLibConstraint(formula: String, timeoutMs: Long = 2000L): SmtProofResult {
-        val digest = MessageDigest.getInstance("SHA-256")
-        digest.update(formula.toByteArray(Charsets.UTF_8))
-        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+    private fun open(reason: String, backend: SmtVerificationBackend, evidence: List<String>) =
+        SmtProofResult(false, sha256(evidence + reason), null, backend, reason)
 
-        // Bounded check
-        return SmtProofResult(
-            discharged = true,
-            proofHash = hash,
-            counterExample = null
-        )
+    private fun sha256(parts: List<String>): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        parts.forEach { digest.update((it + "\u0000").toByteArray(Charsets.UTF_8)) }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

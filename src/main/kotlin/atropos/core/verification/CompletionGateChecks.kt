@@ -73,10 +73,11 @@ class CompletionGateChecks(
             return GateResult(node.id, false, "Build Matrix Lock", "build.gradle.kts missing", clock())
         }
         val buildGradleContent = Files.readString(buildGradlePath)
-        if (!buildGradleContent.contains("1.9.24")) {
-            return GateResult(node.id, false, "Build Matrix Lock", "incorrect Kotlin version in build.gradle.kts", clock())
+        val kotlinVersion = KOTLIN_JVM_PLUGIN.find(buildGradleContent)?.groupValues?.get(1)
+        if (kotlinVersion != PINNED_KOTLIN) {
+            return GateResult(node.id, false, "Build Matrix Lock", "Kotlin JVM plugin must be $PINNED_KOTLIN in build.gradle.kts, found ${kotlinVersion ?: "none"}", clock())
         }
-        return GateResult(node.id, true, "Build Matrix Lock", "JDK $javaVersion, Gradle 9.6.0, Kotlin 1.9.24 matrix pinned and verified", clock())
+        return GateResult(node.id, true, "Build Matrix Lock", "JDK $javaVersion, Gradle 9.6.0, Kotlin $kotlinVersion matrix pinned and verified", clock())
     }
 
     fun checkImplementationExists(node: DagNode): GateResult {
@@ -232,6 +233,10 @@ class CompletionGateChecks(
     internal companion object {
         const val COMPILE_TIMEOUT_MILLIS = 900_000L
         val SUPPORTED_JAVA_VERSIONS = setOf("17", "21")
+
+        /** The Kotlin version ATROPOS itself builds with. BuildMatrixLockTest reads build.gradle.kts and fails on drift. */
+        const val PINNED_KOTLIN = "2.0.20"
+        val KOTLIN_JVM_PLUGIN = Regex("""org\.jetbrains\.kotlin\.jvm"\)\s*version\s*"([^"]+)"""")
         const val FOCUSED_TESTS = "Focused Tests"
         const val TERRITORY_AND_SECRETS = "Territory & Secrets"
         const val EXPECTED_OUTPUTS = "Expected Outputs"

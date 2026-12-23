@@ -6,7 +6,8 @@ import atropos.core.contract.ContractLattice
 /**
  * SD7-T-140: TLA+ and Alloy specification compiler.
  * Emits state variables, transition relations, safety invariants and liveness properties
- * from Wave-0 interface signatures, guaranteeing Cap(P_theta) ∩ Cap(A_write) = ∅.
+ * from Wave-0 interface signatures. The model is bounded by StepBound so TLC can finish it.
+ * Cap(P_theta) ∩ Cap(A_write) = ∅ is not modelled here: an interface signature says nothing about it.
  */
 data class TlaAlloySpec(
     val tlaSpec: String,
@@ -36,19 +37,20 @@ class TlaAlloyGenerator {
     fun generate(moduleName: String, actions: List<String>): TlaAlloySpec {
         val sanitizedName = moduleName.replace(Regex("[^a-zA-Z0-9]"), "_")
         val stateVars = listOf("state", "stepCount", "completed")
-        val transitions = actions.map { "Action_${it.replace(Regex("[^a-zA-Z0-9]"), "_")}" }
-        val safety = listOf("TypeOK", "ZeroDeadlockSafety", "CapIsolationSafety")
+        val transitions = actions.map { "Action_${it.replace(Regex("[^a-zA-Z0-9]"), "_")}" }.distinct()
+        val safety = listOf("TypeOK", "ZeroDeadlockSafety")
         val liveness = listOf("EventualTerminationLiveness", "NonStarvationLiveness")
 
         val tlaCode = buildString {
             appendLine("--------------------------- MODULE $sanitizedName ---------------------------")
             appendLine("EXTENDS Naturals, Sequences, TLC")
+            appendLine("StepBound == $STEP_BOUND")
             appendLine("VARIABLES ${stateVars.joinToString(", ")}")
             appendLine("vars == <<${stateVars.joinToString(", ")}>>")
             appendLine()
             appendLine("TypeOK ==")
             appendLine("  /\\ state \\in {\"INIT\", \"ACTIVE\", \"TERMINATED\"}")
-            appendLine("  /\\ stepCount \\in Nat")
+            appendLine("  /\\ stepCount \\in 0..StepBound")
             appendLine("  /\\ completed \\in BOOLEAN")
             appendLine()
             appendLine("Init ==")
@@ -59,8 +61,9 @@ class TlaAlloyGenerator {
             for (trans in transitions) {
                 appendLine("$trans ==")
                 appendLine("  /\\ state = \"ACTIVE\"")
+                appendLine("  /\\ stepCount < StepBound")
                 appendLine("  /\\ stepCount' = stepCount + 1")
-                appendLine("  /\\ UNCHANGED <<completed>>")
+                appendLine("  /\\ UNCHANGED <<state, completed>>")
                 appendLine()
             }
             appendLine("Terminate ==")
@@ -75,12 +78,12 @@ class TlaAlloyGenerator {
                 appendLine("  \\/ $trans")
             }
             appendLine("  \\/ Terminate")
+            appendLine("  \\/ (state = \"TERMINATED\" /\\ UNCHANGED vars)")
             appendLine()
             appendLine("ZeroDeadlockSafety == state /= \"DEADLOCKED\"")
-            appendLine("CapIsolationSafety == TRUE")
             appendLine("Spec == Init /\\ [][Next]_vars /\\ WF_vars(Next)")
             appendLine("EventualTerminationLiveness == <>(completed = TRUE)")
-            appendLine("NonStarvationLiveness == []<>(state = \"ACTIVE\") => <>(completed = TRUE)")
+            appendLine("NonStarvationLiveness == [](state = \"ACTIVE\" => <>(completed = TRUE))")
             appendLine("=============================================================================")
         }
 
@@ -127,5 +130,9 @@ class TlaAlloyGenerator {
             safetyProperties = safety,
             livenessProperties = liveness
         )
+    }
+
+    private companion object {
+        const val STEP_BOUND = 8
     }
 }

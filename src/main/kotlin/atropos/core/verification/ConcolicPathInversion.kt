@@ -3,8 +3,8 @@ package atropos.core.verification
 
 /**
  * SD7-T-143: Concolic path-condition collector and SMT inversion engine.
- * Systematically inverts branch predicates to force execution of unreached paths,
- * guaranteeing Modified Condition/Decision Coverage (MC/DC) while bounding exploration depth.
+ * Inverts a branch predicate, written as an SMT-LIB term, and asks the solver whether any input
+ * reaches the other side. A new branch is only claimed when the solver answers Sat.
  */
 data class PathCondition(
     val branchId: String,
@@ -22,7 +22,8 @@ data class ConcolicInversionResult(
 )
 
 class ConcolicPathInversion(
-    private val maxDepthBound: Int = 32
+    private val maxDepthBound: Int = 32,
+    private val solver: Z3SolverBridge = Z3SolverBridge()
 ) {
 
     fun invert(path: String): String {
@@ -34,25 +35,25 @@ class ConcolicPathInversion(
     }
 
     fun invertPath(conditions: List<PathCondition>, targetBranchIndex: Int): ConcolicInversionResult {
+        require(conditions.isNotEmpty()) { "a path needs at least one branch condition" }
         val bounded = conditions.take(maxDepthBound)
         val targetIdx = targetBranchIndex.coerceIn(0, bounded.lastIndex)
         val target = bounded[targetIdx]
 
-        val invertedPredicate = if (target.predicate.startsWith("not ")) {
-            target.predicate.removePrefix("not ")
-        } else {
-            "not (${target.predicate})"
-        }
+        // The branch that was not taken already holds `not p`; its other side is `p`.
+        val invertedPredicate = if (target.taken) "(not ${target.predicate})" else target.predicate
+        val symbols = bounded.take(targetIdx + 1)
+            .flatMap { SYMBOL.findAll(it.predicate).map { m -> m.value }.toList() }
+            .filterNot { it in RESERVED }.distinct().sorted()
 
         val smtQuery = buildString {
             appendLine("; SMT-LIB v2 Concolic Path Inversion Query")
             appendLine("(set-logic QF_LRA)")
-            appendLine("(declare-const x Real)")
-            appendLine("(declare-const y Real)")
+            symbols.forEach { appendLine("(declare-const $it Real)") }
             // Assert all prefix conditions unchanged
             for (i in 0 until targetIdx) {
                 val cond = bounded[i]
-                val sign = if (cond.taken) cond.predicate else "not (${cond.predicate})"
+                val sign = if (cond.taken) cond.predicate else "(not ${cond.predicate})"
                 appendLine("(assert $sign)")
             }
             // Assert target condition inverted
@@ -63,8 +64,7 @@ class ConcolicPathInversion(
 
         val candidateInputs = mapOf(
             "branchId" to target.branchId,
-            "targetPredicate" to invertedPredicate,
-            "inverted" to true
+            "targetPredicate" to invertedPredicate
         )
 
         return ConcolicInversionResult(
@@ -73,7 +73,7 @@ class ConcolicPathInversion(
             invertedPredicate = invertedPredicate,
             smtLibQuery = smtQuery,
             candidateInputs = candidateInputs,
-            coversNewBranch = true
+            coversNewBranch = solver.checkSat(smtQuery) is SmtResult.Sat
         )
     }
 
@@ -86,5 +86,10 @@ class ConcolicPathInversion(
             conditions.add(PathCondition("branch_$idx", pred, taken))
         }
         return conditions
+    }
+
+    private companion object {
+        val SYMBOL = Regex("""(?<![\w.])[A-Za-z_]\w*""")
+        val RESERVED = setOf("and", "or", "not", "xor", "true", "false", "ite", "distinct")
     }
 }
