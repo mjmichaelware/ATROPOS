@@ -123,6 +123,43 @@ class RepairDialogueTest {
     }
 
     @Test
+    fun `whoever cannot follow the form is asked for one thing at a time`() {
+        program = "def add(a, b):\n    return a - b\n"
+        val outcome = repair("Change the minus to a plus.", "FAULT | `main.py` | it subtracts", "```python\ndef add(a, b):\n    return a + b\n```")
+        assertEquals(RepairOutcome("a", listOf("main.py")), outcome)
+        assertEquals("def add(a, b):\n    return a + b", read("main.py").trimEnd())
+        assertFalse("<<<<" in asked[1], "asked again for the form that was not understood")
+        assertContains(asked[2], "it subtracts")
+        assertContains(read(RepairDialogue.REFUSED), "Change the minus to a plus.")
+    }
+
+    @Test
+    fun `asked one thing at a time, a test is still for the judge and a long file still not sent whole`() {
+        val outcome = repair("hm", "- tests/test_main.py | it wants 6", "RIGHT | 1 | adding is what was asked for", "FAULT | other.py | no idea")
+        assertContains(asked[3], "adding is what was asked for")
+        assertContains(outcome.problem.orEmpty(), "names no file of the program")
+        assertEquals(test, read("tests/test_main.py"))
+
+        asked.clear()
+        program += "B = 1\n".repeat(10_000)
+        assertContains(repair("hm", "FAULT | main.py | it subtracts").problem.orEmpty(), "'main.py' is too long to be sent whole")
+        assertEquals(program, read("main.py"))
+    }
+
+    @Test
+    fun `several broken tests are settled in one go`() {
+        write("tests/test_more.py", "def test_more():\n    assert add(1, 1) == 2\n")
+        val outcome = repair(
+            "TEST WRONG | tests/test_main.py | it wants 6\nTEST WRONG | tests/test_more.py | add is never imported",
+            "WRONG | 1 | two numbers are added", test.replace("== 6", "== 5"),
+            "WRONG | none | it cannot run", "from main import add\n\n\ndef test_more():\n    assert add(1, 1) == 2\n"
+        )
+        assertEquals(listOf("tests/test_main.py", "tests/test_more.py"), outcome.files)
+        assertContains(asked[4], "add is never imported")
+        assertContains(read("tests/test_more.py"), "from main import add")
+    }
+
+    @Test
     fun `without an answer nothing is changed and the reason is kept`() {
         val outcome = repairBy { _, _ -> WaveAnswer.Unavailable("offline") }
         assertEquals(RepairOutcome(null, emptyList(), "offline"), outcome)

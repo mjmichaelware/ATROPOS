@@ -11,9 +11,14 @@ import java.nio.file.Path
  * What a repairing model is told. Files are shown whole or as a marked part, never silently cut:
  * whoever sends back "the complete file" from half of one deletes the other half.
  *
+ * @param facts what the check said, what was asked for and the files, without any question.
+ * @param files every file a repair may name.
  * @param whole the files that are shown from the first line to the last.
  */
-class RepairBrief private constructor(val text: String, val whole: Set<String>) {
+class RepairBrief private constructor(val facts: String, val files: List<String>, val whole: Set<String>) {
+    /** The facts with the question that a single answer can settle. */
+    val text: String = facts + "\n" + RULES
+
     companion object {
         private const val MAX_LOG_CHARS = 6_000
         private const val MAX_FILE_CHARS = 40_000
@@ -29,7 +34,7 @@ class RepairBrief private constructor(val text: String, val whole: Set<String>) 
             val log = redaction.redact(errorLog).takeLast(MAX_LOG_CHARS)
             val files = GeneratedTree.files(project).filter { it != "verify.sh" }
                 .sortedBy { file -> log.indexOf(file.substringAfterLast('/')).let { if (it < 0) Int.MAX_VALUE else it } }
-            val text = buildString {
+            val facts = buildString {
                 appendLine("A program does not pass its own check. Repair it.")
                 appendLine("failed step: ${step.label}")
                 section("What the check said", log)
@@ -42,10 +47,8 @@ class RepairBrief private constructor(val text: String, val whole: Set<String>) 
                     part?.let { room -= it.length }
                     section(if (part == source) file else "$file (only a part of it)", part ?: "(not shown)")
                 }
-                appendLine()
-                append(RULES)
             }
-            return RepairBrief(text, whole)
+            return RepairBrief(facts, files, whole)
         }
 
         /** The whole request, or of a long one the passages that the files in the log answer. */

@@ -25,9 +25,14 @@ concurrency:
 jobs:
   real-run:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # A small and a middling model: what only the larger one manages is a question put too hard.
+        model: ['qwen2.5-coder:3b', 'qwen2.5-coder:7b']
     env:
-      OLLAMA_MODEL: qwen2.5-coder:3b
+      OLLAMA_MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

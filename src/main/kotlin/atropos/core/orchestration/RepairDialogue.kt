@@ -13,7 +13,8 @@ data class RepairOutcome(val author: String?, val files: List<String>, val probl
 
 /**
  * Has a model repair a project and applies only what could be checked. An answer that cannot be
- * used goes back with the reason. A test is rewritten only after [TestReferee] ruled it wrong.
+ * used goes back with the reason; whoever cannot follow the form of the question is asked in
+ * [RepairSteps] instead. A test is rewritten only after [TestReferee] ruled it wrong.
  */
 class RepairDialogue(private val model: WaveModel) {
     private val referee = TestReferee(model)
@@ -23,20 +24,41 @@ class RepairDialogue(private val model: WaveModel) {
         val brief = RepairBrief.compose(project, step, errorLog, request)
         var problem = ""
         var last: String? = null
+        var inSteps = false
+        var silence = ""
         repeat(TRIES) {
             val sentBack = if (problem.isEmpty()) "" else "\nYour last answer could not be used: $problem\nAnswer again in full.\n"
-            val answer = when (val asked = model.ask(brief.text + sentBack, "Repairing ${step.id}")) {
-                is WaveAnswer.Unavailable -> return RepairOutcome(last, emptyList(), asked.reason)
-                is WaveAnswer.Text -> asked
+            val listening = WaveModel { question, context ->
+                model.ask(question, context).also {
+                    when (it) {
+                        is WaveAnswer.Text -> last = it.author
+                        is WaveAnswer.Unavailable -> silence = it.reason
+                    }
+                }
             }
-            last = answer.author
-            problem = when (val read = RepairAnswer.read(answer.text, project, brief)) {
-                is RepairAnswer.Unusable -> read.reasons.joinToString("; ")
+            val read = if (inSteps) RepairSteps(listening).ask(project, step.id, brief, sentBack) else
+                when (val asked = listening.ask(brief.text + sentBack, "Repairing ${step.id}")) {
+                    is WaveAnswer.Unavailable -> null
+                    is WaveAnswer.Text -> RepairAnswer.read(asked.text, project, brief).also {
+                        if (it is RepairAnswer.Unusable) record(project, REFUSED, "${it.reasons.joinToString("; ")}\n${asked.text.take(MAX_KEPT_CHARS)}\n")
+                    }
+                }
+            problem = when (read) {
+                null -> return RepairOutcome(last, emptyList(), silence)
+                is RepairAnswer.Unusable -> {
+                    inSteps = inSteps || !read.readable
+                    read.reasons.joinToString("; ")
+                }
                 is RepairAnswer.Change -> {
                     read.files.forEach { (path, source) -> write(project.resolve(path), source) }
                     return RepairOutcome(last, read.files.keys.toList())
                 }
-                is RepairAnswer.Dispute -> settle(read, project, step, request) ?: return RepairOutcome(last, listOf(read.test))
+                is RepairAnswer.Dispute -> {
+                    val standing = read.claims.mapValues { (test, claim) -> settle(test, claim, project, step, request) }
+                    val rewritten = standing.filterValues { it == null }.keys.toList()
+                    if (rewritten.isNotEmpty()) return RepairOutcome(last, rewritten)
+                    standing.values.joinToString("; ")
+                }
             }
             Thinking.detail("repair", "answer sent back: $problem")
         }
@@ -44,20 +66,21 @@ class RepairDialogue(private val model: WaveModel) {
     }
 
     /** Null when the test was ruled wrong and written again; otherwise why it stands. */
-    private fun settle(dispute: RepairAnswer.Dispute, project: Path, step: DagNode, request: WaveExecutionRequest?): String? {
+    private fun settle(test: String, claim: String, project: Path, step: DagNode, request: WaveExecutionRequest?): String? {
         if (request == null) return "the test stands, because the request is not known here"
-        val ruling = referee.rule(request.prompt, dispute.test, Files.readString(project.resolve(dispute.test)), dispute.claim)
-        record(project, "${if (ruling.wrong) "WRONG" else "STANDS"} | ${dispute.test} | claim: ${dispute.claim} | ruling: ${ruling.reason}")
-        if (!ruling.wrong) return "the test stands: ${ruling.reason}"
-        val purpose = "Tests of what was asked for. The version below was ruled wrong, because of ${ruling.reason}. Keep whatever is not touched by that."
-        val written = author.write(dispute.test, purpose, step.id, project, request)
+        val ruling = referee.rule(request.prompt, test, Files.readString(project.resolve(test)), claim)
+        record(project, RULINGS, "${if (ruling.wrong) "WRONG" else "STANDS"} | $test | claim: $claim | ruling: ${ruling.reason}".replace('\n', ' '))
+        if (!ruling.wrong) return "the test stands ($test): ${ruling.reason}"
+        val purpose = "Tests of what was asked for. The version below was ruled wrong. Said against it: $claim. " +
+            "Ruling: ${ruling.reason}. Keep whatever is not touched by that."
+        val written = author.write(test, purpose, step.id, project, request)
         return if (written.success) null else written.message
     }
 
-    private fun record(project: Path, line: String) {
-        val rulings = project.resolve(RULINGS)
-        Files.createDirectories(rulings.parent)
-        Files.writeString(rulings, line.replace('\n', ' ') + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+    private fun record(project: Path, file: String, entry: String) {
+        val evidence = project.resolve(file)
+        Files.createDirectories(evidence.parent)
+        Files.writeString(evidence, entry + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND)
     }
 
     private fun write(target: Path, source: String) {
@@ -70,5 +93,9 @@ class RepairDialogue(private val model: WaveModel) {
 
         /** Every disputed test with its ruling, kept with the project. */
         const val RULINGS = ".atropos/evidence/test-rulings.txt"
+
+        /** Every answer that could not be used, with the reason. */
+        const val REFUSED = ".atropos/evidence/refused-repairs.txt"
+        private const val MAX_KEPT_CHARS = 4_000
     }
 }

@@ -35,6 +35,7 @@ object WaveFileBrief {
             appendLine()
             appendLine("Rules:")
             appendLine("- Do everything the request asks of this file. No placeholders, no stubs, no pretended results.")
+            appendLine("- Import or define every name the file uses, also what it uses from the other files.")
             appendLine("- Use only the standard library unless a manifest above names a package.")
             appendLine("- A test must fail when the program does not do what was asked.")
             appendLine("- Answer with the contents of $path and nothing else.")
