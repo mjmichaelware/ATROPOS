@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.orchestration
 
-import atropos.core.dag.DagDefinition
 import atropos.core.dag.DagNode
 import atropos.core.dag.DagNodeAction
 import atropos.core.dag.DagNodeExecutionResult
@@ -10,10 +9,9 @@ import atropos.core.dag.DagNodeFinisher
 import atropos.core.dag.DagNodeState
 import atropos.core.dag.DagStore
 import atropos.core.dag.DagWorktreeCommandRunner
-import atropos.core.factory.AppFileHelper
 import atropos.core.factory.AppProjectGenerator
 import atropos.core.factory.FactoryAcceptanceFreeze
-import atropos.core.factory.FactoryLoopResult
+import atropos.core.factory.GeneratedTree
 import atropos.core.factory.ProjectLanguage
 import atropos.core.memory.LocalMemoryStore
 import atropos.core.planning.EvidenceReceipt
@@ -29,14 +27,11 @@ import atropos.core.policy.ExecutionPolicyEngine
 import atropos.core.supremacy.CapabilityAttenuationSandbox
 import atropos.core.thinking.Thinking
 import atropos.core.verification.VerifiedCompletionGate
-import atropos.core.worktree.BoundedGitWorktreeCommandRunner
-import atropos.core.worktree.GitWorktreeOperation
 import atropos.core.worktree.IsolatedWorktreeService
 import atropos.core.worktree.WorktreeRecord
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -68,13 +63,10 @@ class WaveBatchExecutionCoordinator(
             request.targetDirectory.startsWith(repoRoot.resolve(".atropos/generated-projects")) ||
             request.projectSpec.intent.name.isNotBlank()
 
-        val sandboxBase = when {
-            request.targetDirectory.startsWith(repoRoot.resolve("apps")) -> request.targetDirectory
-            request.targetDirectory.startsWith(repoRoot.resolve(".atropos/staging")) -> request.targetDirectory
-            Files.exists(repoRoot.resolve("apps")) -> repoRoot.resolve("apps").resolve(projectName)
-            else -> repoRoot.resolve(".atropos/staging").resolve(projectName)
-        }
-        Files.createDirectories(sandboxBase)
+        // One folder for writing, checking, repairing and delivering. With two of them a repair
+        // lands in the copy that nobody checks.
+        val sandboxBase = request.targetDirectory
+        if (isAppFactory) contractSynthesizer.layFoundation(sandboxBase, request, replaceCheck = true)
 
         val rootCapabilityToken = attenuationSandbox.createRootToken(
             operations = setOf("read", "write", "compile", "verify", "test"),
@@ -100,17 +92,7 @@ class WaveBatchExecutionCoordinator(
                     "CapabilityAttenuationSandbox denied write access: territory escape attempt"
                 }
 
-                if (Files.exists(sandboxBase)) {
-                    Files.walk(sandboxBase).use { paths ->
-                        paths.filter { Files.isRegularFile(it) && !sandboxBase.relativize(it).startsWith(".atropos") }
-                            .forEach { src ->
-                                val rel = sandboxBase.relativize(src)
-                                val dest = stagingDir.resolve(rel)
-                                dest.parent?.let { Files.createDirectories(it) }
-                                Files.copy(src, dest, StandardCopyOption.REPLACE_EXISTING)
-                            }
-                    }
-                }
+                copyProject(sandboxBase, stagingDir)
                 WorktreeRecord(
                     id = "factory-stage-$projectName-${node.id}",
                     jobId = node.id,
@@ -149,21 +131,7 @@ class WaveBatchExecutionCoordinator(
             if (nodeResult.ok) {
                 completedNodeIds.add(node.id)
                 if (record.id.startsWith("factory-stage-") || record.id.startsWith("local-stage-")) {
-                    val targetDest = if (isAppFactory) sandboxBase else request.targetDirectory
-                    Files.walk(record.worktreePath).use { paths ->
-                        paths.filter { Files.isRegularFile(it) && !it.fileName.toString().endsWith(".meta") && !record.worktreePath.relativize(it).startsWith(".atropos") }
-                            .forEach { src ->
-                                val rel = record.worktreePath.relativize(src)
-                                val dest = targetDest.resolve(rel)
-                                dest.parent?.let { Files.createDirectories(it) }
-                                Files.copy(src, dest, StandardCopyOption.REPLACE_EXISTING)
-                                if (targetDest != request.targetDirectory) {
-                                    val reqDest = request.targetDirectory.resolve(rel)
-                                    reqDest.parent?.let { Files.createDirectories(it) }
-                                    Files.copy(src, reqDest, StandardCopyOption.REPLACE_EXISTING)
-                                }
-                            }
-                    }
+                    copyProject(record.worktreePath, sandboxBase)
                 } else if (node.action !in DagWorktreeCommandRunner.COMMANDS) {
                     // A command leaves no source to merge. A new file is only part of the diff once git is told of it.
                     node.expectedOutputs.forEach { worktreeService.intentToAdd(record.id, it) }
@@ -310,68 +278,13 @@ class WaveBatchExecutionCoordinator(
         }
     }
 
-    fun collectResults(
-        dag: DagDefinition,
-        loopResult: FactoryLoopResult,
-        request: WaveExecutionRequest
-    ): WaveExecutionResult {
-        val completed = dag.nodes.filter { it.state == DagNodeState.COMPLETE }.map { it.id }.sorted()
-        val failed = dag.nodes.filter { it.state == DagNodeState.FAILED }.map { it.id }.sorted()
-        val blocked = dag.nodes.filter { it.state == DagNodeState.BLOCKED }.map { it.id }.sorted()
-
-        val success = failed.isEmpty() && blocked.isEmpty() && completed.isNotEmpty()
-        val message = if (success) {
-            "wave execution completed: ${completed.size} atoms verified"
-        } else {
-            "wave execution incomplete: ${failed.size} failed, ${blocked.size} blocked, ${completed.size} completed"
+    /** The project's own files. Git's records and tool output stay where they are. */
+    private fun copyProject(from: Path, to: Path) {
+        GeneratedTree.all(from).filterNot { it.endsWith(".meta") }.forEach { path ->
+            val target = to.resolve(path)
+            target.parent?.let { Files.createDirectories(it) }
+            Files.copy(from.resolve(path), target, StandardCopyOption.REPLACE_EXISTING)
         }
-
-        val effectiveTarget = if (request.targetDirectory.startsWith(repoRoot.resolve("apps")) || request.targetDirectory.startsWith(repoRoot.resolve(".atropos/staging"))) {
-            request.targetDirectory
-        } else if (Files.exists(repoRoot.resolve("apps"))) {
-            repoRoot.resolve("apps").resolve(AppProjectGenerator.safeName(request.projectSpec.intent.name).ifBlank { request.requestId })
-        } else {
-            request.targetDirectory
-        }
-
-        val manifestFile = effectiveTarget.resolve(".atropos/evidence/app-manifest.txt")
-        manifestFile.parent?.let { Files.createDirectories(it) }
-        val manifestContent = "manifest: ${completed.joinToString(",")}\nsha256=${request.requestId}\n"
-        Files.writeString(manifestFile, manifestContent)
-
-        if (effectiveTarget != request.targetDirectory) {
-            val reqManifest = request.targetDirectory.resolve(".atropos/evidence/app-manifest.txt")
-            reqManifest.parent?.let { Files.createDirectories(it) }
-            Files.writeString(reqManifest, manifestContent)
-        }
-
-        val evidencePaths = listOf(manifestFile.toString())
-        val gitCommit = runCatching {
-            BoundedGitWorktreeCommandRunner().run(
-                GitWorktreeOperation.REV_PARSE_HEAD,
-                effectiveTarget
-            ).output.trim().ifBlank { "HEAD" }
-        }.getOrNull() ?: "HEAD"
-        val treeSha256 = runCatching {
-            val fileMap = dag.nodes
-                .filter { it.state == DagNodeState.COMPLETE && !it.actionPayload.isNullOrBlank() }
-                .associate { it.actionPayload!! to effectiveTarget.resolve(it.actionPayload!!).toString() }
-                .filter { Files.exists(Paths.get(it.value)) }
-                .mapValues { AppFileHelper.sha256(Paths.get(it.value)) }
-            if (fileMap.isNotEmpty()) AppFileHelper.treeDigest(fileMap) else request.requestId
-        }.getOrNull() ?: request.requestId
-
-        return WaveExecutionResult(
-            requestId = request.requestId,
-            success = success,
-            completedAtoms = completed,
-            failedAtoms = failed,
-            blockedAtoms = blocked,
-            message = message,
-            evidencePaths = evidencePaths,
-            gitCommit = gitCommit,
-            treeSha256 = treeSha256
-        )
     }
 
     private fun enforceTerritoryDisjointness(nodes: List<DagNode>): Boolean {

@@ -41,7 +41,7 @@ class DagExecutionService(
     private val territoryService: TerritoryGrantService = TerritoryGrantService(TerritoryService(TerritoryStore(repoRoot))),
     private val partitionManager: PartitionClusterManager = PartitionClusterManager(),
     private val completionGate: VerifiedCompletionGate = VerifiedCompletionGate(repoRoot = repoRoot),
-    private val contractSynthesizer: WaveNodeSynthesizer = WaveNodeSynthesizer(repoRoot),
+    private val contractSynthesizer: WaveNodeSynthesizer = WaveNodeSynthesizer(),
     private val dagStore: DagStore = DagStore(repoRoot),
     private val onboarding: ProviderOnboardingService = ProviderOnboardingService(),
     private val dopamineListener: AutomaticDopamineExecutionListener = AutomaticDopamineExecutionListener()

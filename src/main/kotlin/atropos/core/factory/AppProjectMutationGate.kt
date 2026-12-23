@@ -65,7 +65,8 @@ class AppProjectMutationGate(
         return current ?: error("app project mutation has no existing repository ancestor")
     }
 
-    private companion object {
+    internal companion object {
+        /** The policy and territory of [repoRoot] itself, not of wherever this process was started. */
         fun localAgency(repoRoot: Path): BoundedAgencyGate {
             val root = repoRoot.toAbsolutePath().normalize()
             val director = DirectorService(DirectorStore(root), root)

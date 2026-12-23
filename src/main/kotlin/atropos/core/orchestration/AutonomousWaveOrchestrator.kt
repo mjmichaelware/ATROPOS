@@ -14,6 +14,8 @@ import atropos.core.factory.FactoryAcceptanceFreeze
 import atropos.core.factory.FactoryObligationLoop
 import atropos.core.factory.FactoryTerminationBudget
 import atropos.core.factory.FactoryProgressGuard
+import atropos.core.factory.FactoryRepairRouter
+import atropos.core.factory.ProjectLanguage
 import atropos.core.factory.TargetPlatform
 import atropos.core.memory.LocalMemoryStore
 import atropos.core.ops.VercelDeploymentDriver
@@ -28,6 +30,7 @@ import atropos.core.territory.TerritoryStore
 import atropos.core.verification.VerifiedCompletionGate
 import atropos.core.worktree.IsolatedWorktreeService
 import atropos.core.AtroposRepoRootLocator
+import atropos.core.AtroposConfig
 import atropos.core.ProviderFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -36,8 +39,8 @@ import java.time.Instant
 /**
  * Autonomous wave executor that drives the factory DAG through typed waves.
  *
- * Replaces the old template-driven generation pipeline. All synthesis originates
- * from the Wave-0 WaveNodeSynthesizer; no static templates remain.
+ * Every step is planned and carried out by the Wave-0 WaveNodeSynthesizer. What a file says comes
+ * from the connected providers; without one the step fails.
  */
 class AutonomousWaveOrchestrator(
     private val repoRoot: Path,
@@ -52,7 +55,9 @@ class AutonomousWaveOrchestrator(
     private val memoryStore: LocalMemoryStore,
     private val onboarding: ProviderOnboardingService,
     private val agencyGate: BoundedAgencyGate,
-    private val contractSynthesizer: WaveNodeSynthesizer
+    private val contractSynthesizer: WaveNodeSynthesizer,
+    /** Who repairs a failed step. The same providers that write the files, unless told otherwise. */
+    private val cascade: ProviderCascadeRouter = ProviderWaveModel.cascadeFor(AtroposConfig.load())
 ) {
     private val researchOrchestrator: atropos.core.research.ResearchOrchestrator =
         atropos.core.research.ResearchOrchestrator(atropos.core.research.SoftFailResearchStack(memoryStore))
@@ -78,11 +83,14 @@ class AutonomousWaveOrchestrator(
     companion object {
         val PYTHON_ENV: Map<String, String> = mapOf("PYTHONPATH" to ".")
 
-        fun createDefault(repoRoot: Path): AutonomousWaveOrchestrator {
+        fun createDefault(
+            repoRoot: Path,
+            cascade: ProviderCascadeRouter = ProviderWaveModel.cascadeFor(AtroposConfig.load())
+        ): AutonomousWaveOrchestrator {
             val dagStore = DagStore(repoRoot)
             val worktreeService = IsolatedWorktreeService(repoRoot)
             val territoryService = TerritoryGrantService(TerritoryService(TerritoryStore(repoRoot)))
-            val completionGate = VerifiedCompletionGate()
+            val completionGate = VerifiedCompletionGate(repoRoot = repoRoot)
             val progressGuard = FactoryProgressGuard(dagStore)
             val agentQueue = AgentQueueService()
             val agentJobStore = AgentJobStore(repoRoot)
@@ -92,7 +100,7 @@ class AutonomousWaveOrchestrator(
                 policyEngine = ExecutionPolicyEngine(repoRoot),
                 territory = territoryService
             )
-            val contractSynthesizer = WaveNodeSynthesizer(repoRoot)
+            val contractSynthesizer = WaveNodeSynthesizer(ProviderWaveModel(cascade))
             val executionService = DagExecutionService(
                 repoRoot = repoRoot,
                 worktreeService = worktreeService,
@@ -112,7 +120,8 @@ class AutonomousWaveOrchestrator(
                 memoryStore = memoryStore,
                 onboarding = onboarding,
                 agencyGate = agencyGate,
-                contractSynthesizer = contractSynthesizer
+                contractSynthesizer = contractSynthesizer,
+                cascade = cascade
             )
         }
     }
@@ -141,7 +150,7 @@ class AutonomousWaveOrchestrator(
             policyEngine = ExecutionPolicyEngine(AtroposRepoRootLocator.resolve()),
             territory = TerritoryGrantService(TerritoryService(TerritoryStore(AtroposRepoRootLocator.resolve())))
         ),
-        contractSynthesizer = WaveNodeSynthesizer(AtroposRepoRootLocator.resolve())
+        contractSynthesizer = WaveNodeSynthesizer()
     )
 
     fun executeOrchestration(
@@ -225,6 +234,8 @@ class AutonomousWaveOrchestrator(
         )
     }
 
+    private fun repairRouter() = FactoryRepairRouter(repoRoot, dagStore, memoryStore, cascade)
+
     /**
      * Execute a wave request through the full autonomous cycle.
      */
@@ -287,24 +298,21 @@ class AutonomousWaveOrchestrator(
             waveBatchCoordinator.executeWaveBatch(readyNodes, request, freeze)
         }
 
-        val repairRouter = atropos.core.factory.FactoryRepairRouter(
-            repoRoot = repoRoot,
-            dagStore = dagStore,
-            memoryStore = memoryStore
-        )
+        val repairRouter = repairRouter()
+        val language = ProjectLanguage.layoutFor(ProjectLanguage.detect(request.projectSpec.prompt))
 
         val loopResult = obligationLoop.executeUntilSettled(
             dagId = createdDag.id,
             freeze = freeze,
             repairHandler = { dagId: String, failedNode: DagNode, errorLog: String, attempt: Int ->
-                repairRouter.repair(dagId, failedNode, errorLog, attempt, request.targetDirectory)
+                repairRouter.repair(dagId, failedNode, errorLog, attempt, request.targetDirectory, language)
             },
             executeWave = executeWave
         )
 
         val finalDag = dagStore.readDag(createdDag.id)
         val result = if (finalDag != null) {
-            waveBatchCoordinator.collectResults(finalDag, loopResult, request)
+            WaveOutcome.of(finalDag, loopResult, request)
         } else {
             WaveExecutionResult(
                 requestId = requestId,
@@ -370,22 +378,23 @@ class AutonomousWaveOrchestrator(
                 gitCommit = null,
                 treeSha256 = null
             )
+        // The loop stops at a failed step, so without this a resumed run would end where it left off.
+        dag.nodes.filter { it.state == DagNodeState.FAILED }.forEach {
+            dagStore.writeNode(it.copy(state = DagNodeState.READY, result = null, failureReason = null, updatedAt = Instant.now()))
+        }
 
         val obligationLoop = FactoryObligationLoop(dagStore, FactoryTerminationBudget(
             maxExecutionWaves = request.budget.maxExecutionWaves
         ))
 
-        val repairRouter = atropos.core.factory.FactoryRepairRouter(
-            repoRoot = repoRoot,
-            dagStore = dagStore,
-            memoryStore = memoryStore
-        )
+        val repairRouter = repairRouter()
+        val language = ProjectLanguage.layoutFor(ProjectLanguage.detect(request.projectSpec.prompt))
 
         val loopResult = obligationLoop.executeUntilSettled(
             dagId = dagId,
             freeze = freeze,
             repairHandler = { dId: String, failedNode: DagNode, errorLog: String, attempt: Int ->
-                repairRouter.repair(dId, failedNode, errorLog, attempt, request.targetDirectory)
+                repairRouter.repair(dId, failedNode, errorLog, attempt, request.targetDirectory, language)
             },
             executeWave = { readyNodes ->
                 waveBatchCoordinator.executeWaveBatch(readyNodes, request, freeze)
@@ -394,7 +403,7 @@ class AutonomousWaveOrchestrator(
 
         val finalDag = dagStore.readDag(dagId)
         val result = if (finalDag != null) {
-            waveBatchCoordinator.collectResults(finalDag, loopResult, request)
+            WaveOutcome.of(finalDag, loopResult, request)
         } else {
             WaveExecutionResult(
                 requestId = requestId,

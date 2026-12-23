@@ -7,7 +7,6 @@ import atropos.core.AtroposConfig
 import atropos.core.memory.LocalMemoryStore
 import atropos.core.orchestration.AutonomousWaveOrchestrator
 import atropos.core.orchestration.WaveExecutionRequest
-import atropos.core.orchestration.WaveExecutionResult
 import atropos.core.paid.EmergencyPaidGate
 import atropos.core.project.ProjectRegistry
 import atropos.core.planning.InternalPlanningGraphService
@@ -16,7 +15,6 @@ import atropos.core.journal.EventJournalService
 import atropos.core.factory.FactoryLiveRepairAction
 import atropos.core.provider.ProviderOnboardingService
 import java.nio.file.Path
-import java.time.Instant
 
 /**
  * AppFactoryRouter rewritten for autonomous wave execution.
@@ -73,10 +71,8 @@ class AppFactoryRouter(
     }
 
     private val mutationGate = AppProjectMutationGate(repoRoot)
-    private val behaviorGuard = AppGeneratedBehaviorGuard()
     private val hierarchyGate = FactoryHierarchyGate()
-    private val appGitHelper = AppGitHelper()
-    private val verificationHelper = AppVerificationHelper(repoRoot, atropos.core.policy.BoundedAgencyGate())
+    private val delivery = FactoryDelivery(AppVerificationHelper(repoRoot, AppProjectMutationGate.localAgency(repoRoot)))
 
     fun planWave(prompt: String): WaveExecutionRequest {
         atropos.core.provider.ModelDiscoveryEngine.ensureDiscovered()
@@ -90,7 +86,7 @@ class AppFactoryRouter(
                 sourceCoordinate = "AppFactoryRouter",
                 capabilities = listOf("plan", "synthesize", "verify")
             )
-        }
+        }.onFailure { atropos.core.thinking.Thinking.step("hierarchy", "no manager took this run on: ${it.message}") }
         val lineage = FactoryLineageFactory.prepare(
             repoRoot,
             factoryPlan.id,
@@ -107,116 +103,28 @@ class AppFactoryRouter(
         return WaveExecutionRequest.fromFactoryPlan(factoryPlan, lineage, targetDir)
     }
 
+    /** Writes, checks and commits the project. Whatever refuses along the way ends the run with its reason. */
     fun runLocal(prompt: String): FactoryPlan {
-        atropos.core.provider.ModelDiscoveryEngine.ensureDiscovered()
         val request = planWave(prompt)
-        runCatching { mutationGate.requireAllowed(repoRoot, request.targetDirectory) }
+        mutationGate.requireAllowed(repoRoot, request.targetDirectory)
         val result = orchestrator.execute(request)
-
-        if (!result.success) {
-            throw IllegalStateException(
-                "Wave execution failed: ${result.message}. " +
+        check(result.success) {
+            "Wave execution failed: ${result.message}. " +
                 "Completed: ${result.completedAtoms.joinToString(", ")}. " +
                 "Failed: ${result.failedAtoms.joinToString(", ")}. " +
                 "Blocked: ${result.blockedAtoms.joinToString(", ")}"
-            )
         }
-
-        val gitHead = runCatching {
-            appGitHelper.runGit(request.targetDirectory, atropos.core.worktree.GitWorktreeOperation.REV_PARSE_HEAD)
-        }.getOrNull()?.trim() ?: (result.gitCommit ?: "HEAD")
-
-        val filesMap = mutableMapOf<String, String>()
-        if (java.nio.file.Files.exists(request.targetDirectory)) {
-            java.nio.file.Files.walk(request.targetDirectory).use { paths ->
-                paths.filter { path ->
-                    java.nio.file.Files.isRegularFile(path) && isSourceTextFile(request.targetDirectory, path)
-                }.forEach { file ->
-                    val rel = request.targetDirectory.relativize(file).toString().replace('\\', '/')
-                    val content = runCatching {
-                        java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8)
-                    }.getOrElse {
-                        runCatching {
-                            String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.ISO_8859_1)
-                        }.getOrNull()
-                    }
-                    if (content != null) {
-                        filesMap[rel] = content
-                    }
-                }
-            }
-        }
-        runCatching {
-            behaviorGuard.requireRealBehavior(request.projectSpec, filesMap)
-        }
-        runCatching {
-            verificationHelper.runVerify(request.targetDirectory)
-        }
-
-        val factoryPlan = plan(prompt)
-        val generatedProject = GeneratedAppProject(
-            path = request.targetDirectory.toString(),
-            spec = request.projectSpec,
-            files = result.completedAtoms,
-            evidencePath = result.evidencePaths.firstOrNull() ?: request.targetDirectory.resolve(".atropos/evidence/app-manifest.txt").toString(),
-            commitId = gitHead,
-            branch = AppProjectGenerator.branchName(request.projectSpec, request.requestId),
-            treeSha256 = result.treeSha256 ?: "",
-            exportPath = request.targetDirectory.toString(),
-            planningDagId = "dag-${request.requestId}",
-            plannedAtomIds = result.completedAtoms
-        )
-
-        val evidenceManifest = EvidenceManifest(
-            projectPath = request.targetDirectory.toString(),
-            commitId = gitHead.take(40).padEnd(40, '0'),
-            branch = AppProjectGenerator.branchName(request.projectSpec, request.requestId),
-            files = result.completedAtoms.ifEmpty { listOf("README.md") },
-            verification = "PASSED",
-            exportPath = request.targetDirectory.toString(),
-            treeSha256 = (result.treeSha256 ?: request.requestId).take(64).padEnd(64, '0'),
-            planningDagId = "dag-${request.requestId}",
-            plannedAtomIds = result.completedAtoms,
-            promptSha256 = request.lineage.promptSha256?.take(64)?.padEnd(64, '0')
-        )
-        runCatching {
-            val hashes = evidenceManifest.files.associateWith { f ->
-                val p = request.targetDirectory.resolve(f)
-                if (java.nio.file.Files.exists(p)) AppFileHelper.sha256(p) else "0".repeat(64)
-            }
-            evidenceManifest.requireComplete(hashes)
-        }
-
-        return factoryPlan.copy(
+        return plan(prompt).copy(
             id = request.requestId,
-            generatedProject = generatedProject,
+            generatedProject = delivery.deliver(request, result),
             planningDagId = "dag-${request.requestId}",
             plannedAtomIds = result.completedAtoms,
             promptFingerprint = request.lineage.promptFingerprint,
             promptSha256 = request.lineage.promptSha256,
             promptSpans = request.lineage.promptSpans,
-            terminationReason = "wave execution completed: ${result.completedAtoms.size} atoms verified"
+            terminationReason = "wave execution completed: ${result.completedAtoms.size} atoms passed the project's own check; " +
+                "no independent audit has run"
         )
-    }
-
-    /**
-     * Execute a wave request synchronously through the autonomous orchestrator.
-     * Throws if the orchestrator fails — no local fallback.
-     */
-    fun runLocalWave(prompt: String): Path {
-        val request = planWave(prompt)
-        val result = orchestrator.execute(request)
-
-        if (!result.success) {
-            throw IllegalStateException(
-                "Wave execution failed: ${result.message}. " +
-                "Completed: ${result.completedAtoms.joinToString(", ")}. " +
-                "Failed: ${result.failedAtoms.joinToString(", ")}. " +
-                "Blocked: ${result.blockedAtoms.joinToString(", ")}"
-            )
-        }
-
-        return request.targetDirectory
     }
 
     fun resume(runId: String): FactoryResumeContext {
@@ -253,19 +161,12 @@ class AppFactoryRouter(
     }
 
     private fun resolveTargetDirectoryForRun(runId: String): Path {
-        val appsDir = repoRoot.resolve("apps")
-        if (java.nio.file.Files.isDirectory(appsDir)) {
-            val matchedApp = appsDir.toFile().listFiles()?.firstOrNull { app ->
-                app.isDirectory && app.resolve(".atropos/staging").exists()
-            }
-            if (matchedApp != null) return matchedApp.toPath()
-        }
         val genDir = repoRoot.resolve(".atropos/generated-projects")
         if (java.nio.file.Files.isDirectory(genDir)) {
-            val matched = genDir.toFile().listFiles()?.firstOrNull { it.isDirectory && it.name.contains(runId.take(8)) }
+            val matched = genDir.toFile().listFiles()?.firstOrNull { it.isDirectory && it.name.endsWith("-$runId") }
             if (matched != null) return matched.toPath()
         }
-        return repoRoot
+        error("factory run '$runId' has no project under .atropos/generated-projects")
     }
 
     fun runClarified(projectId: String, answers: List<Boolean>): FactoryPlan {

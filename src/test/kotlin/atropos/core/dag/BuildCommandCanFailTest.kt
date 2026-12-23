@@ -131,7 +131,7 @@ class BuildCommandCanFailTest {
                 ),
                 targetDirectory = broken
             )
-            val verify = WaveNodeSynthesizer(broken).synthesize(request).nodes.filter { it.action == DagNodeAction.VERIFY }
+            val verify = WaveNodeSynthesizer().synthesize(request).nodes.filter { it.action == DagNodeAction.VERIFY }
             assertTrue(verify.isNotEmpty(), "$language plans no verification")
             verify.forEach { assertNotEquals(0, run(broken, listOf("/bin/sh", "-c", it.actionPayload.orEmpty())), "$language: ${it.actionPayload}") }
         }

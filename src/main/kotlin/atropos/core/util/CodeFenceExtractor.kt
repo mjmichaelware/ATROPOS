@@ -26,5 +26,21 @@ object CodeFenceExtractor {
         return trimmed
     }
 
+    /**
+     * The one file an answer consists of, character for character, or null when there is none or it
+     * was cut off. Unlike [cleanCodeFences] it leaves a fence inside the file alone.
+     */
+    fun wholeFile(raw: String): String? {
+        val lines = raw.lines()
+        val fences = lines.indices.filter { lines[it].startsWith("```") }
+        val text = when (fences.size) {
+            0 -> raw
+            1 -> return null
+            2 -> lines.subList(fences[0] + 1, fences[1]).joinToString("\n")
+            else -> cleanCodeFences(raw)
+        }
+        return if (text.isBlank()) null else text.trimEnd() + "\n"
+    }
+
     fun extractSourceCode(raw: String): String = CodeBlockExtractor.extract(raw)
 }

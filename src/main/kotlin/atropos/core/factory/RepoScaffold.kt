@@ -197,7 +197,17 @@ data class ProjectLanguageLayout(
     val ignore: String,
     val commentPrefix: String
 ) {
+    /** The files a project needs before any of its code exists, by path. */
+    fun foundation(packageName: String): Map<String, String> =
+        (manifests + mapOf("verify.sh" to verify, ".gitignore" to "$ignore.atropos/\n"))
+            .mapValues { it.value.replace("\${PACKAGE}", packageName) }
+
     companion object {
+        /** Runs [command], shows its output, and fails unless [proof] shows that a test really ran. */
+        private fun tested(command: String, proof: String): String =
+            "out=$($command 2>&1) || { printf '%s\\n' \"\$out\" >&2; exit 1; }\nprintf '%s\\n' \"\$out\"\n" +
+                "printf '%s\\n' \"\$out\" | grep -Eq '$proof' || { printf '%s\\n' 'no test ran' >&2; exit 1; }\n"
+
         fun layoutFor(language: ProjectLanguage): ProjectLanguageLayout = forLanguage(language)
 
         fun forLanguage(language: ProjectLanguage): ProjectLanguageLayout = when (language) {
@@ -245,7 +255,10 @@ data class ProjectLanguageLayout(
                 ),
                 verify = "#!/usr/bin/env sh\nset -eu\ncommand -v python3 >/dev/null 2>&1 || " +
                     "{ printf '%s\\n' 'python3 is required' >&2; exit 1; }\n" +
-                    "python3 -m pytest tests -q\nprintf '%s\\n' APP_FACTORY_VERIFY_OK\n",
+                    "# Tests are unittest.TestCase classes, so they run with and without pytest.\n" +
+                    "if python3 -c 'import pytest' >/dev/null 2>&1; then\npython3 -m pytest tests -q\nelse\n" +
+                    tested("python3 -m unittest discover -s tests", "Ran [1-9]") + "fi\n" +
+                    "printf '%s\\n' APP_FACTORY_VERIFY_OK\n",
                 ignore = "__pycache__/\n*.pyc\n.venv/\n.pytest_cache/\ndist/\n",
                 commentPrefix = "#"
             )
@@ -256,13 +269,15 @@ data class ProjectLanguageLayout(
                 manifests = mapOf(
                     "package.json" to
                         "{\n  \"name\": \"\${PACKAGE}\",\n  \"version\": \"0.1.0\",\n  \"type\": \"module\",\n" +
-                        "  \"scripts\": { \"test\": \"node --test\" }\n}\n",
+                        "  \"scripts\": { \"test\": \"sh verify.sh\" }\n}\n",
                     "tsconfig.json" to
                         "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"ES2022\",\n" +
                         "    \"strict\": true,\n    \"outDir\": \"dist\"\n  },\n  \"include\": [\"src\"]\n}\n"
                 ),
                 verify = "#!/usr/bin/env sh\nset -eu\ncommand -v node >/dev/null 2>&1 || " +
-                    "{ printf '%s\\n' 'node is required' >&2; exit 1; }\nnpm test\n" +
+                    "{ printf '%s\\n' 'node is required' >&2; exit 1; }\n" +
+                    "# Node runs the .ts files as they are, so an import names the .ts file: './main.ts'.\n" +
+                    tested("node --test src/*.test.ts", "pass [1-9]") +
                     "printf '%s\\n' APP_FACTORY_VERIFY_OK\n",
                 ignore = "node_modules/\ndist/\n*.log\n",
                 commentPrefix = "//"
@@ -273,7 +288,8 @@ data class ProjectLanguageLayout(
                 testPathPrefix = ".",
                 manifests = mapOf("go.mod" to "module \${PACKAGE}\n\ngo 1.22\n"),
                 verify = "#!/usr/bin/env sh\nset -eu\ncommand -v go >/dev/null 2>&1 || " +
-                    "{ printf '%s\\n' 'go is required' >&2; exit 1; }\ngo test ./...\n" +
+                    "{ printf '%s\\n' 'go is required' >&2; exit 1; }\n" +
+                    tested("go test -v ./...", "^--- PASS") +
                     "printf '%s\\n' APP_FACTORY_VERIFY_OK\n",
                 ignore = "bin/\n*.exe\n",
                 commentPrefix = "//"
@@ -286,7 +302,8 @@ data class ProjectLanguageLayout(
                     "Cargo.toml" to "[package]\nname = \"\${PACKAGE}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
                 ),
                 verify = "#!/usr/bin/env sh\nset -eu\ncommand -v cargo >/dev/null 2>&1 || " +
-                    "{ printf '%s\\n' 'cargo is required' >&2; exit 1; }\ncargo test\n" +
+                    "{ printf '%s\\n' 'cargo is required' >&2; exit 1; }\n" +
+                    tested("cargo test", "^test .* ok$") +
                     "printf '%s\\n' APP_FACTORY_VERIFY_OK\n",
                 ignore = "target/\n",
                 commentPrefix = "//"
@@ -297,7 +314,7 @@ data class ProjectLanguageLayout(
                 testPathPrefix = "",
                 manifests = emptyMap(),
                 verify = "#!/usr/bin/env sh\nset -eu\nprintf '%s\\n' 'ATROPOS has no scaffold for ${language.displayName}; " +
-                    "add this project\\'s own build and test commands here.' >&2\nexit 1\n",
+                    "put the build and test commands of this project here.' >&2\nexit 1\n",
                 ignore = "*.log\n",
                 commentPrefix = "#"
             )

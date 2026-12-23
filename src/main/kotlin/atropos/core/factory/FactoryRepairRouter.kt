@@ -88,7 +88,8 @@ class FactoryRepairRouter(
         failedNode: DagNode,
         errorLog: String,
         attempt: Int,
-        targetDir: Path = repoRoot
+        targetDir: Path = repoRoot,
+        language: ProjectLanguage? = null
     ): RepairAtomResult {
         val repairAtom = RepairAtom.spawn(failedNode, errorLog, attempt)
         val dagDir = repoRoot.resolve(".atropos/dag/execution/definitions").resolve(dagId)
@@ -136,7 +137,7 @@ class FactoryRepairRouter(
         val repairBudget = ProviderTokenBudgeter.calculateRepairBudget(targetFileLines)
         Thinking.detail("repair", "Calculated repair token budget for ${sliced.targetFile}: $repairBudget tokens")
 
-        val detectedProjectLanguage = when {
+        val detectedProjectLanguage = language ?: when {
             Files.exists(targetDir.resolve("package.json")) || Files.exists(targetDir.resolve("tsconfig.json")) -> ProjectLanguage.TYPESCRIPT
             Files.exists(targetDir.resolve("build.gradle.kts")) || Files.exists(targetDir.resolve("pom.xml")) -> ProjectLanguage.KOTLIN
             Files.exists(targetDir.resolve("pyproject.toml")) -> ProjectLanguage.PYTHON

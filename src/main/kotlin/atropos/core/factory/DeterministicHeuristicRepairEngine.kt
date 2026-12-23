@@ -5,6 +5,7 @@ import atropos.core.dag.DagNode
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
@@ -42,6 +43,16 @@ object DeterministicHeuristicRepairEngine {
         failedNode: DagNode,
         errorLog: String
     ): HeuristicRepairOutcome {
+        val outcome = repairInPlace(targetDir, failedNode, errorLog)
+        if (outcome.repaired) bringHome(targetDir, failedNode)
+        return outcome
+    }
+
+    private fun repairInPlace(
+        targetDir: Path,
+        failedNode: DagNode,
+        errorLog: String
+    ): HeuristicRepairOutcome {
         if (!Files.isDirectory(targetDir)) {
             return HeuristicRepairOutcome(false, null, emptyList())
         }
@@ -65,38 +76,11 @@ object DeterministicHeuristicRepairEngine {
         return HeuristicRepairOutcome(false, null, emptyList())
     }
 
+    /** The project under repair and the copies of it that its own steps ran in. Never another project. */
     private fun resolveSearchDirectories(targetDir: Path, failedNode: DagNode): List<Path> {
-        val dirs = LinkedHashSet<Path>()
-        dirs.add(targetDir)
-
-        val localStaging = targetDir.resolve(".atropos/staging")
-        if (Files.isDirectory(localStaging)) {
-            val nodeStaging = localStaging.resolve(failedNode.id)
-            if (Files.isDirectory(nodeStaging)) dirs.add(nodeStaging)
-            localStaging.toFile().listFiles()?.filter { it.isDirectory }?.forEach { dirs.add(it.toPath()) }
-        }
-
-        var curr: Path? = targetDir.toAbsolutePath().normalize()
-        for (i in 0..4) {
-            if (curr == null) break
-            val parentStaging = curr.resolve(".atropos/staging")
-            if (Files.isDirectory(parentStaging)) {
-                val nodeStaging = parentStaging.resolve(failedNode.id)
-                if (Files.isDirectory(nodeStaging)) dirs.add(nodeStaging)
-                parentStaging.toFile().listFiles()?.filter { it.isDirectory }?.forEach { dirs.add(it.toPath()) }
-            }
-            val appsDir = curr.resolve("apps")
-            if (Files.isDirectory(appsDir)) {
-                appsDir.toFile().listFiles()?.filter { it.isDirectory }?.forEach { app ->
-                    dirs.add(app.toPath())
-                    val appStaging = app.toPath().resolve(".atropos/staging").resolve(failedNode.id)
-                    if (Files.isDirectory(appStaging)) dirs.add(appStaging)
-                }
-            }
-            curr = curr.parent
-        }
-
-        return dirs.filter { Files.isDirectory(it) }
+        val staging = targetDir.resolve(".atropos/staging")
+        val copies = staging.toFile().listFiles()?.filter { it.isDirectory }?.map { it.toPath() }.orEmpty()
+        return (listOf(targetDir, staging.resolve(failedNode.id)) + copies).filter { Files.isDirectory(it) }.distinct()
     }
 
     private fun collectPythonFiles(searchDirs: List<Path>): List<Path> {
@@ -113,27 +97,20 @@ object DeterministicHeuristicRepairEngine {
         }.distinct()
     }
 
-    private fun resolveExecutionDirectory(targetDir: Path, failedNode: DagNode): Path {
-        val stagingNode = targetDir.resolve(".atropos/staging").resolve(failedNode.id)
-        if (Files.isDirectory(stagingNode)) return stagingNode
+    private fun resolveExecutionDirectory(targetDir: Path, failedNode: DagNode): Path =
+        targetDir.resolve(".atropos/staging").resolve(failedNode.id).takeIf { Files.isDirectory(it) } ?: targetDir
 
-        var curr: Path? = targetDir.toAbsolutePath().normalize()
-        for (i in 0..4) {
-            if (curr == null) break
-            val candidate = curr.resolve(".atropos/staging").resolve(failedNode.id)
-            if (Files.isDirectory(candidate)) return candidate
-            curr = curr.parent
+    /**
+     * Brings a repair proven in the failed step's copy back to the project. The next check starts
+     * from the project, so a repair left in the copy would be lost.
+     */
+    private fun bringHome(targetDir: Path, failedNode: DagNode) {
+        val copy = targetDir.resolve(".atropos/staging").resolve(failedNode.id)
+        GeneratedTree.files(copy).filter { it.endsWith(".py") }.forEach { path ->
+            val target = targetDir.resolve(path)
+            target.parent?.let { Files.createDirectories(it) }
+            Files.copy(copy.resolve(path), target, StandardCopyOption.REPLACE_EXISTING)
         }
-
-        val appsDir = targetDir.resolve("apps")
-        if (Files.isDirectory(appsDir)) {
-            appsDir.toFile().listFiles()?.filter { it.isDirectory }?.forEach { app ->
-                val appStaging = app.toPath().resolve(".atropos/staging").resolve(failedNode.id)
-                if (Files.isDirectory(appStaging)) return appStaging
-            }
-        }
-
-        return targetDir
     }
 
     private fun repairMissingInitPy(targetDir: Path, failedNode: DagNode): HeuristicRepairOutcome {
