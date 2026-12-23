@@ -5,6 +5,8 @@ import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -158,6 +160,86 @@ class IsolatedWorktreeServiceTest {
         assertTrue(result.message.contains("verification command refused"), result.message)
         assertTrue(!Files.exists(marker))
         assertTrue(!service.readWorktree(record.id)!!.verified)
+    }
+
+    @Test
+    fun verifyAndMerge_brings_back_exactly_what_was_changed() {
+        val root = Files.createTempDirectory("atropos-worktree-merge-")
+        initializeGitRepo(root)
+        git(root, "config", "diff.noprefix", "true")
+        git(root, "config", "color.ui", "always")
+        val (service, record) = copyOf(root)
+        val picture = byteArrayOf(0, 1, 2, 10, 13, -1)
+        Files.writeString(record.worktreePath.resolve("src/Seed.kt"), "const val SEED = false\n")
+        Files.writeString(record.worktreePath.resolve("src/two words.kt"), "const val WORDS = 2\n")
+        Files.write(record.worktreePath.resolve("src/picture.bin"), picture)
+        git(record.worktreePath, "add", "-N", ".")
+
+        val merged = service.verifyAndMerge(record.id)
+
+        assertTrue(merged.ok, merged.message)
+        assertEquals("const val SEED = false\n", Files.readString(root.resolve("src/Seed.kt")))
+        assertEquals("const val WORDS = 2\n", Files.readString(root.resolve("src/two words.kt")))
+        assertContentEquals(picture, Files.readAllBytes(root.resolve("src/picture.bin")))
+    }
+
+    @Test
+    fun verifyAndMerge_refuses_any_file_outside_the_territory_whatever_its_name() {
+        for (name in listOf("plain.kt", "two words.kt", "quo\"ted.kt")) {
+            val root = Files.createTempDirectory("atropos-worktree-outside-")
+            initializeGitRepo(root)
+            val (service, record) = copyOf(root)
+            Files.writeString(record.worktreePath.resolve(name), "const val OUT = 1\n")
+            git(record.worktreePath, "add", "-N", ".")
+
+            val merged = service.verifyAndMerge(record.id)
+
+            assertFalse(merged.ok, name)
+            assertTrue(merged.message.contains("territory violation"), merged.message)
+            assertFalse(Files.exists(root.resolve(name)), name)
+        }
+    }
+
+    @Test
+    fun verifyAndMerge_refuses_to_take_a_file_from_outside_by_renaming_it() {
+        val root = Files.createTempDirectory("atropos-worktree-rename-")
+        initializeGitRepo(root)
+        Files.writeString(root.resolve("Keep.kt"), "const val KEEP = true\nconst val WHY = 1\n")
+        git(root, "add", "Keep.kt")
+        git(root, "commit", "-m", "keep")
+        val (service, record) = copyOf(root)
+        git(record.worktreePath, "mv", "Keep.kt", "src/Taken.kt")
+
+        val merged = service.verifyAndMerge(record.id)
+
+        assertFalse(merged.ok, merged.message)
+        assertTrue(merged.message.contains("Keep.kt"), merged.message)
+        assertTrue(Files.exists(root.resolve("Keep.kt")))
+        assertFalse(Files.exists(root.resolve("src/Taken.kt")))
+    }
+
+    @Test
+    fun verifyAndMerge_refuses_a_patch_that_was_cut_off_or_cannot_be_read() {
+        val changes = mapOf("long.txt" to "x\n".repeat(30_000).toByteArray(), "latin.txt" to byteArrayOf(-28, 10))
+        for ((name, content) in changes) {
+            val root = Files.createTempDirectory("atropos-worktree-unreadable-")
+            initializeGitRepo(root)
+            val (service, record) = copyOf(root)
+            Files.write(record.worktreePath.resolve("src").resolve(name), content)
+            git(record.worktreePath, "add", "-N", ".")
+
+            val merged = service.verifyAndMerge(record.id)
+
+            assertFalse(merged.ok, name)
+            assertFalse(Files.exists(root.resolve("src").resolve(name)), name)
+        }
+    }
+
+    private fun copyOf(root: java.nio.file.Path): Pair<IsolatedWorktreeService, WorktreeRecord> {
+        val memory = LocalMemoryStore(root.resolve(".atropos/memory").toFile(), env = emptyMap())
+        val service = IsolatedWorktreeService(root, memoryStore = memory)
+        val created = service.createWorktree("job-merge", listOf("src"))
+        return service to (created.record ?: error(created.message))
     }
 
     private fun initializeGitRepo(repoRoot: java.nio.file.Path) {

@@ -1,5 +1,6 @@
 package atropos.core.worktree
 
+import atropos.core.territory.TerritoryEnforcer
 import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -105,5 +106,27 @@ class WorktreePatchPathsTest {
             WorktreePatchPaths.firstUnsafe(listOf("src/Ok.kt", "../escape.kt", "src/Also.kt"))
         )
         assertNull(WorktreePatchPaths.firstUnsafe(listOf("src/Ok.kt", "docs/README.md")))
+    }
+
+    @Test
+    fun `a rename lists the file that disappears`() {
+        val diff = """
+            diff --git a/Keep.kt b/src/Taken.kt
+            similarity index 100%
+            rename from Keep.kt
+            rename to src/Taken.kt
+        """.trimIndent()
+
+        assertEquals(setOf("src/Taken.kt", "Keep.kt"), WorktreePatchPaths.extract(diff).toSet())
+    }
+
+    @Test
+    fun `a quoted name stays on the list and fits no territory`() {
+        val diff = "diff --git \"a/src/quo\\\"ted.kt\" \"b/src/quo\\\"ted.kt\"\nnew file mode 100644\n"
+
+        val paths = WorktreePatchPaths.extract(diff)
+
+        assertEquals(1, paths.size)
+        assertEquals(paths.single(), TerritoryEnforcer(listOf("src")).firstOutside(paths))
     }
 }
