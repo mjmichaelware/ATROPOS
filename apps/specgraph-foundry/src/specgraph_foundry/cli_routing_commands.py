@@ -35,7 +35,7 @@ def handle(
                 args.project_id
             )
         )
-        return 0
+        return True
 
     if args.command == "configure-provider":
         try:
@@ -80,7 +80,7 @@ def handle(
                 enabled=not args.disabled,
             )
         )
-        return 0
+        return True
 
     if args.command == "provider-health":
         output(
@@ -96,7 +96,7 @@ def handle(
                 ),
             )
         )
-        return 0
+        return True
 
     if args.command == "configure-renderer":
         try:
@@ -140,7 +140,7 @@ def handle(
                 enabled=not args.disabled,
             )
         )
-        return 0
+        return True
 
     if args.command == "select-renderer":
         output(
@@ -151,7 +151,7 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
 
     if args.command == "unlock-paid-route":
         output(
@@ -168,7 +168,7 @@ def handle(
                 ),
             )
         )
-        return 0
+        return True
 
     if args.command == "route-capability":
         output(
@@ -180,7 +180,7 @@ def handle(
                 ),
             )
         )
-        return 0
+        return True
 
     if args.command == "route-decision":
         output(
@@ -188,9 +188,7 @@ def handle(
                 args.decision_id
             )
         )
-        return 0
-
-    return False
+        return True
 
     if args.command == "set-routing-policy":
         output(
@@ -207,7 +205,7 @@ def handle(
                 ),
             )
         )
-        return 0
+        return True
     if args.command == "list-renderers":
         output(
             {
@@ -216,9 +214,7 @@ def handle(
                 )
             }
         )
-        return 0
-
-    return False
+        return True
     if args.command == "list-providers":
         output(
             {
@@ -227,9 +223,9 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
 
-
+    return False
 
 
 def register(commands, settings) -> None:

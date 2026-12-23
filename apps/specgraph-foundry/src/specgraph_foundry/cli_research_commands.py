@@ -38,9 +38,7 @@ def handle(
                 )
             }
         )
-        return 0
-
-    return False
+        return True
 
     if args.command == "claim-research":
         output(
@@ -52,14 +50,14 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
     if args.command == "research-task":
         output(
             research.get_task(
                 args.task_id
             )
         )
-        return 0
+        return True
     if args.command == "complete-research":
         output(
             research.complete_task(
@@ -71,7 +69,7 @@ def handle(
                 evidence_ids=args.evidence_ids,
             )
         )
-        return 0
+        return True
     if args.command == "fail-research":
         output(
             research.fail_task(
@@ -81,7 +79,7 @@ def handle(
                 retryable=not args.terminal,
             )
         )
-        return 0
+        return True
     if args.command == "add-evidence":
         output(
             research.add_evidence(
@@ -95,7 +93,7 @@ def handle(
                 reliability=args.reliability,
             )
         )
-        return 0
+        return True
     if args.command == "research-heartbeat":
         output(
             research.heartbeat(
@@ -104,16 +102,16 @@ def handle(
                 args.lease_seconds,
             )
         )
-        return 0
+        return True
     if args.command == "gap-matrix":
         output(
             research.gap_matrix(
                 args.project_id
             )
         )
-        return 0
+        return True
 
-
+    return False
 
 
 def register(commands, settings) -> None:

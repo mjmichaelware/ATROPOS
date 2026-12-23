@@ -39,7 +39,7 @@ def handle(
                 chunk_bytes=args.chunk_bytes,
             )
         )
-        return 0
+        return True
 
     if args.command == "document":
         output(
@@ -50,7 +50,7 @@ def handle(
                 ),
             )
         )
-        return 0
+        return True
 
     if args.command == "verify-document":
         output(
@@ -58,7 +58,7 @@ def handle(
                 args.document_id
             )
         )
-        return 0
+        return True
 
     if args.command == "list-atoms":
         output(
@@ -68,13 +68,11 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
 
     if args.command == "atom":
         output(atoms.get_atom(args.atom_id))
-        return 0
-
-    return False
+        return True
 
     if args.command == "extract-document":
         output(
@@ -82,9 +80,9 @@ def handle(
                 args.document_id
             )
         )
-        return 0
+        return True
 
-
+    return False
 
 
 def register(commands, settings) -> None:

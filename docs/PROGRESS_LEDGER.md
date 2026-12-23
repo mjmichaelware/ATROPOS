@@ -809,3 +809,13 @@ After every coherent batch:
 - Why the delta is justified: CI green on a1a708e8 and e98a8783 (anti-fake gate, Factory CI, test compile, changed tests with ShamDetectorTest and SingleRewardOwnerTest executed).
 - New overall estimate: unchanged.
 - Fingerprints: a1a708e8, e98a8783.
+
+### 2026-12-23T00:00:00Z · Agent: Claude Code · Batch: SpecGraph Foundry starts again
+- Paths touched: `apps/specgraph-foundry/` (13 files damaged by 8cd85ef7 on 2026-10-20 restored; `scripts/rollback.sh` executable bit restored; `cli.py` −158 L; seven `cli_*_commands.py`; `cli_demo_command.py` new); `tests/test_cli_dispatch.py` new; `.github/workflows/foundry-tests.yml` new.
+- Atoms / phases affected: Phase 19 (App Factory) prerequisite; SD12-AF-01 supporting gate.
+- Predicate moved: the Foundry CLI starts and can take a document from ingest to plan. Before this, 12 Python files did not parse, 23 commands were unreachable, and every command also ran a demo and exited 0. CI now parses every tracked Python file and runs the Foundry suite.
+- % delta: unchanged. This restores lost behaviour; it does not close a phase gate.
+- Why the delta is justified: red first, run 51252885223 failed on 89b3c88c with the check alone; the suite passes with the fix (439 tests).
+- Known and not fixed here: atom extraction still over-counts (SD12 yields 361 atoms for 36 charters).
+- New overall estimate: unchanged.
+- Fingerprints: 89b3c88c (check), this commit (fix).

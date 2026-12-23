@@ -42,7 +42,7 @@ def handle(
                 export_id=args.export_id,
             )
         )
-        return 0
+        return True
 
     if args.command == "execution-run":
         output(
@@ -50,7 +50,7 @@ def handle(
                 args.run_id
             )
         )
-        return 0
+        return True
 
     if args.command == "execution-heartbeat":
         output(
@@ -64,9 +64,7 @@ def handle(
                 ),
             )
         )
-        return 0
-
-    return False
+        return True
 
     if args.command == "list-execution-runs":
         output(
@@ -76,7 +74,7 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
     if args.command == "submit-execution-receipt":
         try:
             evidence = json.loads(
@@ -107,14 +105,14 @@ def handle(
                 evidence=evidence,
             )
         )
-        return 0
+        return True
     if args.command == "verify-execution-run":
         output(
             execution.verify_run(
                 args.run_id
             )
         )
-        return 0
+        return True
     if args.command == "claim-execution-node":
         output(
             {
@@ -130,9 +128,9 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
 
-
+    return False
 
 
 def register(commands, settings) -> None:

@@ -35,7 +35,7 @@ def handle(
                 args.plan_id
             )
         )
-        return 0
+        return True
 
     if args.command == "verify-plan":
         output(
@@ -43,9 +43,7 @@ def handle(
                 args.plan_id
             )
         )
-        return 0
-
-    return False
+        return True
 
     if args.command == "synthesize-plan":
         output(
@@ -56,7 +54,7 @@ def handle(
                 ),
             )
         )
-        return 0
+        return True
     if args.command == "list-plans":
         output(
             {
@@ -65,7 +63,7 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
     if args.command == "add-relation":
         output(
             planning.add_relation(
@@ -78,7 +76,7 @@ def handle(
                 inferred=args.inferred,
             )
         )
-        return 0
+        return True
     if args.command == "bind-integration":
         try:
             config = json.loads(
@@ -103,7 +101,7 @@ def handle(
                 enabled=not args.disabled,
             )
         )
-        return 0
+        return True
     if args.command == "list-bindings":
         output(
             {
@@ -112,7 +110,7 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
     if args.command == "list-relations":
         output(
             {
@@ -121,9 +119,9 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
 
-
+    return False
 
 
 def register(commands, settings) -> None:

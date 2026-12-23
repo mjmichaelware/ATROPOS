@@ -37,7 +37,7 @@ def handle(
                 args.output_root,
             )
         )
-        return 0
+        return True
 
     if args.command == "verify-export":
         output(
@@ -45,9 +45,7 @@ def handle(
                 args.export_id
             )
         )
-        return 0
-
-    return False
+        return True
 
     if args.command == "list-exports":
         output(
@@ -57,16 +55,16 @@ def handle(
                 )
             }
         )
-        return 0
+        return True
     if args.command == "export-record":
         output(
             exports.get_export(
                 args.export_id
             )
         )
-        return 0
+        return True
 
-
+    return False
 
 
 def register(commands, settings) -> None:

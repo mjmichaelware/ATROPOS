@@ -33,22 +33,22 @@ def handle(
     """Runs the command if this group owns it. Returns whether it did."""
     if args.command == "init":
         output(database.health())
-        return 0
+        return True
 
     if args.command == "doctor":
         output(inspect())
-        return 0
+        return True
 
     if args.command == "serve":
         Api(database).serve(
             args.host,
             args.port,
         )
-        return 0
+        return True
 
     if args.command == "list-projects":
         output({"items": projects.list()})
-        return 0
+        return True
 
     if args.command == "create-project":
         output(
@@ -58,10 +58,9 @@ def handle(
                 args.description,
             )
         )
-        return 0
+        return True
 
-
-
+    return False
 
 
 def register(commands, settings) -> None:
@@ -94,7 +93,6 @@ def register(commands, settings) -> None:
     for name in (
         "init",
         "doctor",
-        "demo",
         "list-projects",
     ):
         commands.add_parser(name)
