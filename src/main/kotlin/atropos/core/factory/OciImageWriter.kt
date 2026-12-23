@@ -19,7 +19,7 @@ data class OciImage(val directory: Path, val digest: String)
 class OciImageWriter(private val architecture: String = machineArchitecture()) {
     fun write(built: Path, output: Path, imageName: String): OciImage {
         require(NAME.matches(imageName)) { "not an image name: $imageName" }
-        val files = DeployableFiles.of(built)
+        val files = DeployableFiles.built(built)
         check(files.isNotEmpty()) { "$built holds nothing to pack" }
         val blobs = Files.createDirectories(output.resolve("blobs/sha256"))
         val layer = blob(blobs) { target ->

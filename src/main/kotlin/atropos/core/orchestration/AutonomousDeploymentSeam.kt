@@ -10,6 +10,7 @@ import atropos.core.factory.DeploymentService
 import atropos.core.factory.TargetPlatform
 import atropos.core.memory.LocalMemoryStore
 import atropos.core.ops.CloudDeploySanitizer
+import atropos.core.ops.DeployableFiles
 import atropos.core.ops.NetlifyDeploymentDriver
 import atropos.core.ops.VercelDeploymentDriver
 import atropos.core.policy.ActionActor
@@ -24,6 +25,9 @@ import java.nio.file.Path
  * SD7-T4-010: Uniform non-mock delivery seam abstracting hosting behind a single contract.
  */
 interface CloudDeploymentAdapter {
+    /** The files [deploy] will publish, by their public path. They are checked for secrets first. */
+    fun filesToPublish(targetDir: Path): Map<String, Path> = DeployableFiles.built(targetDir)
+
     fun deploy(targetDir: Path, domain: String): CloudDeploymentResult
 }
 
@@ -78,8 +82,8 @@ class AutonomousDeploymentSeam(
             )
         }
 
-        if (!CloudDeploySanitizer.sanitizeBeforeUpload(targetDir)) {
-            return CloudDeploymentResult(false, null, null, "deployment rejected: a file to publish holds a secret")
+        CloudDeploySanitizer.leakIn(adapter.filesToPublish(targetDir))?.let { leak ->
+            return CloudDeploymentResult(false, null, null, "deployment rejected: $leak")
         }
 
         val result = adapter.deploy(targetDir, domain)
@@ -95,7 +99,7 @@ class AutonomousDeploymentSeam(
                 success = false,
                 productionUrl = result.productionUrl,
                 httpStatusCode = result.httpStatusCode,
-                diagnostic = "deployment rejected: post-deployment HTTP 200 assertion failed (${result.httpStatusCode})"
+                diagnostic = "deployment rejected: ${result.diagnostic ?: "no answer from the service"}"
             )
         }
         return result

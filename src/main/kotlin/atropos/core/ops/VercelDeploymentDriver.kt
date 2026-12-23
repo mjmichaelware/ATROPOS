@@ -34,15 +34,17 @@ class VercelDeploymentDriver(
         HEADER_VERCEL_DIGEST to sha1(fileBytes)
     )
 
+    /** Vercel builds the project itself, so it gets the sources. */
+    override fun filesToPublish(targetDir: Path): Map<String, Path> = DeployableFiles.source(targetDir)
+
     override fun deploy(targetDir: Path, domain: String): CloudDeploymentResult {
         if (apiToken.isBlank()) return DeploymentWatch.refused("VERCEL_TOKEN is not set")
         val project = projectName(domain) ?: return DeploymentWatch.refused("'$domain' gives no Vercel project name")
-        val files = DeployableFiles.of(targetDir)
-        if (files.isEmpty()) return DeploymentWatch.refused("$targetDir holds nothing to publish")
         return try {
-            publish(project, files)
+            val files = filesToPublish(targetDir)
+            if (files.isEmpty()) DeploymentWatch.refused("$targetDir holds nothing to publish") else publish(project, files)
         } catch (failure: Exception) {
-            DeploymentWatch.refused("Vercel could not be reached: ${failure.message ?: failure.javaClass.simpleName}")
+            DeploymentWatch.refused("the Vercel deployment stopped: ${failure.message ?: failure.javaClass.simpleName}")
         }
     }
 

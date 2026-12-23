@@ -31,7 +31,7 @@ class NetlifyDeploymentDriver(
     override fun deploy(targetDir: Path, domain: String): CloudDeploymentResult {
         if (apiToken.isBlank()) return DeploymentWatch.refused("NETLIFY_TOKEN is not set")
         if (!SITE.matches(siteId)) return DeploymentWatch.refused("NETLIFY_SITE_ID is not set to a site")
-        val files = DeployableFiles.of(targetDir)
+        val files = filesToPublish(targetDir)
         if (files.isEmpty()) return DeploymentWatch.refused("$targetDir holds nothing to publish")
         return try {
             val created = http.post("$apiBase/api/v1/sites/$siteId/deploys", apiToken, "application/zip", zip(files))
@@ -44,7 +44,7 @@ class NetlifyDeploymentDriver(
                 http.get("$apiBase/api/v1/deploys/$id", apiToken).json().optString("state")
             }
         } catch (failure: Exception) {
-            DeploymentWatch.refused("Netlify could not be reached: ${failure.message ?: failure.javaClass.simpleName}")
+            DeploymentWatch.refused("the Netlify deployment stopped: ${failure.message ?: failure.javaClass.simpleName}")
         }
     }
 

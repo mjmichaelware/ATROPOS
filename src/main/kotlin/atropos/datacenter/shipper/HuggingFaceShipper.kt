@@ -54,7 +54,7 @@ class HuggingFaceShipper(
             }
 
             // Also append batch payload to canonical telemetry.jsonl
-            val currentTelemetry = fetchCurrentFile(resolvedKey, "telemetry/telemetry.jsonl")
+            val currentTelemetry = fetchCurrentFile(resolvedKey, "telemetry/telemetry.jsonl") ?: return false
             val updatedTelemetry = if (currentTelemetry.isNotBlank()) {
                 currentTelemetry.trimEnd() + "\n" + payloadBuilder.toString().trim() + "\n"
             } else {
@@ -100,7 +100,8 @@ class HuggingFaceShipper(
         }
     }
 
-    private fun fetchCurrentFile(token: String, path: String): String {
+    /** Empty when the file does not exist yet; null when it could not be read and must not be replaced. */
+    private fun fetchCurrentFile(token: String, path: String): String? {
         return try {
             val uri = URI.create("https://huggingface.co/datasets/$repoId/raw/main/$path")
             val req = HttpRequest.newBuilder(uri)
@@ -108,9 +109,13 @@ class HuggingFaceShipper(
                 .GET()
                 .build()
             val res = client.send(req, HttpResponse.BodyHandlers.ofString())
-            if (res.statusCode() in 200..299) res.body() else ""
+            when (res.statusCode()) {
+                in 200..299 -> res.body()
+                404 -> ""
+                else -> null
+            }
         } catch (_: Exception) {
-            ""
+            null
         }
     }
 }
