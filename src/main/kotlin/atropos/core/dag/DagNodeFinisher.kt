@@ -3,6 +3,7 @@ package atropos.core.dag
 import atropos.core.planning.ExecutionEvidence
 import atropos.core.planning.NodeResult
 import atropos.core.planning.PlanningGraphPlugin
+import atropos.core.planning.StepEvidenceLog
 
 class DagNodeFinisher(
     private val planningGraph: PlanningGraphPlugin
@@ -12,7 +13,7 @@ class DagNodeFinisher(
             node.id,
             ExecutionEvidence(
                 nodeId = node.id,
-                kind = if (result.success) "completion" else "failure",
+                kind = if (result.success) StepEvidenceLog.COMPLETION else StepEvidenceLog.FAILURE,
                 detail = result.message,
                 relatedPaths = relatedPaths
             )

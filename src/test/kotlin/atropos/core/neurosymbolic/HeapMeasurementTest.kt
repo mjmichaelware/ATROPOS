@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 @Charter(
     id = "CH-heap-measurement-01",
-    guards = ["SD7-T-152", "SD12-AF-02"],
+    guards = ["SD12-AF-02"],
     statement = "If the heap is reported as clean, then every number behind that report must have been measured.",
     hit = "A complete clean measurement passes; a leak, too few warm-ups or a missing number does not.",
     miss = "An empty dump passes because missing numbers are filled in with good ones.",

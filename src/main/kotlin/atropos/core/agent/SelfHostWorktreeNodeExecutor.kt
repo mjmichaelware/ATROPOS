@@ -5,6 +5,8 @@ import atropos.core.dag.DagNodeAction
 import atropos.core.dag.DagNodeExecutionResult
 import atropos.core.dag.DagNodeState
 import atropos.core.dag.DagStore
+import atropos.core.planning.ExecutionEvidence
+import atropos.core.planning.StepEvidenceLog
 import atropos.core.policy.ActionActor
 import atropos.core.policy.ActionProposal
 import atropos.core.policy.BoundedAgencyGate
@@ -34,6 +36,8 @@ class SelfHostWorktreeNodeExecutor(
     private val mutationVerificationGate: SelfHostMutationVerificationGate =
         SelfHostMutationVerificationGate(repoRoot)
 ) {
+    private val stepEvidence = StepEvidenceLog(repoRoot)
+
     fun canExecute(node: DagNode): Boolean =
         node.action == DagNodeAction.CREATE_FILE || node.action == DagNodeAction.EDIT_FILE
 
@@ -103,7 +107,14 @@ class SelfHostWorktreeNodeExecutor(
                 ?: return fail(running, "self-host mutation diff unavailable before merge")
             val merged = worktreeService.verifyAndMerge(worktree.id, "git diff --check")
             if (!merged.ok) return fail(node, merged.message)
-            when (val verdict = mutationVerificationGate.verifyMerged(node, mergedDiff)) {
+            val outcome = "worktree=${worktree.id} merged=true path=${mutation.path} sha256=${hasher.sha256(repoRoot.resolve(mutation.path)) ?: "missing"}"
+            val finishedAt = java.time.Instant.now()
+            stepEvidence.append(
+                node.id,
+                ExecutionEvidence(node.id, StepEvidenceLog.COMPLETION, outcome, listOf(mutation.path.toString()))
+            )
+            // The gate judges the step as it is after the work: with its outcome, not as it was planned.
+            when (val verdict = mutationVerificationGate.verifyMerged(node.copy(result = outcome, finishedAt = finishedAt), mergedDiff)) {
                 is SelfHostMutationVerdict.Accepted -> Unit
                 is SelfHostMutationVerdict.Rejected -> return fail(
                     running,
@@ -117,9 +128,9 @@ class SelfHostWorktreeNodeExecutor(
                     claimOwner = null,
                     claimToken = null,
                     claimExpiresAt = null,
-                    result = "worktree=${worktree.id} merged=true path=${mutation.path} sha256=${hasher.sha256(repoRoot.resolve(mutation.path)) ?: "missing"}",
+                    result = outcome,
                     lastMessage = merged.message,
-                    finishedAt = java.time.Instant.now()
+                    finishedAt = finishedAt
                 )
             )
             DagNodeExecutionResult(
@@ -135,6 +146,7 @@ class SelfHostWorktreeNodeExecutor(
     }
 
     private fun fail(node: DagNode, reason: String): DagNodeExecutionResult {
+        stepEvidence.append(node.id, ExecutionEvidence(node.id, StepEvidenceLog.FAILURE, reason))
         val failed = dagStore.writeNode(
             node.copy(
                 state = DagNodeState.FAILED,

@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.certificate
 
+import atropos.core.neurosymbolic.ZeroEntropyProofCertificateValidator
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
+import org.json.JSONObject
 
 data class ZeroEntropyCertificate(
     val specHash: String,
@@ -16,85 +17,95 @@ data class ZeroEntropyCertificate(
     val h0PromptLineageHash: String,
     val confidenceHash: String,
     val rootCommitHash: String
-)
+) {
+    fun hashOf(claim: CertificateClaim): String = when (claim) {
+        CertificateClaim.SPEC -> specHash
+        CertificateClaim.NEGATIVE_SPEC -> negativeSpecHash
+        CertificateClaim.SMT_PROOFS -> smtProofsHash
+        CertificateClaim.TLA_CHECK -> tlaCheckHash
+        CertificateClaim.MUTATION_SCORE -> mutationScoreHash
+        CertificateClaim.CHAOS_RECEIPT -> chaosReceiptHash
+        CertificateClaim.TOOLCHAIN -> toolchainHash
+        CertificateClaim.H0_PROMPT_LINEAGE -> h0PromptLineageHash
+        CertificateClaim.CONFIDENCE -> confidenceHash
+    }
+}
 
+/**
+ * SD7-R-094: writes a certificate together with the proofs it rests on, and checks such a bundle.
+ * The proofs travel with it, so anyone holding the folder can repeat the check.
+ */
 class ZeroEntropyCertificateEmitter {
-    fun emit(cert: ZeroEntropyCertificate, outputDir: Path): Path {
-        require(atropos.core.neurosymbolic.ZeroEntropyProofCertificateValidator.isValid(cert)) {
+
+    /** Writes the certificate, its proofs and the bundle; returns the certificate file. */
+    fun emit(release: VerifiedRelease, outputDir: Path): Path {
+        val certificate = release.certificate
+        require(ZeroEntropyProofCertificateValidator.isValid(certificate)) {
             "Zero entropy certificate failed formal validation"
         }
+        val proofs = Files.createDirectories(outputDir.resolve(EVIDENCE_DIRECTORY))
+        release.evidence.forEach { (claim, bytes) -> Files.write(proofs.resolve(claim.key), bytes) }
 
-        val canonicalJson = buildString {
-            append("{\n")
-            append("  \"specHash\": \"${cert.specHash}\",\n")
-            append("  \"negativeSpecHash\": \"${cert.negativeSpecHash}\",\n")
-            append("  \"smtProofsHash\": \"${cert.smtProofsHash}\",\n")
-            append("  \"tlaCheckHash\": \"${cert.tlaCheckHash}\",\n")
-            append("  \"mutationScoreHash\": \"${cert.mutationScoreHash}\",\n")
-            append("  \"chaosReceiptHash\": \"${cert.chaosReceiptHash}\",\n")
-            append("  \"toolchainHash\": \"${cert.toolchainHash}\",\n")
-            append("  \"h0PromptLineageHash\": \"${cert.h0PromptLineageHash}\",\n")
-            append("  \"confidenceHash\": \"${cert.confidenceHash}\",\n")
-            append("  \"rootCommitHash\": \"${cert.rootCommitHash}\"\n")
-            append("}\n")
-        }
-
-        Files.createDirectories(outputDir)
-        val certFile = outputDir.resolve("zero_entropy_proof.json")
-        Files.writeString(certFile, canonicalJson)
-
-        // SD7-R-094: Also emit proof bundle in outputDir for third-party validation
-        val merkleRoot = computeMerkleRoot(cert)
-        val bundleFile = outputDir.resolve("proof_bundle.json")
-        val bundleJson = """{
-  "proofSchema": "urn:atropos:proof-carrying-code:v1",
-  "merkleRoot": "$merkleRoot",
+        val lines = fields(certificate).joinToString(",\n") { (key, value) -> "  \"$key\": \"$value\"" }
+        val file = Files.writeString(outputDir.resolve(CERTIFICATE_FILE), "{\n$lines\n}\n")
+        Files.writeString(
+            outputDir.resolve(BUNDLE_FILE),
+            """{
+  "proofSchema": "urn:atropos:proof-carrying-code:v2",
+  "merkleRoot": "${computeMerkleRoot(certificate)}",
   "digestAlgorithm": "SHA-256",
-  "certificateFile": "${certFile.fileName}",
-  "thirdPartyValidation": {
-    "validatable": true,
-    "verifier": "atropos.core.certificate.ZeroEntropyCertificateEmitter"
-  }
-}"""
-        Files.writeString(bundleFile, bundleJson)
-
-        return certFile
+  "certificateFile": "$CERTIFICATE_FILE",
+  "evidenceDirectory": "$EVIDENCE_DIRECTORY"
+}
+"""
+        )
+        return file
     }
 
     /**
-     * SD7-R-094: Emit full proof-carrying code bundle supporting third-party validation.
-     */
-    fun emitProofCarryingBundle(cert: ZeroEntropyCertificate, outputDir: Path): Path {
-        emit(cert, outputDir)
-        return outputDir.resolve("proof_bundle.json")
-    }
-
-    /**
-     * SD7-R-094: Third-party validator for proof-carrying bundle.
+     * Repeats the whole check on a bundle: every proof is present, still records a pass, and hashes
+     * to the line of the certificate it stands for; and the root covers exactly those lines.
      */
     fun validateProofBundle(bundleFile: Path): Boolean {
-        if (!Files.isRegularFile(bundleFile)) return false
-        val content = Files.readString(bundleFile)
-        return content.contains("\"validatable\": true") && content.contains("\"merkleRoot\":")
+        val directory = bundleFile.toAbsolutePath().parent ?: return false
+        val root = json(bundleFile)?.optString("merkleRoot") ?: return false
+        val certificate = readCertificate(directory.resolve(CERTIFICATE_FILE)) ?: return false
+        if (!ZeroEntropyProofCertificateValidator.isValid(certificate)) return false
+        if (root != computeMerkleRoot(certificate)) return false
+        val proofs = runCatching {
+            CertificateEvidence.inDirectory(directory.resolve(EVIDENCE_DIRECTORY)).read()
+        }.getOrNull() ?: return false
+        return proofs.all { (claim, bytes) -> sha256(bytes) == certificate.hashOf(claim) }
     }
 
-    fun computeMerkleRoot(cert: ZeroEntropyCertificate): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val tuple = listOf(
-            cert.specHash,
-            cert.negativeSpecHash,
-            cert.smtProofsHash,
-            cert.tlaCheckHash,
-            cert.mutationScoreHash,
-            cert.chaosReceiptHash,
-            cert.toolchainHash,
-            cert.h0PromptLineageHash,
-            cert.confidenceHash,
-            cert.rootCommitHash
+    fun readCertificate(file: Path): ZeroEntropyCertificate? = json(file)?.let { source ->
+        ZeroEntropyCertificate(
+            specHash = source.optString("specHash"),
+            negativeSpecHash = source.optString("negativeSpecHash"),
+            smtProofsHash = source.optString("smtProofsHash"),
+            tlaCheckHash = source.optString("tlaCheckHash"),
+            mutationScoreHash = source.optString("mutationScoreHash"),
+            chaosReceiptHash = source.optString("chaosReceiptHash"),
+            toolchainHash = source.optString("toolchainHash"),
+            h0PromptLineageHash = source.optString("h0PromptLineageHash"),
+            confidenceHash = source.optString("confidenceHash"),
+            rootCommitHash = source.optString("rootCommitHash")
         )
-        for (item in tuple) {
-            digest.update(item.toByteArray(Charsets.UTF_8))
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    fun computeMerkleRoot(certificate: ZeroEntropyCertificate): String =
+        sha256(fields(certificate).joinToString("") { (key, value) -> "$key=$value\n" }.toByteArray(Charsets.UTF_8))
+
+    private fun fields(certificate: ZeroEntropyCertificate): List<Pair<String, String>> =
+        CertificateClaim.entries.map { it.key to certificate.hashOf(it) } +
+            ("rootCommitHash" to certificate.rootCommitHash)
+
+    private fun json(file: Path): JSONObject? =
+        if (!Files.isRegularFile(file)) null else runCatching { JSONObject(Files.readString(file)) }.getOrNull()
+
+    companion object {
+        const val CERTIFICATE_FILE = "zero_entropy_proof.json"
+        const val BUNDLE_FILE = "proof_bundle.json"
+        const val EVIDENCE_DIRECTORY = "evidence"
     }
 }

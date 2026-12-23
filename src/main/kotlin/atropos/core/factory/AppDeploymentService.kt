@@ -99,34 +99,21 @@ class DeploymentService {
     }
 
     /**
-     * SD7-T4-014: Emits Zero-Entropy Proof Certificate following verified live health-check.
+     * SD7-T4-014: writes the certificate for what was deployed. It covers one commit, so it is
+     * refused for a deployment that says it shipped another.
      */
     fun emitZeroEntropyProof(
         deployment: Deployment,
+        release: atropos.core.certificate.VerifiedRelease,
         outputDir: java.nio.file.Path,
         certEmitter: atropos.core.certificate.ZeroEntropyCertificateEmitter =
             atropos.core.certificate.ZeroEntropyCertificateEmitter()
     ): java.nio.file.Path {
-        val verifiedCommit = if ((deployment.gitCommitHash.length == 40 || deployment.gitCommitHash.length == 64) &&
-            deployment.gitCommitHash.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
-        ) {
-            deployment.gitCommitHash
-        } else {
-            "0".repeat(40)
+        val proved = release.certificate.rootCommitHash
+        check(deployment.gitCommitHash == proved) {
+            "no certificate: ${deployment.id} shipped ${deployment.gitCommitHash} but the proofs are for $proved"
         }
-        val cert = atropos.core.certificate.ZeroEntropyCertificate(
-            specHash = "spec-${deployment.id}",
-            negativeSpecHash = "neg-spec-${deployment.id}",
-            smtProofsHash = "smt-${deployment.id}",
-            tlaCheckHash = "tla-${deployment.id}",
-            mutationScoreHash = "mutation-${deployment.id}",
-            chaosReceiptHash = "chaos-${deployment.id}",
-            toolchainHash = "toolchain-${deployment.id}",
-            h0PromptLineageHash = "h0-${deployment.id}",
-            confidenceHash = "confidence-1.0",
-            rootCommitHash = verifiedCommit
-        )
-        return certEmitter.emit(cert, outputDir)
+        return certEmitter.emit(release, outputDir)
     }
 
     fun getActive(env: DeploymentEnvironment): Deployment? {
@@ -164,12 +151,9 @@ class AutonomousDeliveryEngine(
 
     fun emitZeroEntropyProof(
         deployment: Deployment,
-        outputDir: java.nio.file.Path,
-        certEmitter: atropos.core.certificate.ZeroEntropyCertificateEmitter =
-            atropos.core.certificate.ZeroEntropyCertificateEmitter()
-    ): java.nio.file.Path {
-        return service.emitZeroEntropyProof(deployment, outputDir, certEmitter)
-    }
+        release: atropos.core.certificate.VerifiedRelease,
+        outputDir: java.nio.file.Path
+    ): java.nio.file.Path = service.emitZeroEntropyProof(deployment, release, outputDir)
 }
 
 object DomainService {

@@ -11,7 +11,7 @@ data class MerkleLeaf(val relativePath: String, val sha256Hex: String, val sizeB
 
 data class MerkleTree(val rootHashHex: String, val leafCount: Int, val leaves: List<MerkleLeaf>)
 
-data class ZeroEntropyCertificate(
+data class ReproducibilityCertificate(
     val schemaVersion: String = "1.0",
     val rootHash: String,
     val sourceTreeHash: String,
@@ -70,7 +70,7 @@ class ReproducibilityCertificateEngine {
         repoRoot: Path,
         relativeFiles: List<String>,
         environmentVariables: Map<String, String>
-    ): ZeroEntropyCertificate {
+    ): ReproducibilityCertificate {
         atropos.core.thinking.Thinking.step("verify", "Generating bit-exact Merkle certificate")
         val leaves = relativeFiles.map { computeLeaf(repoRoot, repoRoot.resolve(it).normalize()) }
         val tree = buildMerkleTree(leaves)
@@ -82,7 +82,7 @@ class ReproducibilityCertificateEngine {
         val envHash = bytesToHex(sha256(envPayload.toByteArray(StandardCharsets.UTF_8)))
 
         atropos.core.thinking.Thinking.detail("verify", "Computed Merkle root: ${tree.rootHashHex.take(16)}... across ${tree.leafCount} leaves")
-        return ZeroEntropyCertificate(
+        return ReproducibilityCertificate(
             rootHash = tree.rootHashHex,
             sourceTreeHash = tree.rootHashHex,
             environmentHash = envHash,
@@ -91,8 +91,8 @@ class ReproducibilityCertificateEngine {
         )
     }
 
-    fun verifyCertificate(certificate: ZeroEntropyCertificate, repoRoot: Path): Boolean {
-        atropos.core.thinking.Thinking.step("verify", "Verifying ZeroEntropyCertificate against repo root")
+    fun verifyCertificate(certificate: ReproducibilityCertificate, repoRoot: Path): Boolean {
+        atropos.core.thinking.Thinking.step("verify", "Verifying ReproducibilityCertificate against repo root")
         val currentLeaves = certificate.leafManifest.map { leaf ->
             val file = repoRoot.resolve(leaf.relativePath).normalize()
             if (!Files.exists(file)) return false

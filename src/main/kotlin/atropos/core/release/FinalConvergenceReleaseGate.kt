@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.release
 
+import atropos.core.certificate.CheckedOutCommit
 import atropos.core.supremacy.MerkleLeaf
 import atropos.core.supremacy.ReproducibilityCertificateEngine
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,53 +33,37 @@ data class MasterReleaseCertificate(
 
 class FinalConvergenceReleaseGate(
     val repoRoot: Path,
-    val certificateEngine: ReproducibilityCertificateEngine = ReproducibilityCertificateEngine()
+    val certificateEngine: ReproducibilityCertificateEngine = ReproducibilityCertificateEngine(),
+    private val artifactPaths: Map<String, String> = RELEASE_ARTIFACTS,
+    private val commits: CheckedOutCommit = CheckedOutCommit()
 ) {
+    /** What is really on disk for each platform. A platform whose artifact was not built is absent. */
+    fun auditAllPlatformArtifacts(): List<PlatformArtifactDescriptor> =
+        artifactPaths.mapNotNull { (platform, relative) -> describe(platform, relative) }
 
-    private fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-
-    fun auditAllPlatformArtifacts(): List<PlatformArtifactDescriptor> {
-        val artifacts = mutableListOf<PlatformArtifactDescriptor>()
-
-        // 1. CLI JAR descriptor
-        val cliPath = "build/libs/atropos-cli.jar"
-        artifacts.add(
-            PlatformArtifactDescriptor(
-                platform = "CLI_JAR",
-                artifactPath = cliPath,
-                sha256Hex = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                sizeBytes = 18452000L
-            )
-        )
-
-        // 2. Vercel Web deployment descriptor
-        val webPath = "apps/web/.next"
-        artifacts.add(
-            PlatformArtifactDescriptor(
-                platform = "WEB_VERCEL",
-                artifactPath = webPath,
-                sha256Hex = "9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72",
-                sizeBytes = 24100000L
-            )
-        )
-
-        // 3. Android Release APK descriptor
-        val apkPath = "app/build/outputs/apk/release/atropos-engine.apk"
-        artifacts.add(
-            PlatformArtifactDescriptor(
-                platform = "ANDROID_APK",
-                artifactPath = apkPath,
-                sha256Hex = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
-                sizeBytes = 32180000L
-            )
-        )
-
-        return artifacts
+    private fun describe(platform: String, relative: String): PlatformArtifactDescriptor? {
+        val path = repoRoot.resolve(relative)
+        val files = when {
+            Files.isRegularFile(path) -> listOf(path)
+            Files.isDirectory(path) -> Files.walk(path).use { walk -> walk.filter { Files.isRegularFile(it) }.toList() }
+            else -> emptyList()
+        }
+        val leaves = files.map { certificateEngine.computeLeaf(repoRoot, it) }
+        val size = leaves.sumOf { it.sizeBytes }
+        if (size == 0L) return null
+        val hash = if (Files.isRegularFile(path)) leaves.single().sha256Hex else certificateEngine.buildMerkleTree(leaves).rootHashHex
+        return PlatformArtifactDescriptor(platform, relative, hash, size)
     }
 
+    /** Seals a release only when every platform was built and [commitSha] is the commit checked out here. */
     fun sealMasterRelease(version: String, commitSha: String): MasterReleaseCertificate {
         val artifacts = auditAllPlatformArtifacts()
+        val missing = artifactPaths.filterKeys { platform -> artifacts.none { it.platform == platform } }
+        check(missing.isEmpty()) {
+            "release not sealed, nothing built for: ${missing.entries.joinToString(", ") { "${it.key} (${it.value})" }}"
+        }
+        val commit = commits.of(repoRoot)
+        check(commitSha == commit) { "release not sealed: asked for $commitSha but $commit is checked out" }
         val leaves = artifacts.map {
             MerkleLeaf(
                 relativePath = it.artifactPath,
@@ -146,5 +130,14 @@ class FinalConvergenceReleaseGate(
 
         Files.writeString(manifestFile, root.toString(2), StandardCharsets.UTF_8)
         return manifestFile
+    }
+
+    companion object {
+        /** Where the build and the release workflow leave each platform's artifact. */
+        val RELEASE_ARTIFACTS = mapOf(
+            "CLI_JAR" to "build/libs/ATROPOS.jar",
+            "WEB_VERCEL" to "apps/web/.next",
+            "ANDROID_APK" to "build/apk/ATROPOS.apk"
+        )
     }
 }

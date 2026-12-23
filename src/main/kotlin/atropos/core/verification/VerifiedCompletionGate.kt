@@ -138,7 +138,9 @@ class VerifiedCompletionGate(
             return report
         }
         val oracle = MutationTestingOracle()
-        val runner = { evaluateNodeInternal(node).canComplete }
+        // Only the tests may catch a broken version. Asking the whole gate again let its other
+        // checks refuse every changed file, and each refusal counted as "caught by the tests".
+        val runner = { checks.checkFocusedTests(node).passed }
         val regression = candidateFiles.filter { Files.isRegularFile(it) }.firstNotNullOfOrNull { file ->
             val original = Files.readString(file)
             memory.recall(repoRoot.relativize(file).toString()).firstOrNull { defect ->
@@ -178,6 +180,19 @@ class VerifiedCompletionGate(
     fun evaluateFactory(input: FactoryCompletionInput): CompletionGateReport =
         factoryVerifier.evaluateFactory(input)
 
+
+    /** The same gate, judging the files of [worktree] instead of the project's own. */
+    fun forWorktree(worktree: Path): VerifiedCompletionGate = VerifiedCompletionGate(
+        config = config,
+        repoRoot = worktree,
+        dagStore = dagStore,
+        runService = runService,
+        memoryStore = memoryStore,
+        clock = clock,
+        gitRunner = gitRunner,
+        processRunner = processRunner,
+        redactionFilter = redactionFilter
+    )
 
     fun evaluateNodeInternal(node: DagNode): CompletionGateReport {
         val gates = mutableListOf<GateResult>()
@@ -282,18 +297,22 @@ class VerifiedCompletionGate(
         return falseCompletions
     }
 
-    fun emitZeroEntropyProof(cert: atropos.core.certificate.ZeroEntropyCertificate, outputDir: Path): Path {
-        return atropos.core.certificate.ZeroEntropyCertificateEmitter().emit(cert, outputDir)
+    fun emitZeroEntropyProof(release: atropos.core.certificate.VerifiedRelease, outputDir: Path): Path {
+        return atropos.core.certificate.ZeroEntropyCertificateEmitter().emit(release, outputDir)
     }
 
     /**
      * SD7-R-052: Zero-entropy constraint.
-     * Blocks Phase-100 until Zero-Entropy Proof Certificate emits and is formally valid.
+     * Blocks Phase-100 until a Zero-Entropy Proof Certificate exists whose proofs all still check
+     * out and which was issued for the commit that is checked out now.
      */
     fun isPhase100Admitted(proofFile: Path?): Boolean {
         if (proofFile == null || !java.nio.file.Files.isRegularFile(proofFile)) return false
-        val content = java.nio.file.Files.readString(proofFile)
-        return content.contains("specHash") && content.contains("smtProofsHash") && content.contains("confidenceHash")
+        val emitter = atropos.core.certificate.ZeroEntropyCertificateEmitter()
+        val bundle = proofFile.resolveSibling(atropos.core.certificate.ZeroEntropyCertificateEmitter.BUNDLE_FILE)
+        if (!emitter.validateProofBundle(bundle)) return false
+        val commit = runCatching { atropos.core.certificate.CheckedOutCommit().of(repoRoot) }.getOrNull()
+        return commit != null && emitter.readCertificate(proofFile)?.rootCommitHash == commit
     }
 }
 

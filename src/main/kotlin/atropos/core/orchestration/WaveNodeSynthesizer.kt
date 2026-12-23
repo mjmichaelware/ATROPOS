@@ -171,7 +171,9 @@ class WaveNodeSynthesizer(
         if (cascadeResult.queued || cascadeResult.paidApproval != null) {
             return SynthesisResult(false, "no eligible provider resolved: ${cascadeResult.queueReason ?: cascadeResult.response}")
         }
-        return SynthesisResult(true, "provider call dispatched: ${cascadeResult.providerName}")
+        if (cascadeResult.response.isBlank()) return SynthesisResult(false, "provider ${cascadeResult.providerName} answered nothing")
+        // The answer is the step's outcome. Reporting only that a call was made would throw it away.
+        return SynthesisResult(true, "provider ${cascadeResult.providerName} answered: ${cascadeResult.response.take(2_000)}")
     }
 
     private fun synthesizeCommand(node: DagNode, worktreeRoot: Path, request: WaveExecutionRequest): SynthesisResult {

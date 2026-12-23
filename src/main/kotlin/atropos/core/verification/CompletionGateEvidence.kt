@@ -1,6 +1,7 @@
 package atropos.core.verification
 
 import atropos.core.dag.DagNode
+import atropos.core.planning.StepEvidenceLog
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -9,15 +10,15 @@ class CompletionGateEvidence(
     private val repoRoot: Path,
     private val clock: () -> Instant
 ) {
+    /** Evidence is a record of this step, never a folder that would be there without it. */
     fun checkAcceptanceEvidence(node: DagNode): GateResult {
-        val evidenceDir = repoRoot.resolve("docs/bootstrap")
-        val hasBootstrapEvidence = Files.isDirectory(evidenceDir)
         val selfHostEvidence = selfHostEvidenceBundle(node)
-        val hasEvidence = hasBootstrapEvidence || selfHostEvidence != null
-        return GateResult(node.id, hasEvidence, "Acceptance Evidence", when {
-            hasBootstrapEvidence -> "evidence directory exists"
+        val problem = StepEvidenceLog(repoRoot).problem(node.id)
+        val passed = selfHostEvidence != null || problem == null
+        return GateResult(node.id, passed, "Acceptance Evidence", when {
             selfHostEvidence != null -> "self-host evidence bundle exists: $selfHostEvidence"
-            else -> "no evidence directory or self-host evidence bundle"
+            problem == null -> "the step's own record matches the files as they are now"
+            else -> "$problem, and there is no self-host evidence bundle"
         }, clock())
     }
 

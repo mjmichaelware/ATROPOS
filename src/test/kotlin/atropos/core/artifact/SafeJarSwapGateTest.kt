@@ -1,11 +1,20 @@
 package atropos.core.artifact
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-jar-swap-01",
+    guards = ["SD12-AF-02"],
+    statement = "If the running jar is replaced, then the replacement had passing evidence, the old jar is kept, and a receipt states exactly what was handed in.",
+    hit = "A verified candidate replaces the jar and leaves a backup and a receipt with both hashes.",
+    miss = "A jar is replaced without evidence, the old one is lost, or the receipt claims a check nobody supplied.",
+    reviewBy = "2027-06-23"
+)
 class SafeJarSwapGateTest {
     @Test
     fun refuses_to_promote_without_independent_verification_evidence() {

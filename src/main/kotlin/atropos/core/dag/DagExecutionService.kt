@@ -3,31 +3,36 @@ package atropos.core.dag
 
 import atropos.core.AtroposConfig
 import atropos.core.AtroposRepoRootLocator
-import atropos.core.planning.NodeResult
+import atropos.core.agent.AgentContextCollector
+import atropos.core.agent.AgentService
+import atropos.core.dopamine.AutomaticDopamineExecutionListener
+import atropos.core.memory.LocalMemoryStore
+import atropos.core.orchestration.WaveExecutionRequest
+import atropos.core.orchestration.WaveNodeSynthesizer
+import atropos.core.planning.ExecutionEvidence
+import atropos.core.planning.InternalPlanningGraphPlugin
 import atropos.core.planning.PartitionClusterManager
+import atropos.core.planning.StepEvidenceLog
+import atropos.core.policy.BoundedAgencyGate
+import atropos.core.policy.ExecutionPolicyEngine
+import atropos.core.provider.ProviderOnboardingService
+import atropos.core.provider.ProviderTruthService
 import atropos.core.territory.TerritoryGrantService
-import atropos.core.territory.GrantResult
 import atropos.core.territory.TerritoryService
 import atropos.core.territory.TerritoryStore
 import atropos.core.verification.VerifiedCompletionGate
 import atropos.core.worktree.IsolatedWorktreeService
-import atropos.core.worktree.WorktreeCreateResult
 import atropos.core.worktree.WorktreeRecord
-import atropos.core.worktree.WorktreeRollbackResult
-import atropos.core.policy.ActionActor
-import atropos.core.orchestration.WaveNodeSynthesizer
-import atropos.core.orchestration.SynthesisResult
 import java.nio.file.Path
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * DagExecutionService rewritten for wave-batch execution with isolated worktrees.
+ * Runs the steps of a graph.
  *
- * Every PROVIDER_CALL node allocates an ephemeral worktree via
- * IsolatedWorktreeService.createWorktree(). Territory disjointness is validated
- * before parallel execution. Stdout, stderr, exit code are captured into
- * ExecutionEvidence. Worktree is reverted on failure.
+ * One step goes through [DagNodeStepRunner], which stores its outcome. A whole graph is that,
+ * repeated for every step that becomes ready, each tried once. Nothing here reports a step as done
+ * because something was prepared for it: a command step is done when its command ran and ended well.
  */
 class DagExecutionService(
     private val config: AtroposConfig = AtroposConfig.load(),
@@ -35,260 +40,96 @@ class DagExecutionService(
     private val worktreeService: IsolatedWorktreeService = IsolatedWorktreeService(repoRoot),
     private val territoryService: TerritoryGrantService = TerritoryGrantService(TerritoryService(TerritoryStore(repoRoot))),
     private val partitionManager: PartitionClusterManager = PartitionClusterManager(),
-    private val completionGate: VerifiedCompletionGate = VerifiedCompletionGate(),
+    private val completionGate: VerifiedCompletionGate = VerifiedCompletionGate(repoRoot = repoRoot),
     private val contractSynthesizer: WaveNodeSynthesizer = WaveNodeSynthesizer(repoRoot),
     private val dagStore: DagStore = DagStore(repoRoot),
-    private val onboarding: atropos.core.provider.ProviderOnboardingService? = null,
-    private val dopamineListener: atropos.core.dopamine.AutomaticDopamineExecutionListener =
-        atropos.core.dopamine.AutomaticDopamineExecutionListener()
+    private val onboarding: ProviderOnboardingService = ProviderOnboardingService(),
+    private val dopamineListener: AutomaticDopamineExecutionListener = AutomaticDopamineExecutionListener()
 ) {
     private val activeWorktrees = ConcurrentHashMap<String, WorktreeRecord>()
-    private val checkEvaluator = DagNodeCheckEvaluator(
+    private val planningGraph = InternalPlanningGraphPlugin(repoRoot, dagStore)
+    private val agencyGate = BoundedAgencyGate(ExecutionPolicyEngine(repoRoot), territoryService)
+    private val providerTruth by lazy { ProviderTruthService(config, onboarding = onboarding) }
+    private val providerSteps by lazy {
+        DagProviderNodeExecutor(
+            repoRoot = repoRoot,
+            agentService = AgentService(config, collector = AgentContextCollector(repoRoot = repoRoot), onboarding = onboarding),
+            memoryStore = LocalMemoryStore(repoRoot.resolve(".atropos/memory").toFile()),
+            finisher = DagNodeFinisher(planningGraph),
+            providerTruth = providerTruth
+        )
+    }
+    private val commands = DagWorktreeCommandRunner(repoRoot, dagStore, worktreeService, agencyGate) { nodeId, record ->
+        if (record == null) activeWorktrees.remove(nodeId) else activeWorktrees[nodeId] = record
+    }
+    private val steps = DagNodeStepRunner(
         repoRoot = repoRoot,
-        agencyGate = atropos.core.policy.BoundedAgencyGate(),
-        territoryGrants = territoryService
-    )
-    private val finisher = DagNodeFinisher(object : atropos.core.planning.PlanningGraphPlugin {
-        override fun getReadyNodes(projectId: String, graphVersion: String) = emptyList<atropos.core.planning.ReadyNode>()
-        override fun claimNode(nodeId: String, executorId: String, territory: atropos.core.planning.Territory) =
-            atropos.core.planning.NodeClaim(true, nodeId, executorId, territory)
-        override fun submitEvidence(nodeId: String, evidence: atropos.core.planning.ExecutionEvidence) =
-            atropos.core.planning.EvidenceReceipt(nodeId, true)
-        override fun completeNode(nodeId: String, result: NodeResult) = Unit
-    })
-    private val fileMutationExecutor = DagNodeFileMutationExecutor(
         store = dagStore,
-        finisher = finisher,
-        normalizeCandidatePath = { repoRoot.resolve(it).normalize() },
-        territoryViolation = { _, _ -> null }
+        planningGraph = planningGraph,
+        territoryGrants = territoryService,
+        agencyGate = agencyGate,
+        commands = commands,
+        checks = DagNodeCheckEvaluator(repoRoot, agencyGate, territoryService),
+        providerSteps = { providerSteps },
+        selectedProvider = { providerTruth.snapshot().selectedProvider }
     )
 
-    /**
-     * Execute a batch of ready nodes as a wave with full worktree isolation.
-     */
-    fun executeWaveBatch(
-        dagId: String,
-        waveNodes: List<DagNode>,
-        request: atropos.core.orchestration.WaveExecutionRequest = createDummyRequest(dagId)
-    ): Map<String, DagNodeExecutionResult> {
-        val results = mutableMapOf<String, DagNodeExecutionResult>()
-
-        // Validate territory disjointness before any execution
-        val disjoint = enforceTerritoryDisjointness(waveNodes)
-        if (!disjoint) {
-            for (node in waveNodes) {
-                results[node.id] = DagNodeExecutionResult(
-                    nodeId = node.id,
-                    state = DagNodeState.BLOCKED,
-                    ok = false,
-                    message = "territory overlap detected in wave"
-                )
+    /** Runs one step, when it is ready, and stores its outcome. */
+    fun evaluateNode(dagId: String, nodeId: String): DagNodeExecutionResult {
+        val lock = dagStore.tryLock()
+            ?: return DagNodeExecutionResult(nodeId, DagNodeState.BLOCKED, false, "DAG lock held by another instance")
+        return lock.use {
+            val dag = dagStore.readDag(dagId)
+                ?: return@use DagNodeExecutionResult(nodeId, DagNodeState.FAILED, false, "DAG not found: $dagId")
+            val node = dag.findNode(nodeId)
+                ?: return@use DagNodeExecutionResult(nodeId, DagNodeState.FAILED, false, "node not found in DAG $dagId: $nodeId")
+            if (dag.findReadyNodes().none { it.id == nodeId }) {
+                return@use DagNodeExecutionResult(nodeId, node.state, false, "node is not ready: ${node.state}")
             }
-            return results
+            steps.run(node).also { dopamineListener.onDagNodeCompleted(node, it) }
         }
-
-        // Create isolated worktrees for all nodes in the wave
-        val worktreeRecords = mutableMapOf<String, WorktreeRecord>()
-        for (node in waveNodes) {
-            val worktreeResult = worktreeService.createWorktree(jobId = node.id, territory = node.territory)
-            if (!worktreeResult.ok || worktreeResult.record == null) {
-                // Rollback any already created worktrees
-                worktreeRecords.values.forEach { worktreeService.rollback(it.id) }
-                for (node in waveNodes) {
-                    results[node.id] = DagNodeExecutionResult(
-                        nodeId = node.id,
-                        state = DagNodeState.FAILED,
-                        ok = false,
-                        message = "worktree creation failed: ${worktreeResult.message}"
-                    )
-                }
-                return results
-            }
-            worktreeRecords[node.id] = worktreeResult.record!!
-            activeWorktrees[node.id] = worktreeResult.record!!
-        }
-
-        // Execute each node in its isolated worktree
-        for (node in waveNodes) {
-            val worktreeRecord = worktreeRecords[node.id]!!
-            val result = executeNodeInWorktree(node, worktreeRecord, request)
-            results[node.id] = result
-
-            // On failure, rollback this worktree immediately
-            if (!result.ok) {
-                worktreeService.rollback(worktreeRecord.id)
-            }
-        }
-
-        // Merge successful worktrees back to main repo
-        for (node in waveNodes) {
-            val result = results[node.id]!!
-            val worktreeRecord = worktreeRecords[node.id]!!
-            if (result.ok) {
-                val mergeResult = worktreeService.verifyAndMerge(worktreeRecord.id)
-                if (!mergeResult.ok) {
-                    results[node.id] = DagNodeExecutionResult(
-                        nodeId = node.id,
-                        state = DagNodeState.FAILED,
-                        ok = false,
-                        message = "verify and merge failed: ${mergeResult.message}"
-                    )
-                    worktreeService.rollback(worktreeRecord.id)
-                }
-            }
-        }
-
-        // Cleanup
-        for (worktreeRecord in worktreeRecords.values) {
-            activeWorktrees.remove(worktreeRecord.jobId)
-            // Worktree is removed by verifyAndMerge on success, or rollback on failure
-            // Explicit removal only for any stragglers
-            if (!(worktreeRecord.verified && worktreeRecord.mergedBack)) {
-                worktreeService.removeWorktree(worktreeRecord.id)
-            }
-        }
-
-        // Automatic Dopamine lifecycle trigger and trajectory persistence for every node in wave
-        for (node in waveNodes) {
-            val finalResult = results[node.id] ?: continue
-            dopamineListener.onDagNodeCompleted(node, finalResult)
-        }
-
-        return results
     }
 
-    fun evaluateDagBatched(dagId: String): DagExecutionResult {
-        val dag = DagStore(repoRoot).readDag(dagId)
-            ?: return DagExecutionResult(dagId, false, 0, 0, 0, "DAG not found: $dagId", emptyList())
-
-        val allResults = mutableListOf<DagNodeExecutionResult>()
-        var currentDag = dag
-
+    /** Runs every step that is or becomes ready. A step is tried once, so this always ends. */
+    fun evaluateDag(dagId: String): DagExecutionResult {
+        val results = linkedMapOf<String, DagNodeExecutionResult>()
         while (true) {
-            val readyNodes = currentDag.findReadyNodes()
-            if (readyNodes.isEmpty()) break
-
-            val waveClusters = partitionManager.partition(currentDag)
-            if (waveClusters.isEmpty()) break
-
-            for (cluster in waveClusters) {
-                val waveNodes = cluster.mapNotNull { id -> currentDag.findNode(id) }
-                if (waveNodes.isEmpty()) continue
-
-                val waveResults = executeWaveBatch(dagId, waveNodes)
-                allResults.addAll(waveResults.values)
-
-                currentDag = DagStore(repoRoot).readDag(dagId)
-                    ?: return DagExecutionResult(dagId, false, 0, 0, 0, "DAG vanished during evaluation", allResults)
-            }
+            val dag = dagStore.readDag(dagId)
+                ?: return DagExecutionResult(dagId, false, 0, 0, 0, "DAG not found: $dagId", results.values.toList())
+            val next = partitionManager.partition(dag).flatMap { it.nodeIds }.firstOrNull { it !in results }
+                ?: return summary(dag, results.values.toList())
+            results[next] = evaluateNode(dagId, next)
         }
+    }
 
-        val completed = allResults.count { it.state == DagNodeState.COMPLETE }
-        val failed = allResults.count { it.state == DagNodeState.FAILED }
-        val blocked = allResults.count { it.state == DagNodeState.BLOCKED }
-        val totalNodes = dag.nodes.size
-
+    private fun summary(dag: DagDefinition, results: List<DagNodeExecutionResult>): DagExecutionResult {
+        val count = dag.nodes.groupingBy { it.state }.eachCount()
+        val completed = count[DagNodeState.COMPLETE] ?: 0
+        val failed = count[DagNodeState.FAILED] ?: 0
+        val blocked = count[DagNodeState.BLOCKED] ?: 0
+        val settled = completed + (count[DagNodeState.NOT_APPLICABLE] ?: 0) + (count[DagNodeState.CANCELLED] ?: 0)
         return DagExecutionResult(
-            dagId = dagId,
-            ok = failed == 0 && blocked == 0 && completed == totalNodes,
+            dagId = dag.id,
+            ok = settled == dag.nodes.size && completed > 0,
             completedNodes = completed,
             failedNodes = failed,
             blockedNodes = blocked,
-            message = "DAG batched evaluation: $completed completed, $failed failed, $blocked blocked out of $totalNodes",
-            nodeResults = allResults
+            message = "DAG evaluated: $completed completed, $failed failed, $blocked blocked out of ${dag.nodes.size}",
+            nodeResults = results
         )
     }
 
-    private fun enforceTerritoryDisjointness(nodes: List<DagNode>): Boolean {
-        if (nodes.size <= 1) return true
-
-        val territories = nodes.map { it.territory.toSet() }
-        for (i in territories.indices) {
-            for (j in (i + 1) until territories.size) {
-                if (territories[i].intersect(territories[j]).isNotEmpty()) {
-                    return false
-                }
-            }
-        }
-        return true
-    }
-
-    private fun executeNodeInWorktree(node: DagNode, worktreeRecord: WorktreeRecord, request: atropos.core.orchestration.WaveExecutionRequest): DagNodeExecutionResult {
-        if (node.state != DagNodeState.READY && node.state != DagNodeState.PENDING) {
-            return DagNodeExecutionResult(node.id, node.state, false, "node already in state ${node.state}")
-        }
-
-        try {
-            when (node.action) {
-                DagNodeAction.POLICY_CHECK, DagNodeAction.SECRET_CHECK, DagNodeAction.TERRITORY_CHECK -> {
-                    val outcome = checkEvaluator.evaluate(node, ActionActor.HierarchyNode("dag-worker", "node-${node.id}"))
-                    if (!outcome.passed) {
-                        return DagNodeExecutionResult(node.id, DagNodeState.FAILED, false, outcome.detail)
-                    }
-                    return DagNodeExecutionResult(node.id, DagNodeState.COMPLETE, true, outcome.detail)
-                }
-                DagNodeAction.CREATE_FILE, DagNodeAction.EDIT_FILE -> {
-                    return fileMutationExecutor.execute(node, node)
-                }
-                else -> {
-                    // Dispatch to WaveNodeSynthesizer for actual synthesis
-                    val synthesisResult = contractSynthesizer.synthesizeNode(node, worktreeRecord.worktreePath, request)
-                    if (!synthesisResult.success) {
-                        return DagNodeExecutionResult(
-                            nodeId = node.id,
-                            state = DagNodeState.FAILED,
-                            ok = false,
-                            message = synthesisResult.message
-                        )
-                    }
-
-                    // Run completion gate verification
-                    val gateReport = completionGate.evaluateNode(node)
-                    if (!gateReport.canComplete) {
-                        return DagNodeExecutionResult(
-                            nodeId = node.id,
-                            state = DagNodeState.FAILED,
-                            ok = false,
-                            message = "completion gate failed: ${gateReport.message}"
-                        )
-                    }
-
-                    return DagNodeExecutionResult(
-                        nodeId = node.id,
-                        state = DagNodeState.COMPLETE,
-                        ok = true,
-                        message = "node completed and merged successfully",
-                        result = synthesisResult.message
-                    )
-                }
-            }
-        } catch (e: Exception) {
-            return DagNodeExecutionResult(
-                nodeId = node.id,
-                state = DagNodeState.FAILED,
-                ok = false,
-                message = "execution failed: ${e.message}"
-            )
-        }
-    }
-
-    fun rollbackNode(nodeId: String): Boolean {
-        val worktreeResult = activeWorktrees[nodeId]
-        if (worktreeResult == null) return false
-        return worktreeService.rollback(worktreeResult.id).ok
-    }
+    fun rollbackNode(nodeId: String): Boolean =
+        activeWorktrees[nodeId]?.let { worktreeService.rollback(it.id).ok } ?: false
 
     fun getActiveWorktree(nodeId: String): WorktreeRecord? = activeWorktrees[nodeId]
 
-    fun createDag(label: String, nodes: List<DagNode>, projectId: String? = null): DagDefinition {
-        return dagStore.createDag(label, nodes, projectId)
-    }
+    fun createDag(label: String, nodes: List<DagNode>, projectId: String? = null): DagDefinition =
+        dagStore.createDag(label, nodes, projectId)
 
     fun readDag(dagId: String): DagDefinition? = dagStore.readDag(dagId)
 
     fun listDags(): List<DagDefinition> = dagStore.listDags()
-
-    fun evaluateDag(dagId: String): DagExecutionResult = evaluateDagBatched(dagId)
 
     fun readNode(nodeId: String): DagNode? = dagStore.readNode(nodeId)
 
@@ -306,17 +147,6 @@ class DagExecutionService(
             readyNodes = readyNodes.map { it.id },
             message = "DAG $dagId: ${dag.nodes.size} nodes"
         )
-    }
-
-    fun evaluateNode(dagId: String, nodeId: String): DagNodeExecutionResult {
-        val dag = dagStore.readDag(dagId)
-            ?: return DagNodeExecutionResult(nodeId, DagNodeState.FAILED, false, "DAG not found: $dagId")
-        val node = dag.findNode(nodeId)
-            ?: return DagNodeExecutionResult(nodeId, DagNodeState.FAILED, false, "Node not found: $nodeId")
-
-        val waveResults = executeWaveBatch(dagId, listOf(node))
-        return waveResults[nodeId]
-            ?: DagNodeExecutionResult(nodeId, DagNodeState.FAILED, false, "Evaluation returned no result for node $nodeId")
     }
 
     fun recoverStaleClaims(): Int {
@@ -341,128 +171,47 @@ class DagExecutionService(
         return recovered
     }
 
-    /**
-     * Execute a wave batch with a pre-constructed WaveExecutionRequest context.
-     * This variant is used by AutonomousWaveOrchestrator.
-     */
+    /** Synthesizes, runs and judges the steps of one wave, each in its own worktree, and merges what passed. */
     fun executeWaveBatchWithContext(
         dagId: String,
         waveNodes: List<DagNode>,
-        request: atropos.core.orchestration.WaveExecutionRequest
+        request: WaveExecutionRequest
     ): Map<String, DagNodeExecutionResult> {
-        val results = mutableMapOf<String, DagNodeExecutionResult>()
-
-        val disjoint = enforceTerritoryDisjointness(waveNodes)
-        if (!disjoint) {
-            for (node in waveNodes) {
-                results[node.id] = DagNodeExecutionResult(
-                    nodeId = node.id,
-                    state = DagNodeState.BLOCKED,
-                    ok = false,
-                    message = "territory overlap detected in wave"
-                )
-            }
-            return results
+        val shared = waveNodes.flatMap { it.territory.toSet() }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        if (shared.isNotEmpty()) {
+            val reason = "territory overlap detected in wave of $dagId: ${shared.joinToString(", ")}"
+            return waveNodes.associate { it.id to DagNodeExecutionResult(it.id, DagNodeState.BLOCKED, false, reason) }
         }
-
-        val worktreeRecords = mutableMapOf<String, WorktreeRecord>()
-        for (node in waveNodes) {
-            val worktreeResult = worktreeService.createWorktree(jobId = node.id, territory = node.territory)
-            if (!worktreeResult.ok || worktreeResult.record == null) {
-                worktreeRecords.values.forEach { worktreeService.rollback(it.id) }
-                for (node in waveNodes) {
-                    results[node.id] = DagNodeExecutionResult(
-                        nodeId = node.id,
-                        state = DagNodeState.FAILED,
-                        ok = false,
-                        message = "worktree creation failed: ${worktreeResult.message}"
-                    )
-                }
-                return results
-            }
-            worktreeRecords[node.id] = worktreeResult.record!!
-            activeWorktrees[node.id] = worktreeResult.record!!
-        }
-
-        for (node in waveNodes) {
-            val worktreeRecord = worktreeRecords[node.id]!!
-            val synthesisResult = contractSynthesizer.synthesizeNode(node, worktreeRecord.worktreePath, request)
-            if (!synthesisResult.success) {
-                results[node.id] = DagNodeExecutionResult(
-                    nodeId = node.id,
-                    state = DagNodeState.FAILED,
-                    ok = false,
-                    message = synthesisResult.message
-                )
-                worktreeService.rollback(worktreeRecord.id)
-                continue
-            }
-
-            val gateReport = completionGate.evaluateNode(node)
-            if (!gateReport.canComplete) {
-                results[node.id] = DagNodeExecutionResult(
-                    nodeId = node.id,
-                    state = DagNodeState.FAILED,
-                    ok = false,
-                    message = "completion gate failed: ${gateReport.message}"
-                )
-                worktreeService.rollback(worktreeRecord.id)
-                continue
-            }
-
-            results[node.id] = DagNodeExecutionResult(
-                nodeId = node.id,
-                state = DagNodeState.COMPLETE,
-                ok = true,
-                message = "node completed successfully",
-                result = synthesisResult.message
-            )
-        }
-
-        for (node in waveNodes) {
-            val result = results[node.id]!!
-            val worktreeRecord = worktreeRecords[node.id]!!
-            if (result.ok) {
-                val mergeResult = worktreeService.verifyAndMerge(worktreeRecord.id)
-                if (!mergeResult.ok) {
-                    results[node.id] = DagNodeExecutionResult(
-                        nodeId = node.id,
-                        state = DagNodeState.FAILED,
-                        ok = false,
-                        message = "verify and merge failed: ${mergeResult.message}"
-                    )
-                    worktreeService.rollback(worktreeRecord.id)
-                }
-            }
-        }
-
-        for (worktreeRecord in worktreeRecords.values) {
-            activeWorktrees.remove(worktreeRecord.jobId)
-            if (!(worktreeRecord.verified && worktreeRecord.mergedBack)) {
-                worktreeService.removeWorktree(worktreeRecord.id)
-            }
-        }
-
-        return results
+        return waveNodes.associate { it.id to executeWaveNode(it, request) }
     }
 
-    private fun createDummyRequest(dagId: String): atropos.core.orchestration.WaveExecutionRequest =
-        atropos.core.orchestration.WaveExecutionRequest(
-            requestId = dagId,
-            prompt = "",
-            projectSpec = atropos.core.factory.AppProjectSpec(
-                prompt = "",
-                intent = atropos.core.factory.AppIntent(name = "dummy", kind = "generic", features = emptyList())
-            ),
-            lineage = atropos.core.factory.FactoryLineage(
-                promptFingerprint = "", promptSha256 = "", researchSha256 = "", researchDocument = "",
-                promptDocument = "", projectId = "dummy",
-                confidence = atropos.core.factory.FactoryConfidence(score = 0, breakdown = "", questions = emptyList()),
-                promptSpans = "", researchChannels = "", researchState = "", contextHash = null,
-                memoryPointers = emptyList(), atomResearch = emptyList(), atomizerStatus = "",
-                clarificationAnswersSha256 = null, clarificationLineageSha256 = null, acceptanceFreeze = null
-            ),
-            targetDirectory = repoRoot,
-            plannedAtomIds = emptyList()
-        )
+    private fun executeWaveNode(node: DagNode, request: WaveExecutionRequest): DagNodeExecutionResult {
+        fun failed(reason: String) = DagNodeExecutionResult(node.id, DagNodeState.FAILED, false, reason)
+        val created = worktreeService.createWorktree(jobId = node.id, territory = node.territory)
+        val worktree = created.record ?: return failed("worktree creation failed: ${created.message}")
+        activeWorktrees[node.id] = worktree
+        try {
+            val made = contractSynthesizer.synthesizeNode(node, worktree.worktreePath, request)
+            if (!made.success) return failed(made.message)
+            val ran = if (node.action in DagWorktreeCommandRunner.COMMANDS) commands.runIn(node, worktree.worktreePath) else null
+            if (ran != null && !ran.ok) return ran
+            val result = ran?.result ?: made.message
+            StepEvidenceLog(worktree.worktreePath).append(
+                node.id, ExecutionEvidence(node.id, StepEvidenceLog.COMPLETION, result.take(400), node.expectedOutputs)
+            )
+            // The gate judges the step as it is after the work, where the work is.
+            val report = completionGate.forWorktree(worktree.worktreePath)
+                .evaluateNode(node.copy(result = result, finishedAt = Instant.now()))
+            if (!report.canComplete) return failed("completion gate failed: ${report.message}")
+            if (ran == null) {
+                node.expectedOutputs.forEach { worktreeService.intentToAdd(worktree.id, it) }
+                val merged = worktreeService.verifyAndMerge(worktree.id)
+                if (!merged.ok) return failed("verify and merge failed: ${merged.message}")
+            }
+            return DagNodeExecutionResult(node.id, DagNodeState.COMPLETE, true, "node completed successfully", result)
+        } finally {
+            activeWorktrees.remove(node.id)
+            worktreeService.removeWorktree(worktree.id)
+        }
+    }
 }

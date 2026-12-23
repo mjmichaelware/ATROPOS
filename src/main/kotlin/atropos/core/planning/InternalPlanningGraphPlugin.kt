@@ -3,8 +3,6 @@ package atropos.core.planning
 import atropos.core.AtroposRepoRootLocator
 import atropos.core.dag.DagNodeState
 import atropos.core.dag.DagStore
-import java.nio.charset.StandardCharsets
-import java.nio.file.Files
 import java.nio.file.Path
 
 class InternalPlanningGraphPlugin(
@@ -12,7 +10,7 @@ class InternalPlanningGraphPlugin(
     private val store: DagStore = DagStore(repoRoot),
     private val readinessCalculator: InternalReadinessCalculator = InternalReadinessCalculator()
 ) : PlanningGraphPlugin {
-    private val evidenceDir = repoRoot.resolve(".atropos/planning/evidence")
+    private val evidenceLog = StepEvidenceLog(repoRoot)
     private val transitionService = GraphTransitionService(store)
 
     override fun getReadyNodes(projectId: String, graphVersion: String): List<ReadyNode> {
@@ -44,25 +42,8 @@ class InternalPlanningGraphPlugin(
         )
     }
 
-    override fun submitEvidence(nodeId: String, evidence: ExecutionEvidence): EvidenceReceipt {
-        Files.createDirectories(evidenceDir)
-        val file = evidenceDir.resolve("$nodeId.log")
-        val line = buildString {
-            append("timestamp="); append(evidence.recordedAt); append('\t')
-            append("kind="); append(evidence.kind); append('\t')
-            append("detail="); append(evidence.detail.replace('\n', ' ')); append('\t')
-            append("paths="); append(evidence.relatedPaths.joinToString("|"))
-            append('\n')
-        }
-        Files.writeString(
-            file,
-            line,
-            StandardCharsets.UTF_8,
-            java.nio.file.StandardOpenOption.CREATE,
-            java.nio.file.StandardOpenOption.APPEND
-        )
-        return EvidenceReceipt(nodeId, true, evidence.recordedAt, file.toString())
-    }
+    override fun submitEvidence(nodeId: String, evidence: ExecutionEvidence): EvidenceReceipt =
+        EvidenceReceipt(nodeId, true, evidence.recordedAt, evidenceLog.append(nodeId, evidence).toString())
 
     override fun completeNode(nodeId: String, result: NodeResult) {
         val decision = transitionService.transition(nodeId, result)

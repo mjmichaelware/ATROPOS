@@ -54,13 +54,6 @@ class SafeJarSwapGate(
             localEvidence += JarSwapEvidence(false, "candidate_size", "candidate jar is empty: $normalizedCandidate")
         } else {
             localEvidence += JarSwapEvidence(true, "candidate_exists", "candidate jar exists and is non-empty")
-            val certVerifier = atropos.core.certificate.ZeroEntropyAttestationVerifier()
-            try {
-                val cert = certVerifier.verifyAndCertify(normalizedCandidate, normalizedCandidate.parent ?: normalizedCandidate)
-                localEvidence += JarSwapEvidence(true, "zero_entropy_attestation", "cert root: ${cert.rootCommitHash}")
-            } catch (e: Exception) {
-                localEvidence += JarSwapEvidence(false, "zero_entropy_attestation", "attestation failed: ${e.message}")
-            }
         }
 
         if (Files.exists(normalizedTarget, LinkOption.NOFOLLOW_LINKS) &&
@@ -116,6 +109,8 @@ class SafeJarSwapGate(
                 }
                 localEvidence += JarSwapEvidence(true, "backup_sha256", backupHash ?: "missing")
             }
+            val receipt = JarSwapReceipt.write(normalizedCandidate, candidateHash, previousHash, evidence, clock())
+            localEvidence += JarSwapEvidence(true, "swap_receipt", receipt.fileName.toString())
             Files.copy(normalizedCandidate, normalizedTarget, StandardCopyOption.REPLACE_EXISTING)
             if (!Files.isRegularFile(normalizedTarget, LinkOption.NOFOLLOW_LINKS) || Files.size(normalizedTarget) <= 0L) {
                 throw IllegalStateException("promoted target jar was not written: $normalizedTarget")

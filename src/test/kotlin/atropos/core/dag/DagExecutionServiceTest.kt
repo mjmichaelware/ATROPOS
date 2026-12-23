@@ -16,6 +16,7 @@ import atropos.core.planning.NodeResult
 import atropos.core.planning.PlanningGraphPlugin
 import atropos.core.planning.ReadyNode
 import atropos.core.planning.Territory
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
@@ -23,6 +24,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-step-runner-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a step says it runs a command, then the step is complete only when that command really ran on the code as it is now and ended well.",
+    hit = "A failing command fails its step, a passing one is stored complete with its output, and uncommitted code is what gets tested.",
+    miss = "A step is reported complete because a script was written for it, or because the last commit was tested instead of the current code.",
+    reviewBy = "2027-06-23"
+)
 class DagExecutionServiceTest {
     @Test
     fun evaluateNode_executes_only_the_selected_ready_node() {

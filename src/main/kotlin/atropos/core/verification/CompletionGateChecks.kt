@@ -93,6 +93,9 @@ class CompletionGateChecks(
         val testSelector = "*${node.label.replace(" ", "")}*"
         val result = runVerificationCommand(listOf("./gradlew", "test", "--tests", testSelector))
         val passed = result.exitCode == 0 && !result.timedOut && !result.outputTruncated
+        if (!passed && NO_TESTS_FOUND in result.output) {
+            return nothingToInspect(node, FOCUSED_TESTS, "no test matches $testSelector")
+        }
         return GateResult(node.id, passed, FOCUSED_TESTS, commandDetail(result, "focused tests"), clock())
     }
 
@@ -203,7 +206,10 @@ class CompletionGateChecks(
             exitCode = result.exitCode ?: 1,
             timedOut = result.timedOut,
             outputTruncated = result.outputTruncated,
-            output = redactionFilter.compact(listOf(result.stdout, result.stderr).filter { it.isNotBlank() }.joinToString("\n"), 400),
+            output = listOf(result.stdout, result.stderr).filter { it.isNotBlank() }.joinToString("\n").let { text ->
+                val noTests = text.lineSequence().firstOrNull { NO_TESTS_FOUND in it }?.trim()
+                redactionFilter.compact(listOfNotNull(noTests, text).joinToString("\n"), 400)
+            },
             launchError = result.launchError
         )
     }.getOrElse { failure ->
@@ -244,6 +250,9 @@ class CompletionGateChecks(
         const val PINNED_KOTLIN = "2.0.20"
         val KOTLIN_JVM_PLUGIN = Regex("""org\.jetbrains\.kotlin\.jvm"\)\s*version\s*"([^"]+)"""")
         const val FOCUSED_TESTS = "Focused Tests"
+
+        /** What Gradle prints when a test selection matches nothing. */
+        const val NO_TESTS_FOUND = "No tests found for given includes"
         const val TERRITORY_AND_SECRETS = "Territory & Secrets"
         const val EXPECTED_OUTPUTS = "Expected Outputs"
     }

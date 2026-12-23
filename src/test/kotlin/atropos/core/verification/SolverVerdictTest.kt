@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 @Charter(
     id = "CH-solver-verdict-01",
-    guards = ["SD12-AF-02", "SD7-T-143"],
+    guards = ["SD12-AF-02"],
     statement = "If no solver decided a question, then the answer must be Unknown and nothing built on it may claim a proof or a new branch.",
     hit = "A missing solver, a rejected line, two verdicts or a commented-out assertion never becomes Sat or Unsat; a real verdict does.",
     miss = "A question nobody answered is reported as satisfiable, proved or covered, or a real solver verdict is thrown away.",

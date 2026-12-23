@@ -9,6 +9,7 @@ import atropos.core.dag.DagNodeShellExecutor
 import atropos.core.dag.DagNodeFinisher
 import atropos.core.dag.DagNodeState
 import atropos.core.dag.DagStore
+import atropos.core.dag.DagWorktreeCommandRunner
 import atropos.core.factory.AppFileHelper
 import atropos.core.factory.AppProjectGenerator
 import atropos.core.factory.FactoryAcceptanceFreeze
@@ -16,11 +17,15 @@ import atropos.core.factory.FactoryLoopResult
 import atropos.core.factory.ProjectLanguage
 import atropos.core.memory.LocalMemoryStore
 import atropos.core.planning.EvidenceReceipt
+import atropos.core.planning.ExecutionEvidence
 import atropos.core.planning.NodeClaim
 import atropos.core.planning.NodeResult
 import atropos.core.planning.PlanningGraphPlugin
 import atropos.core.planning.ReadyNode
+import atropos.core.planning.StepEvidenceLog
 import atropos.core.planning.Territory
+import atropos.core.policy.BoundedAgencyGate
+import atropos.core.policy.ExecutionPolicyEngine
 import atropos.core.supremacy.CapabilityAttenuationSandbox
 import atropos.core.thinking.Thinking
 import atropos.core.verification.VerifiedCompletionGate
@@ -49,6 +54,7 @@ class WaveBatchExecutionCoordinator(
     private val contractSynthesizer: WaveNodeSynthesizer
 ) {
     private val activeWorktrees = ConcurrentHashMap<String, WorktreeRecord>()
+    private val commands = DagWorktreeCommandRunner(repoRoot, dagStore, worktreeService, BoundedAgencyGate(ExecutionPolicyEngine(repoRoot)))
     private val attenuationSandbox = CapabilityAttenuationSandbox("atropos-crypto-worktree-sandbox".toByteArray(StandardCharsets.UTF_8))
 
     fun executeWaveBatch(
@@ -158,7 +164,9 @@ class WaveBatchExecutionCoordinator(
                                 }
                             }
                     }
-                } else {
+                } else if (node.action !in DagWorktreeCommandRunner.COMMANDS) {
+                    // A command leaves no source to merge. A new file is only part of the diff once git is told of it.
+                    node.expectedOutputs.forEach { worktreeService.intentToAdd(record.id, it) }
                     val mergeResult = worktreeService.verifyAndMerge(record.id)
                     if (!mergeResult.ok) {
                         memoryStore.rememberFailure(
@@ -212,7 +220,7 @@ class WaveBatchExecutionCoordinator(
                 Thinking.outline("sandbox", "Sandboxing node ${node.id} execution via CapabilityAttenuationSandbox")
                 Thinking.step("sandbox", "Enforcing isolated worktree at ${worktree.worktreePath.fileName}")
                 Thinking.detail("sandbox", "Host containment intact: worktree=${worktree.worktreePath}")
-                if (node.action == DagNodeAction.VERIFY || node.action == DagNodeAction.RUN_TEST || node.action == DagNodeAction.COMPILE_GATE) {
+                if (node.action in DagWorktreeCommandRunner.COMMANDS) {
                     val lang = ProjectLanguage.layoutFor(
                         ProjectLanguage.detect(request.projectSpec.prompt)
                     )
@@ -225,7 +233,7 @@ class WaveBatchExecutionCoordinator(
                             override fun getReadyNodes(projectId: String, graphVersion: String) = emptyList<ReadyNode>()
                             override fun claimNode(nodeId: String, executorId: String, territory: Territory) =
                                 NodeClaim(true, nodeId, executorId, territory)
-                            override fun submitEvidence(nodeId: String, evidence: atropos.core.planning.ExecutionEvidence) =
+                            override fun submitEvidence(nodeId: String, evidence: ExecutionEvidence) =
                                 EvidenceReceipt(nodeId, true)
                             override fun completeNode(nodeId: String, result: NodeResult) = Unit
                         }),
@@ -234,7 +242,11 @@ class WaveBatchExecutionCoordinator(
                         executionDir = worktree.worktreePath,
                         projectLanguage = lang
                     )
-                    val execResult = if (node.action == DagNodeAction.COMPILE_GATE) shellExec.gate(node, node) else shellExec.verify(node, node)
+                    val execResult = when (node.action) {
+                        DagNodeAction.RUN_COMMAND -> shellExec.runCommand(node, node)
+                        DagNodeAction.RUN_TEST, DagNodeAction.VERIFY -> shellExec.verify(node, node)
+                        else -> shellExec.gate(node, node)
+                    }
                     Thinking.detail("exec", "Sandboxed verify result: ok=${execResult.ok}, msg=${execResult.message.take(120)}")
                     if (!execResult.ok) {
                         return DagNodeExecutionResult(
@@ -256,7 +268,18 @@ class WaveBatchExecutionCoordinator(
                 )
             }
 
-            val gateReport = completionGate.evaluateNode(node)
+            val ran = if (node.action in DagWorktreeCommandRunner.COMMANDS) commands.runIn(node, worktree.worktreePath) else null
+            if (ran != null && !ran.ok) {
+                worktreeService.rollback(worktree.id)
+                return ran
+            }
+            val outcome = ran?.result ?: synthesisResult.message
+            StepEvidenceLog(worktree.worktreePath).append(
+                node.id, ExecutionEvidence(node.id, StepEvidenceLog.COMPLETION, outcome.take(400), node.expectedOutputs)
+            )
+            // The gate judges the step as it is after the work, where the work is.
+            val gateReport = completionGate.forWorktree(worktree.worktreePath)
+                .evaluateNode(node.copy(result = outcome, finishedAt = Instant.now()))
             if (!gateReport.canComplete) {
                 worktreeService.rollback(worktree.id)
                 return DagNodeExecutionResult(
@@ -272,7 +295,7 @@ class WaveBatchExecutionCoordinator(
                 state = DagNodeState.COMPLETE,
                 ok = true,
                 message = "node completed successfully",
-                result = synthesisResult.message
+                result = outcome
             )
         } catch (e: Exception) {
             if (!worktree.id.startsWith("factory-stage-") && !worktree.id.startsWith("local-stage-")) {

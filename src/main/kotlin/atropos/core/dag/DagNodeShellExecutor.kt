@@ -210,16 +210,10 @@ class DagNodeShellExecutor(
             if (policyCommand.isEmpty()) {
                 return finisher.fail(running, original, "DAG command refused: empty command")
             }
-            val engineRoot = atropos.core.AtroposRepoRootLocator.resolve().toAbsolutePath().normalize()
-            val allTargetPaths = (relatedPaths + original.expectedOutputs).mapNotNull {
-                runCatching { Path.of(it).toAbsolutePath().normalize() }.getOrNull()
-            }
-            for (targetPath in allTargetPaths) {
-                if (targetPath.startsWith(engineRoot) && targetPath != engineRoot) {
-                    throw atropos.core.EngineDomainViolationException(
-                        "Execution denied: target path $targetPath is within engine authority domain"
-                    )
-                }
+            engineTarget(relatedPaths + original.expectedOutputs, workingDir)?.let { target ->
+                throw atropos.core.EngineDomainViolationException(
+                    "Execution denied: target path $target is within engine authority domain"
+                )
             }
             val proposal = ShellActionProposals.forCommand(
                 command = policyCommand,
@@ -284,6 +278,22 @@ class DagNodeShellExecutor(
             )
         } catch (e: Exception) {
             finisher.fail(running, original, e.message ?: crashMessage)
+        }
+    }
+
+    /**
+     * The first path that would land in ATROPOS's own source, or null. A directory the caller has
+     * isolated is a copy: paths inside it are allowed even when the copy lies below the engine root.
+     */
+    private fun engineTarget(paths: List<String>, workingDir: Path): Path? {
+        val engineRoot = atropos.core.AtroposRepoRootLocator.resolve().toAbsolutePath().normalize()
+        val isolated = executionDir?.toAbsolutePath()?.normalize()?.takeIf { it != engineRoot }
+        return paths.mapNotNull { text ->
+            runCatching {
+                if (isolated != null) workingDir.toAbsolutePath().resolve(text).normalize() else Path.of(text).toAbsolutePath().normalize()
+            }.getOrNull()
+        }.firstOrNull { path ->
+            path.startsWith(engineRoot) && path != engineRoot && (isolated == null || !path.startsWith(isolated))
         }
     }
 

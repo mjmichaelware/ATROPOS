@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.orchestration
 
+import atropos.core.certificate.CertificateEvidence
+import atropos.core.certificate.ZeroEntropyAttestationVerifier
 import atropos.core.factory.AutonomousDeliveryEngine
 import atropos.core.factory.Deployment
 import atropos.core.factory.DeploymentEnvironment
@@ -106,6 +108,9 @@ class AutonomousDeploymentSeam(
         gitCommitHash: String,
         worktreePath: Path
     ): Deployment {
+        // Prove first: nothing ships while a claim of the certificate has no evidence.
+        val release = ZeroEntropyAttestationVerifier()
+            .verify(worktreePath, CertificateEvidence.inDirectory(worktreePath.resolve(CertificateEvidence.DIRECTORY)))
         val deliveryEngine = AutonomousDeliveryEngine()
         val deployment = deliveryEngine.deliver(env, domain, gitCommitHash)
         when (platform) {
@@ -117,11 +122,11 @@ class AutonomousDeploymentSeam(
             }
             TargetPlatform.VERCEL -> {
                 val driver = VercelDeploymentDriver()
-                deployCloud(driver, worktreePath, domain)
+                requireLive(deployCloud(driver, worktreePath, domain))
             }
             TargetPlatform.NETLIFY -> {
                 val driver = NetlifyDeploymentDriver()
-                deployCloud(driver, worktreePath, domain)
+                requireLive(deployCloud(driver, worktreePath, domain))
             }
             TargetPlatform.SUPABASE -> {
                 val driver = DatabaseContainerMockSandboxDriver()
@@ -131,10 +136,13 @@ class AutonomousDeploymentSeam(
                 // Exhaustive pattern matching
             }
         }
-        val verifier = atropos.core.certificate.ZeroEntropyAttestationVerifier()
-        verifier.verifyAndCertify(worktreePath, worktreePath.resolve(".atropos/proofs"))
-        deliveryEngine.emitZeroEntropyProof(deployment, worktreePath)
+        deliveryEngine.emitZeroEntropyProof(deployment, release, worktreePath.resolve(".atropos/proofs"))
         return deployment
+    }
+
+    /** A cloud deployment that did not answer is not delivered, so it earns no certificate. */
+    private fun requireLive(result: CloudDeploymentResult) {
+        check(result.success) { "not delivered: ${result.diagnostic}" }
     }
 
     /**
