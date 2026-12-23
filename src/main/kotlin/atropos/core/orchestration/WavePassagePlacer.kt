@@ -13,8 +13,8 @@ class WavePassagePlacer(private val model: WaveModel) {
     fun place(plan: WaveFilePlan, part: List<Passage>): WaveFilePlan? {
         val open = WaveFilePlanCheck.open(plan, part.map { it.number }.toSet())
         if (open.isEmpty() || plan.files.isEmpty()) return null
-        val answer = model.ask(question(plan, part.filter { it.number in open }), "Finding files for passages ${open.joinToString()}")
-        val lines = LINE.findAll((answer as? WaveAnswer.Text)?.text.orEmpty())
+        val answer = model.planningAnswer(question(plan, part.filter { it.number in open }), "Finding files for passages ${open.joinToString()}")
+        val lines = LINE.findAll(answer)
             .map { Triple(it.groupValues[1].toIntOrNull(), it.groupValues[2].split(',').map { path -> path.trim(' ', '`') }, it.groupValues[3].trim()) }
             .filter { it.first in open }.toList()
 

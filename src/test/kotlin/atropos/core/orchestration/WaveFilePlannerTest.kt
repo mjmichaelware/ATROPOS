@@ -83,6 +83,39 @@ class WaveFilePlannerTest {
     }
 
     @Test
+    fun `whoever cannot fill in the form is asked in small questions`() {
+        val table = WaveFilePlan.FORMS.first() + "\nmain.py | src/main.py | keeps notes | NONE | [1]\ntests | tests/test_main.py | tests | NONE | [1, 2, 3]"
+        val small = nodes(table, table, "None.")
+        assertEquals(3, asked.size)
+        assertContains(asked[1], "this line starts with neither FILE nor NONE: main.py | src/main.py")
+        assertFalse("FILE |" in asked[2], "asked in the same form again")
+        assertEquals(listOf("main.py", "tests/test_main.py", "sh verify.sh"), small.map { it.actionPayload })
+        assertEquals(listOf(setOf(1, 2, 3), setOf(1, 2, 3)), WaveFilePlan.load(project)?.files?.map { it.passages })
+
+        asked.clear()
+        nodes(table, table, "Two files:\n1. store.py\nstore.py | keeps the notes\n`search.py`: finds them", "1 | store.py | keep\n2 | search.py | find\n3 | none | about the person")
+        val plan = WaveFilePlan.load(project)!!
+        assertEquals(
+            mapOf("store.py" to emptyList<String>(), "search.py" to listOf("store.py"), "main.py" to listOf("store.py", "search.py"), "tests/test_main.py" to listOf("store.py", "search.py", "main.py")),
+            plan.files.associate { it.path to it.needs }
+        )
+        assertEquals(listOf(setOf(1), setOf(2), emptySet<Int>(), setOf(1, 2)), plan.files.map { it.passages })
+        assertEquals(setOf(3), plan.nothingToBuild.keys)
+    }
+
+    @Test
+    fun `small questions let nothing through that a plan may not hold`() {
+        val refused = assertFailsWith<IllegalStateException> { nodes("?", "?", "../store.py | keeps the notes", "1 | ../store.py | keep") }
+        assertContains(refused.message.orEmpty(), "asked in small questions: '../store.py' is not a file inside the project")
+        asked.clear()
+        val gone = WaveNodeSynthesizer { question, _ ->
+            asked += question
+            if (asked.size < 3) WaveAnswer.Text("a", "?") else WaveAnswer.Unavailable("nobody is there")
+        }
+        assertContains(assertFailsWith<IllegalStateException> { gone.synthesize(request) }.message.orEmpty(), "nobody is there")
+    }
+
+    @Test
     fun `a plan that cannot be carried out is refused with the reason`() {
         mapOf(
             good.replace("needs: none", "needs: main.py") to "circle",
@@ -94,8 +127,8 @@ class WaveFilePlannerTest {
             good.replace(" | needs: notes.py | for: 1, 2", "") to "a FILE line has five parts"
         ).forEach { (answer, reason) ->
             asked.clear()
-            assertContains(assertFailsWith<IllegalStateException>(answer) { nodes(answer) }.message.orEmpty(), reason)
-            assertEquals(WaveFilePlanner.TRIES, asked.size)
+            assertContains(assertFailsWith<IllegalStateException>(answer) { nodes(answer, answer, "I do not know.") }.message.orEmpty(), reason)
+            assertEquals(WaveFilePlanner.TRIES + 1, asked.size)
         }
         assertFalse(Files.exists(project.resolve(".atropos/plan")))
     }

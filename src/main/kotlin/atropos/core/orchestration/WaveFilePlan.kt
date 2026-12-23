@@ -66,11 +66,14 @@ data class WaveFilePlan(
         fun parse(text: String): WaveFilePlan {
             var plan = WaveFilePlan()
             text.lines().map { it.trim().trimStart('-', '*', ' ').trim('`') }
-                .filter { (it.startsWith("FILE") || it.startsWith("NONE")) && it !in FORMS }.forEach { line ->
-                plan += readLine(line.split('|').map(String::trim)) ?: WaveFilePlan(unreadable = listOf(line))
-            }
+                .filter { (it.startsWith("FILE") || it.startsWith("NONE")) && it !in FORMS }
+                .forEach { line -> plan += readLine(line.split('|').map(String::trim)) ?: WaveFilePlan(unreadable = listOf(line)) }
             return plan
         }
+
+        /** Lines in columns that belong to no form, so that their author can be told. */
+        fun strayLines(text: String): List<String> = text.lines().map { it.trim().trimStart('-', '*', ' ', '`') }
+            .filter { it.count { sign -> sign == '|' } > 1 && !it.startsWith("FILE") && !it.startsWith("NONE") }
 
         private fun readLine(cells: List<String>): WaveFilePlan? = when {
             cells[0] == "FILE" -> file(cells)
