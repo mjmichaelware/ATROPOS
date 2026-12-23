@@ -138,7 +138,7 @@ internal class AstImportReconciler(private val repoRoot: Path) {
         resolutions.filter { it.status == AstImportStatus.LOCAL_EXACT || it.status == AstImportStatus.EXTERNAL }
             .forEach { resolution ->
                 val visibleName = visibleImportName(resolution.importPath)
-                if (!Regex("\\b${Regex.escape(visibleName)}\\b").containsMatchIn(codeWithoutImportLines)) {
+                if (visibleName !in CALLED_BY_SYMBOL && !Regex("\\b${Regex.escape(visibleName)}\\b").containsMatchIn(codeWithoutImportLines)) {
                     violations += AstImportViolation(
                         rule = "unused_import",
                         imports = listOf(resolution.importPath),
@@ -196,6 +196,13 @@ internal class AstImportReconciler(private val repoRoot: Path) {
         }
 
     private companion object {
+        /** Functions that code calls without writing their names, as in `a / b` or `val x by y`. */
+        val CALLED_BY_SYMBOL = setOf(
+            "getValue", "setValue", "provideDelegate", "invoke", "get", "set", "contains", "iterator", "next", "hasNext",
+            "plus", "minus", "times", "div", "rem", "rangeTo", "rangeUntil", "compareTo", "equals", "not", "unaryPlus",
+            "unaryMinus", "inc", "dec", "plusAssign", "minusAssign", "timesAssign", "divAssign", "remAssign",
+            "component1", "component2", "component3", "component4", "component5"
+        )
         val TYPE_KINDS = setOf(
             AstSymbolKind.CLASS, AstSymbolKind.ENUM, AstSymbolKind.ANNOTATION,
             AstSymbolKind.OBJECT, AstSymbolKind.INTERFACE, AstSymbolKind.TYPEALIAS
