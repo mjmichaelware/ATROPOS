@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.cli.input
 
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -12,6 +13,14 @@ import kotlin.test.assertEquals
  * The tests below hold both halves of the fix: a block of commands splits, and
  * a multi-line natural-language argument does not.
  */
+@Charter(
+    id = "CH-pasted-lines-01",
+    guards = ["SD12-AF-02"],
+    statement = "If several lines are pasted, then each command among them runs, and every other line stays, as it was, with the command above it.",
+    hit = "Two commands become two, and a document keeps its line breaks and its indentation.",
+    miss = "A command is swallowed by the one before it, prose is torn into commands, or a document is flattened into one line.",
+    reviewBy = "2027-06-23"
+)
 class PastedInputSplitterTest {
 
     private val families = setOf("/thinking", "/self-host", "/status", "/exit", "/agent")
