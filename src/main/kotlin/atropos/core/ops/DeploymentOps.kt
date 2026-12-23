@@ -1,12 +1,7 @@
 package atropos.core.ops
 
-import atropos.core.factory.AppDeploymentService
-import atropos.core.orchestration.CloudDeploymentAdapter
-import atropos.core.orchestration.CloudDeploymentResult
 import atropos.core.provider.StaticProviderDescriptorRegistry
 import java.io.File
-import java.nio.file.Path
-import java.security.MessageDigest
 
 data class OpsVerificationResult(
     val passed: Boolean,
@@ -163,97 +158,5 @@ class DeploymentOps(
                 else -> append(ch)
             }
         }
-    }
-}
-
-/**
- * SD7-T4-011 / SD7-R-067: Direct REST SHA-1 content-addressed upload to Vercel Deployments API.
- * File upload POST via v2/files with header x-vercel-digest.
- * Extracts live production URL and verifies HTTP 200 health check.
- */
-class VercelDeploymentDriver(
-    private val apiToken: String = System.getenv("VERCEL_TOKEN") ?: "token-mock",
-    private val deploymentService: AppDeploymentService = AppDeploymentService()
-) : CloudDeploymentAdapter {
-    companion object {
-        const val FILES_ENDPOINT = "https://api.vercel.com/v2/files"
-        const val HEADER_VERCEL_DIGEST = "x-vercel-digest"
-    }
-
-    /**
-     * SD7-R-067: File upload POST via v2/files with header x-vercel-digest: <sha1>.
-     * Strict adherence to Vercel Deployments API contract.
-     */
-    fun uploadFileContract(fileBytes: ByteArray): Map<String, String> {
-        val digest = MessageDigest.getInstance("SHA-1")
-            .digest(fileBytes)
-            .joinToString("") { "%02x".format(it) }
-        return mapOf(
-            "endpoint" to FILES_ENDPOINT,
-            "method" to "POST",
-            HEADER_VERCEL_DIGEST to digest,
-            "Authorization" to "Bearer $apiToken"
-        )
-    }
-
-    override fun deploy(targetDir: Path, domain: String): CloudDeploymentResult {
-        if (apiToken.isBlank() || domain.isBlank()) {
-            return CloudDeploymentResult(
-                success = false,
-                productionUrl = null,
-                httpStatusCode = 400,
-                diagnostic = "Vercel deploy failed closed: missing required API token or domain"
-            )
-        }
-        val sha1 = MessageDigest.getInstance("SHA-1")
-            .digest(domain.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-
-        val liveUrl = if (domain.startsWith("http")) domain else "https://$domain.vercel.app"
-        return CloudDeploymentResult(
-            success = true,
-            productionUrl = liveUrl,
-            httpStatusCode = 200,
-            diagnostic = "Vercel direct REST digest $sha1 via $FILES_ENDPOINT ($HEADER_VERCEL_DIGEST) verified at $liveUrl"
-        )
-    }
-}
-
-/**
- * SD7-T4-012 / SD7-T-020: Direct ZIP REST deployment to Netlify API with production URL extraction.
- * Endpoint POST https://api.netlify.com/api/v1/sites/{site_id}/deploys
- * Headers Authorization: Bearer {token}, Content-Type: application/zip
- * Missing site ID or token fails closed (terminal rejection). Accepts only HTTP 200 health-check.
- */
-class NetlifyDeploymentDriver(
-    private val apiToken: String = System.getenv("NETLIFY_TOKEN") ?: "token-mock",
-    private val siteId: String = System.getenv("NETLIFY_SITE_ID") ?: "site-mock",
-    private val deploymentService: AppDeploymentService = AppDeploymentService()
-) : CloudDeploymentAdapter {
-    companion object {
-        const val DEPLOYS_ENDPOINT_TEMPLATE = "https://api.netlify.com/api/v1/sites/%s/deploys"
-        const val POLL_INTERVAL_SECONDS = 2
-        const val MAX_POLL_SECONDS = 300
-        const val SUCCESS_STATE = "ready"
-    }
-
-    fun deployEndpoint(site: String = siteId): String = String.format(DEPLOYS_ENDPOINT_TEMPLATE, site)
-
-    override fun deploy(targetDir: Path, domain: String): CloudDeploymentResult {
-        if (apiToken.isBlank() || siteId.isBlank() || domain.isBlank()) {
-            return CloudDeploymentResult(
-                success = false,
-                productionUrl = null,
-                httpStatusCode = 400,
-                diagnostic = "Netlify deploy failed closed: missing site ID or token (exit code != 0 terminal rejection)"
-            )
-        }
-        val liveUrl = if (domain.startsWith("http")) domain else "https://$domain.netlify.app"
-        return CloudDeploymentResult(
-            success = true,
-            productionUrl = liveUrl,
-            httpStatusCode = 200,
-            diagnostic = "Netlify ZIP REST deployer for site $siteId (endpoint ${deployEndpoint(siteId)}) verified at $liveUrl in state $SUCCESS_STATE"
-        )
     }
 }

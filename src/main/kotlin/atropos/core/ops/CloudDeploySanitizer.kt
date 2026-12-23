@@ -7,48 +7,42 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * SD7-T-022: Cloud deploy artifact sanitizer parsing .gitignore + .vercelignore and scanning secrets.
- * Mathematical Invariant: Cap(P_theta) ∩ Cap(A_write) = ∅
- * Upload of any matched secret aborts build and logs ZERO_REWARD_PENALTY.
+ * SD7-T-022: looks for secrets in exactly the files an upload would publish.
+ *
+ * Size, depth and file type make no difference: whatever is published is read to its end. One match
+ * stops the upload and is recorded as a leak.
  */
 object CloudDeploySanitizer {
+    private const val PART = 1 shl 20
 
-    fun sanitizeBeforeUpload(worktree: Path): Boolean {
-        if (!Files.exists(worktree)) return false
+    /** Longer than any token, so one that lies across two parts is still seen whole. */
+    private const val OVERLAP = 4_096
 
-        val ignorePatterns = mutableListOf<String>()
-        val gitignore = worktree.resolve(".gitignore")
-        if (Files.isRegularFile(gitignore)) {
-            ignorePatterns.addAll(Files.readAllLines(gitignore).map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") })
-        }
-        val vercelignore = worktree.resolve(".vercelignore")
-        if (Files.isRegularFile(vercelignore)) {
-            ignorePatterns.addAll(Files.readAllLines(vercelignore).map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") })
-        }
+    fun sanitizeBeforeUpload(folder: Path): Boolean {
+        val leaking = firstSecretIn(DeployableFiles.of(folder)) ?: return true
+        RewardPenaltyStore().recordZeroRewardPenalty(
+            agentId = "cloud-uploader",
+            reason = "Deployment artifact contains unredacted credentials at $leaking",
+            violationClass = "SECRET_LEAK_IN_DEPLOY_ARTIFACT"
+        )
+        return false
+    }
 
-        val allFiles = Files.walk(worktree, 5)
-            .filter { Files.isRegularFile(it) }
-            .toList()
+    /** The name of the first file that holds a secret, or null. */
+    fun firstSecretIn(files: Map<String, Path>): String? =
+        files.entries.firstOrNull { (_, file) -> holdsSecret(file) }?.key
 
-        for (file in allFiles) {
-            val relativePath = worktree.relativize(file).toString()
-            if (ignorePatterns.any { pattern -> relativePath.contains(pattern) }) {
-                continue
-            }
-            if (Files.size(file) > 10 * 1024 * 1024) continue // Skip large binaries from string scan
-
-            val content = Files.readString(file)
-            val scrubbed = SecretSinkMatrix.scrubTokens(content)
-            if (scrubbed != content) {
-                // Secret detected
-                RewardPenaltyStore().recordZeroRewardPenalty(
-                    agentId = "cloud-uploader",
-                    reason = "Deployment artifact contains unredacted credentials at $relativePath",
-                    violationClass = "SECRET_LEAK_IN_DEPLOY_ARTIFACT"
-                )
-                return false
+    private fun holdsSecret(file: Path): Boolean {
+        Files.newInputStream(file).use { input ->
+            var tail = ""
+            while (true) {
+                val bytes = input.readNBytes(PART)
+                if (bytes.isEmpty()) return false
+                // One byte, one character: any file can be read this way, and tokens are plain ASCII.
+                val text = tail + bytes.toString(Charsets.ISO_8859_1)
+                if (SecretSinkMatrix.scrubTokens(text) != text) return true
+                tail = text.takeLast(OVERLAP)
             }
         }
-        return true
     }
 }

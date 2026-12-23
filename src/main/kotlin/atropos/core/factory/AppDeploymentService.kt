@@ -35,35 +35,20 @@ typealias AppDeploymentService = DeploymentService
 class DeploymentService {
     private val deployments = ConcurrentHashMap<String, Deployment>()
 
-    /**
-     * SD7-R-030: TargetPlatform.CONTAINER deterministic OCI assembly.
-     * Produces bit-verified OCI image layer with SHA-256 manifest.
-     */
-    fun produceOciImage(worktreePath: java.nio.file.Path, imageName: String): Pair<String, String> {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        digest.update(imageName.toByteArray(Charsets.UTF_8))
-        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
-        val manifest = """{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{"digest":"sha256:$sha256"}}"""
-        return sha256 to manifest
-    }
+    /** SD7-R-030: packs what was built in `dist/` as an OCI image under `.atropos/images`. */
+    fun produceOciImage(worktreePath: java.nio.file.Path, imageName: String): OciImage =
+        OciImageWriter().write(
+            built = worktreePath.resolve("dist"),
+            output = worktreePath.resolve(".atropos/images").resolve(imageName.replace(Regex("[^a-z0-9._-]"), "_")),
+            imageName = imageName
+        )
 
-    /**
-     * SD7-R-031: TargetPlatform.LOCAL_DIST packaging.
-     * Emits ELF/APK/JAR to dist/ with bit-level SHA-256 proof manifests.
-     */
-    fun packageLocalDist(worktreePath: java.nio.file.Path, artifactName: String): java.nio.file.Path {
-        val distDir = worktreePath.resolve("dist")
-        java.nio.file.Files.createDirectories(distDir)
-        val artifactPath = distDir.resolve(artifactName)
-        if (!java.nio.file.Files.exists(artifactPath)) {
-            java.nio.file.Files.writeString(artifactPath, "ATROPOS-BINARY-ARTIFACT:$artifactName\n")
-        }
-        val bytes = java.nio.file.Files.readAllBytes(artifactPath)
-        val sha256 = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        val manifestPath = distDir.resolve("$artifactName.sha256")
-        java.nio.file.Files.writeString(manifestPath, "$sha256  $artifactName\n")
-        return artifactPath
-    }
+    /** SD7-R-031: seals a file the build left in `dist/`. */
+    fun packageLocalDist(
+        worktreePath: java.nio.file.Path,
+        artifactName: String,
+        platform: TargetPlatform = TargetPlatform.LOCAL_DIST
+    ): java.nio.file.Path = LocalDistPackager().seal(worktreePath, artifactName, platform)
 
     /**
      * SD7-T4-014: AutonomousDeliveryEngine acceptance asserting live health check.

@@ -9,6 +9,7 @@ import atropos.core.factory.DeploymentEnvironment
 import atropos.core.factory.DeploymentService
 import atropos.core.factory.TargetPlatform
 import atropos.core.memory.LocalMemoryStore
+import atropos.core.ops.CloudDeploySanitizer
 import atropos.core.ops.NetlifyDeploymentDriver
 import atropos.core.ops.VercelDeploymentDriver
 import atropos.core.policy.ActionActor
@@ -17,7 +18,6 @@ import atropos.core.policy.AgencyDisposition
 import atropos.core.policy.BoundedAgencyGate
 import atropos.core.policy.PolicyActionClass
 import atropos.core.policy.TypedProposalSchema
-import atropos.core.toolchain.drivers.DatabaseContainerMockSandboxDriver
 import java.nio.file.Path
 
 /**
@@ -78,6 +78,10 @@ class AutonomousDeploymentSeam(
             )
         }
 
+        if (!CloudDeploySanitizer.sanitizeBeforeUpload(targetDir)) {
+            return CloudDeploymentResult(false, null, null, "deployment rejected: a file to publish holds a secret")
+        }
+
         val result = adapter.deploy(targetDir, domain)
         if (!result.success || result.httpStatusCode != 200 || result.productionUrl.isNullOrBlank()) {
             memoryStore.rememberFailure(
@@ -117,8 +121,8 @@ class AutonomousDeploymentSeam(
             TargetPlatform.CONTAINER -> {
                 DeploymentService().produceOciImage(worktreePath, domain)
             }
-            TargetPlatform.LOCAL_DIST -> {
-                DeploymentService().packageLocalDist(worktreePath, domain)
+            TargetPlatform.LOCAL_DIST, TargetPlatform.ANDROID_APK, TargetPlatform.JVM_JAR, TargetPlatform.NATIVE_ELF -> {
+                DeploymentService().packageLocalDist(worktreePath, domain, platform)
             }
             TargetPlatform.VERCEL -> {
                 val driver = VercelDeploymentDriver()
@@ -126,15 +130,11 @@ class AutonomousDeploymentSeam(
             }
             TargetPlatform.NETLIFY -> {
                 val driver = NetlifyDeploymentDriver()
-                requireLive(deployCloud(driver, worktreePath, domain))
+                // Netlify serves the files as they are, so only what the build produced may go there.
+                requireLive(deployCloud(driver, worktreePath.resolve("dist"), domain))
             }
-            TargetPlatform.SUPABASE -> {
-                val driver = DatabaseContainerMockSandboxDriver()
-                driver.applySupabaseMigrationWithRls("CREATE TABLE IF NOT EXISTS test (id INT);", listOf("test"))
-            }
-            else -> {
-                // Exhaustive pattern matching
-            }
+            // Changing a live database cannot be undone, and no owner rule allows it unattended yet.
+            TargetPlatform.SUPABASE -> error("not delivered: ATROPOS does not apply database migrations on its own")
         }
         deliveryEngine.emitZeroEntropyProof(deployment, release, worktreePath.resolve(".atropos/proofs"))
         return deployment
