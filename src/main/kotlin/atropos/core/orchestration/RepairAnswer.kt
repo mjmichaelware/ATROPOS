@@ -12,7 +12,7 @@ sealed interface RepairAnswer {
     data class Unusable(val reasons: List<String>) : RepairAnswer
 
     companion object {
-        private val EDIT = Regex("""--- EDIT: *(\S+) *---\r?\n<<<<\r?\n([\s\S]*?)\r?\n====\r?\n([\s\S]*?)(?:\r?\n)?>>>>""")
+        private val EDIT = Regex("""--- EDIT: *(\S+) *---\r?\n<<<<\r?\n([\s\S]*?)\r?\n====\r?\n([\s\S]*?)^>>>>""", RegexOption.MULTILINE)
         private val DISPUTE = Regex("""(?m)^TEST WRONG \| *([^|\n]+?) *\| *(\S.*)$""")
 
         fun read(
@@ -33,7 +33,7 @@ sealed interface RepairAnswer {
                 when {
                     now == null -> reasons += "'$path' cannot be edited, because it does not exist"
                     times != 1 -> reasons += "the text to change occurs $times times in '$path', not once"
-                    else -> files[path] = now.replace(find, replacement)
+                    else -> files[path] = now.replace(find, replacement.removeSuffix("\n").removeSuffix("\r"))
                 }
             }
             normalizer.extractAndNormalize(EDIT.replace(text, "")).files.forEach { sent ->

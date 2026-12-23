@@ -33,7 +33,8 @@ class CommandRouter(
     private val config: AtroposConfig,
     private val uiEngine: AnsiTerminalEngine,
     private val sessionTracker: QuotaSessionTracker,
-    private val providerResolver: (String) -> AIProvider = { ProviderFactory({ config }).getProvider(it) },
+    /** Answers in place of the configured providers, to `/use` and to conversation alike. */
+    private val providerResolver: ((String) -> AIProvider)? = null,
     private val rateResolver: (String) -> Double = { 0.0 },
     private val verifyCommand: VerifyCommandHandler = VerifyCommand(uiEngine),
     private val shellRunner: ShellCommandRunner = ShellCommandRunner(),
@@ -55,7 +56,7 @@ class CommandRouter(
     private val backendDoctor = BackendDoctor(config, providerOnboarding, mcpHostManager)
     val preferredProviderIds = { providerOnboarding.preferredProviderIds() }
 
-    private var activeProvider = providerResolver(config.runtime.defaultProvider)
+    private var activeProvider = provider(config.runtime.defaultProvider)
 
     var currentProviderName: String = activeProvider.name
         private set
@@ -150,7 +151,8 @@ class CommandRouter(
                 store.recordPenalty("operator", "provider.chat", 1.0, "provider dispatch failed")
             }
         },
-        onboarding = providerOnboarding
+        onboarding = providerOnboarding,
+        providerResolver = providerResolver
     )
 
     init {
@@ -450,13 +452,15 @@ class CommandRouter(
         }
     }
 
+    private fun provider(id: String): AIProvider = providerResolver?.invoke(id) ?: ProviderFactory({ config }).getProvider(id)
+
     private fun switchProvider(tokens: List<String>) {
         if (tokens.size != 2 || tokens[1].isBlank()) {
             uiEngine.renderError("/use requires exactly one provider")
             return
         }
         try {
-            val resolved = providerResolver(tokens[1])
+            val resolved = provider(tokens[1])
             activeProvider = resolved
             currentProviderName = resolved.name
             uiEngine.setProvider(resolved.name)

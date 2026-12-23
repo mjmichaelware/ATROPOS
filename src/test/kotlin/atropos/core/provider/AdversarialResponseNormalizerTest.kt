@@ -108,41 +108,4 @@ class AdversarialResponseNormalizerTest {
         assertFalse(result.valid)
         assertTrue(result.violations.any { it.contains("TODO()") })
     }
-
-    @Test
-    fun `applyValidatedPatches blocks writing to disk on syntax violation`() {
-        val tempDir = Files.createTempDirectory("normalizer-test-block")
-        val brokenResponse = """
-            Here is your fix:
-            ```kotlin:broken/Sample.kt
-            package broken
-            class Sample {
-                fun incomplete(
-            ```
-        """.trimIndent()
-
-        val outcome = normalizer.applyValidatedPatches(brokenResponse, tempDir)
-        assertTrue(outcome is PatchApplicationResult.Failure)
-        assertFalse(Files.exists(tempDir.resolve("broken/Sample.kt")), "File should NOT be written to disk when syntax check fails")
-    }
-
-    @Test
-    fun `applyValidatedPatches writes valid code to disk`() {
-        val tempDir = Files.createTempDirectory("normalizer-test-pass")
-        val validResponse = """
-            --- FILE: src/main/kotlin/demo/Success.kt ---
-            package demo
-
-            class Success {
-                fun compute(): Int = 42
-            }
-            --- END FILE ---
-        """.trimIndent()
-
-        val outcome = normalizer.applyValidatedPatches(validResponse, tempDir)
-        assertTrue(outcome is PatchApplicationResult.Success)
-        val targetFile = tempDir.resolve("src/main/kotlin/demo/Success.kt")
-        assertTrue(Files.exists(targetFile))
-        assertTrue(Files.readString(targetFile).contains("fun compute(): Int = 42"))
-    }
 }

@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.provider
 
+import atropos.core.parser.KotlinLexicalMasker
 import atropos.core.parser.TreeSitterGrammarBridge
 import atropos.core.verification.AstStubHollowScanner
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
@@ -28,26 +28,13 @@ data class SyntaxValidationResult(
     val firstError: String? = null
 )
 
-sealed class PatchApplicationResult {
-    data class Success(
-        val patchedFiles: List<String>,
-        val strippedProseChars: Int
-    ) : PatchApplicationResult()
-
-    data class Failure(
-        val reason: String,
-        val violations: List<String> = emptyList(),
-        val unvalidatedFiles: List<String> = emptyList()
-    ) : PatchApplicationResult()
-}
-
 /**
  * Adversarial Response Normalizer & AST Pre-Flight Validator.
  *
  * Strips all conversational preamble, apologies, markdown fences, and conversational
  * wrappers from arbitrary AI provider responses. Validates AST / syntax integrity
- * (Kotlin structural/TreeSitter checks, Python ast.parse, JSON parse) locally before
- * permitting ANY patch to be written to disk.
+ * (Kotlin structural/TreeSitter checks, Python ast.parse, JSON parse) locally, before
+ * anything is written to disk.
  */
 class AdversarialResponseNormalizer(
     private val hollowScanner: AstStubHollowScanner = AstStubHollowScanner(),
@@ -149,9 +136,10 @@ class AdversarialResponseNormalizer(
             cleanPath.endsWith(".json") -> {
                 validateJson(filePath, code, violations)
             }
-            else -> {
+            cleanPath.endsWith(".java") -> {
                 validateDelimiterBalance(code, violations)
             }
+            // Nothing here can read any other language. The project's own check compiles it.
         }
 
         val isValid = violations.isEmpty()
@@ -159,64 +147,6 @@ class AdversarialResponseNormalizer(
             valid = isValid,
             violations = violations,
             firstError = violations.firstOrNull()
-        )
-    }
-
-    fun applyValidatedPatches(
-        rawResponse: String,
-        targetDir: Path,
-        language: atropos.core.factory.ProjectLanguage? = null,
-        provider: String = "unknown"
-    ): PatchApplicationResult {
-        if (language != null) {
-            try {
-                atropos.core.synthesis.PreParserInterceptor.validate(rawResponse, language, provider)
-            } catch (mismatch: atropos.core.synthesis.PayloadLanguageMismatchException) {
-                return PatchApplicationResult.Failure(
-                    reason = "Pre-parser interceptor rejected hallucinated language payload: ${mismatch.message}",
-                    violations = listOf(mismatch.message)
-                )
-            }
-        }
-        val extraction = extractAndNormalize(rawResponse)
-        if (extraction.files.isEmpty()) {
-            return PatchApplicationResult.Failure("No file blocks or code patches could be extracted from provider response")
-        }
-
-        val failedViolations = mutableListOf<String>()
-        val unvalidated = mutableListOf<String>()
-
-        for (file in extraction.files) {
-            val validation = validateSyntax(file.relativePath, file.content)
-            if (!validation.valid) {
-                failedViolations.addAll(validation.violations)
-                unvalidated.add(file.relativePath)
-            }
-        }
-
-        if (failedViolations.isNotEmpty()) {
-            return PatchApplicationResult.Failure(
-                reason = "AST/syntax pre-flight verification failed for ${unvalidated.joinToString(", ")}",
-                violations = failedViolations,
-                unvalidatedFiles = unvalidated
-            )
-        }
-
-        // Write safely to disk only after all files pass pre-flight check
-        val writtenPaths = mutableListOf<String>()
-        for (file in extraction.files) {
-            val dest = targetDir.resolve(file.relativePath).normalize()
-            if (!dest.startsWith(targetDir.normalize())) {
-                return PatchApplicationResult.Failure("Path traversal violation: ${file.relativePath} escapes project root")
-            }
-            dest.parent?.let { Files.createDirectories(it) }
-            Files.writeString(dest, file.content)
-            writtenPaths.add(file.relativePath)
-        }
-
-        return PatchApplicationResult.Success(
-            patchedFiles = writtenPaths,
-            strippedProseChars = extraction.strippedProseChars
         )
     }
 
@@ -243,8 +173,6 @@ class AdversarialResponseNormalizer(
     }
 
     private fun validatePython(filePath: String, code: String, violations: MutableList<String>) {
-        validateDelimiterBalance(code, violations)
-
         val pythonBinary = resolvePythonExecutable()
         if (pythonBinary != null) {
             try {
@@ -260,7 +188,7 @@ class AdversarialResponseNormalizer(
                     process.destroyForcibly()
                 }
             } catch (e: Exception) {
-                // If sub-process execution fails, fallback to delimiter balance
+                // Without Python the project's own check has to find it.
             }
         }
     }
@@ -280,39 +208,15 @@ class AdversarialResponseNormalizer(
         }
     }
 
+    /** Counts brackets in the code alone. An apostrophe in a comment opens nothing. */
     private fun validateDelimiterBalance(code: String, violations: MutableList<String>) {
         val stack = ArrayDeque<Pair<Char, Int>>()
-        var inSingleQuote = false
-        var inDoubleQuote = false
-        var inTripleQuote = false
-        var i = 0
-
-        while (i < code.length) {
-            val c = code[i]
-            if (c == '\\' && (inSingleQuote || inDoubleQuote || inTripleQuote)) {
-                i += 2
-                continue
+        KotlinLexicalMasker.maskNonCode(code).forEachIndexed { i, c ->
+            when (c) {
+                '(', '[', '{' -> stack.addLast(c to (i + 1))
+                ')', ']', '}' -> if (stack.isEmpty() || stack.removeLast().first != OPENING.getValue(c)) violations.add("Unmatched '$c' at char $i")
             }
-            if (code.startsWith("\"\"\"", i)) {
-                inTripleQuote = !inTripleQuote
-                i += 3
-                continue
-            }
-            if (!inTripleQuote) {
-                if (c == '"' && !inSingleQuote) inDoubleQuote = !inDoubleQuote
-                if (c == '\'' && !inDoubleQuote) inSingleQuote = !inSingleQuote
-            }
-            if (!inSingleQuote && !inDoubleQuote && !inTripleQuote) {
-                when (c) {
-                    '(', '[', '{' -> stack.addLast(c to (i + 1))
-                    ')' -> if (stack.isEmpty() || stack.removeLast().first != '(') violations.add("Unmatched ')' at char $i")
-                    ']' -> if (stack.isEmpty() || stack.removeLast().first != '[') violations.add("Unmatched ']' at char $i")
-                    '}' -> if (stack.isEmpty() || stack.removeLast().first != '{') violations.add("Unmatched '}' at char $i")
-                }
-            }
-            i++
         }
-
         while (stack.isNotEmpty()) {
             val (unclosed, pos) = stack.removeLast()
             violations.add("Unclosed delimiter '$unclosed' starting at char $pos")
@@ -360,5 +264,9 @@ class AdversarialResponseNormalizer(
             if (py.exists() && py.canExecute()) return py.absolutePath
         }
         return null
+    }
+
+    private companion object {
+        val OPENING = mapOf(')' to '(', ']' to '[', '}' to '{')
     }
 }

@@ -9,6 +9,7 @@ import atropos.core.ApiKeys
 import atropos.core.AtroposConfig
 import atropos.core.LakehouseConfig
 import atropos.core.RuntimeConfig
+import atropos.core.verification.charter.Charter
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
@@ -16,6 +17,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-router-help-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a line is a command, then it is carried out by its own handler, and no model is asked about it.",
+    hit = "Help, status and a factory request do what they are named for, and the injected model is never called.",
+    miss = "A command is sent to a model as conversation, or plain conversation starts a build.",
+    reviewBy = "2027-06-23"
+)
 class CommandRouterHelpTest {
     @Test
     fun help_variants_render_help_without_provider_chat() {

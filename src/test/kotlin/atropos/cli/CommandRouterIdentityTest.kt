@@ -9,6 +9,7 @@ import atropos.core.ApiKeys
 import atropos.core.AtroposConfig
 import atropos.core.LakehouseConfig
 import atropos.core.RuntimeConfig
+import atropos.core.verification.charter.Charter
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
@@ -16,6 +17,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-router-identity-01",
+    guards = ["SD12-AF-02"],
+    statement = "If somebody types ATROPOS, then the engine answers from its own state and does not ask a model.",
+    hit = "The runtime state is shown and the injected model is never called.",
+    miss = "A model explains the Greek myth.",
+    reviewBy = "2027-06-23"
+)
 class CommandRouterIdentityTest {
     @Test
     fun plain_atropos_probe_routes_to_deterministic_identity_not_provider_chat() {

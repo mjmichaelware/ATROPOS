@@ -22,6 +22,7 @@ class ProviderChatDispatcher(
     private val alignmentSignal: (Boolean) -> Unit = {},
     private val onboarding: atropos.core.provider.ProviderOnboardingService =
         atropos.core.provider.ProviderOnboardingService(),
+    private val providerResolver: ((String) -> atropos.core.AIProvider)? = null,
     /**
      * The chain walker. Injected so a test can drive the fallback without a
      * network, and shared with AgentService rather than reimplemented -- there
@@ -30,6 +31,7 @@ class ProviderChatDispatcher(
     private val cascadeRouter: atropos.core.provider.ProviderCascadeRouter =
         atropos.core.provider.ProviderCascadeRouter(
             atropos.core.ProviderFactory({ config }),
+            providerResolver = providerResolver,
             healthyProviderIds = { onboarding.healthyProviderIds() },
             preferredProviderIds = { onboarding.preferredProviderIds() },
             localOnly = { config.runtime.localOnly },
