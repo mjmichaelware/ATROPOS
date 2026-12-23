@@ -167,7 +167,6 @@ class RunObserver(
                 appendLine("Content-Type: text/event-stream")
                 appendLine("Cache-Control: no-cache")
                 appendLine("Connection: keep-alive")
-                appendLine("Access-Control-Allow-Origin: *")
                 appendLine()
             }
             client.write(java.nio.ByteBuffer.wrap(sseHeader.toByteArray(StandardCharsets.UTF_8))).get()

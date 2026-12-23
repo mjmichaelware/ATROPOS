@@ -4,7 +4,7 @@ plugins {
 }
 
 application {
-    mainClass.set("atropos.server.MainKt")
+    mainClass.set("atropos.server.AtroposKtorServerKt")
 }
 
 dependencies {

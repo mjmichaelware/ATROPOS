@@ -3,6 +3,7 @@ package atropos.server
 
 import atropos.bridge.BridgeRoutes
 import atropos.bridge.http.HttpRequest
+import atropos.bridge.http.HttpRequestAuthenticator
 import atropos.shared.PortableEngineState
 import atropos.shared.PortableEngineReducer
 import atropos.shared.PortableRunEvent
@@ -20,9 +21,13 @@ import io.ktor.server.routing.routing
 /**
  * Optional Ktor transport over the canonical bridge route table. Ktor owns
  * sockets and HTTP parsing; BridgeRoutes remains the single route and policy
- * owner, including exact-match and port-safety rules.
+ * owner, including exact-match and port-safety rules. The bridge's password and
+ * this-device-only rules hold here too: the same routes answer.
  */
-fun Application.atroposBridgeModule(routes: BridgeRoutes = BridgeRoutes()) {
+fun Application.atroposBridgeModule(
+    routes: BridgeRoutes = BridgeRoutes(),
+    authenticator: HttpRequestAuthenticator = HttpRequestAuthenticator(System.getenv("ATROPOS_BRIDGE_PASSWORD"))
+) {
     val bridgeState = PortableEngineState(
         projectId = "bridge",
         runId = "http",
@@ -39,7 +44,7 @@ fun Application.atroposBridgeModule(routes: BridgeRoutes = BridgeRoutes()) {
                 headers = call.request.headers.entries().associate { it.key.lowercase() to it.value.joinToString(",") },
                 body = call.receiveText()
             )
-            val response = routes.table().resolve(request)
+            val response = authenticator.authorize(request) ?: routes.table().resolve(request)
             val observedState = PortableEngineReducer.reduce(bridgeState, PortableRunEvent.BeginPlanning)
             call.response.headers.append("X-Atropos-Run-State", observedState.status.name)
             call.respondText(
@@ -52,7 +57,7 @@ fun Application.atroposBridgeModule(routes: BridgeRoutes = BridgeRoutes()) {
 }
 
 fun main() {
-    embeddedServer(Netty, port = System.getenv("ATROPOS_PORT")?.toIntOrNull() ?: 8787) {
+    embeddedServer(Netty, port = System.getenv("ATROPOS_PORT")?.toIntOrNull() ?: 8787, host = "127.0.0.1") {
         atroposBridgeModule()
     }.start(wait = true)
 }

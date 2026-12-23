@@ -85,8 +85,7 @@ class IndependentLocalIdeWebSubstrate(
 
             val headers = "HTTP/1.1 ${response.statusCode} OK\r\n" +
                 "Content-Type: ${response.contentType}\r\n" +
-                "Content-Length: ${response.bodyBytes.size}\r\n" +
-                "Access-Control-Allow-Origin: *\r\n\r\n"
+                "Content-Length: ${response.bodyBytes.size}\r\n\r\n"
             output.write(headers.toByteArray(StandardCharsets.UTF_8))
             output.write(response.bodyBytes)
             output.flush()

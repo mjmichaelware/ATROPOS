@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.bridge.web
 
+import atropos.bridge.http.LocalCaller
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PipedInputStream
@@ -9,7 +10,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.URI
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
@@ -166,7 +166,7 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
     private fun performHandshake(socket: Socket, input: InputStream, output: OutputStream): Boolean {
         val headers = readHeaders(input) ?: return false
         val secKey = headers["sec-websocket-key"] ?: return false
-        if (!fromThisDevice(headers["origin"])) {
+        if (!LocalCaller.originIsLocal(headers["origin"]) || !LocalCaller.hostIsLocal(headers["host"])) {
             output.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.UTF_8))
             output.flush()
             return false
@@ -203,10 +203,6 @@ class TerminalMirrorSocketServer(val port: Int = 8787) {
         return text.lines().drop(1).filter { ':' in it }
             .associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
     }
-
-    /** A browser names the page that asks. Any page on the web can reach this port, so others are refused. */
-    private fun fromThisDevice(origin: String?): Boolean =
-        origin == null || runCatching { URI(origin).host }.getOrNull() in setOf("127.0.0.1", "localhost", "[::1]")
 
     private fun encodeWebSocketBinaryFrame(data: ByteArray): ByteArray {
         val len = data.size
