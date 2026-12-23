@@ -130,25 +130,10 @@ class SelfHostBootstrapDagFactory(
         val probeId = "${record.id}-identity-probe"
         val markerId = "${record.id}-source-marker"
         val testId = "${record.id}-source-marker-test"
-        val markerPath = "src/main/kotlin/atropos/core/agent/SelfHostCradleRuntimeState.kt"
-        val testPath = "src/test/kotlin/atropos/core/agent/SelfHostCradleRuntimeStateTest.kt"
-        val goalLiteral = kotlinString(record.id)
-        val phaseLiteral = kotlinString(phase)
-        val markerContent = SelfHostCradleRuntimeState.sourceFor(record.id, phase)
-        val testContent = """
-            package atropos.core.agent
-
-            import kotlin.test.Test
-            import kotlin.test.assertEquals
-
-            class SelfHostCradleRuntimeStateTest {
-                @Test
-                fun records_latest_self_host_goal_and_phase() {
-                    assertEquals("$goalLiteral", SelfHostCradleRuntimeState.LAST_SELF_HOST_GOAL)
-                    assertEquals("$phaseLiteral", SelfHostCradleRuntimeState.LAST_SELF_HOST_PHASE)
-                }
-            }
-        """.trimIndent()
+        val markerPath = SelfHostCradleSources.MARKER_PATH
+        val testPath = SelfHostCradleSources.TEST_PATH
+        val markerContent = SelfHostCradleSources.marker(record.id, phase)
+        val testContent = SelfHostCradleSources.test(record.id, phase)
         return dagService.createDag(
             label = "self-host bootstrap phase $phase: ${record.task.take(80)}",
             projectId = "atropos-self-host",
@@ -216,12 +201,4 @@ class SelfHostBootstrapDagFactory(
             "src/test/kotlin/atropos"
         )
     }
-
-    private fun kotlinString(value: String): String =
-        value
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("$", "\\\$")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
 }

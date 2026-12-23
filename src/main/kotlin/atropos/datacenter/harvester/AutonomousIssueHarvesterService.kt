@@ -209,7 +209,8 @@ class AutonomousIssueHarvesterService(
             "payload" to payload,
             "payloadHash" to sha256(JSONObject(payload).toString())
         )
-        shipper.streamBatch(listOf(fullRecord))
+        val line = JSONObject(fullRecord).toString()
+        streamer.dispatchAndVerifySync(TelemetryStreamBatch(recordId, "traj-resolution-$issueId", 1, line, sha256(line)))
         return fullRecord
     }
 
