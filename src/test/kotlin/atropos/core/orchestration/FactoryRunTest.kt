@@ -4,8 +4,12 @@ package atropos.core.orchestration
 import atropos.core.AIProvider
 import atropos.core.ProviderFactory
 import atropos.core.dag.DagStore
+import atropos.core.factory.AppFactoryRouter
 import atropos.core.factory.AppProjectMutationGate
 import atropos.core.factory.AppVerificationHelper
+import atropos.core.factory.FactoryAcceptanceFreeze
+import atropos.core.factory.FactoryClarificationRequest
+import atropos.core.factory.FactoryClarificationRequired
 import atropos.core.factory.FactoryDelivery
 import atropos.core.factory.GeneratedTree
 import atropos.core.provider.ProviderCascadeRouter
@@ -47,6 +51,18 @@ class FactoryRunTest {
      */
     private fun run(repair: String, granted: Boolean = true): WaveExecutionResult {
         if (granted) AppProjectMutationGate(root).requireAllowed(root, project)
+        return orchestrator(repair).execute(request)
+    }
+
+    private fun orchestrator(repair: String): AutonomousWaveOrchestrator = orchestrator { prompt ->
+        when {
+            "file: tests/test_main.py" in prompt -> test
+            "file: main.py" in prompt && "Write one file of a program" in prompt -> wrong
+            else -> repair.also { repairs += prompt }
+        }
+    }
+
+    private fun orchestrator(model: (String) -> String): AutonomousWaveOrchestrator {
         val cascade = ProviderCascadeRouter(
             factory = ProviderFactory(),
             localHealth = { false },
@@ -54,15 +70,11 @@ class FactoryRunTest {
             providerResolver = { id ->
                 object : AIProvider {
                     override val name: String = id
-                    override fun complete(prompt: String, context: String): String = when {
-                        "file: tests/test_main.py" in prompt -> test
-                        "file: main.py" in prompt && "Write one file of a program" in prompt -> wrong
-                        else -> repair.also { repairs += prompt }
-                    }
+                    override fun complete(prompt: String, context: String): String = model(prompt)
                 }
             }
         )
-        return AutonomousWaveOrchestrator.createDefault(root, cascade).execute(request)
+        return AutonomousWaveOrchestrator.createDefault(root, cascade)
     }
 
     private fun file(path: String, text: String) = "--- FILE: $path ---\n$text--- END FILE ---\n"
@@ -103,6 +115,51 @@ class FactoryRunTest {
         assertContains(result.message, "node-verify")
         assertFailsWith<IllegalStateException> { deliver(result) }
         assertFalse(Files.exists(project.resolve(".git")))
+    }
+
+    @Test
+    fun `a stopped run is carried on and delivered`() {
+        val stopped = run(file("main.py", wrong))
+        assertFalse(stopped.success)
+        val freeze = FactoryAcceptanceFreeze.create("s", "r", listOf("a"), "")
+        val resumed = orchestrator(file("main.py", right)).resume(request, stopped.dagId.orEmpty(), freeze)
+        assertTrue(resumed.success, resumed.message)
+        assertTrue(deliver(resumed).commitId.isNotEmpty())
+    }
+
+    @Test
+    fun `a request of several sentences becomes a program of several files`() {
+        val prompt = "Write a Python tool that adds two numbers.\nKeep the sum in its own file.\nMy uncle asked for it."
+        val plan = "FILE | adding.py | adds | needs: | for: 2\nFILE | main.py | the tool | needs: adding.py | for: 1\n" +
+            "FILE | tests/test_main.py | tests adding | needs: main.py | for: 1-2\nNONE | 3 | says who asked"
+        val router = AppFactoryRouter(repoRoot = root, orchestrator = orchestrator { question ->
+            when {
+                "Plan the files of a program" in question -> plan
+                "file: adding.py" in question -> right
+                "file: main.py" in question -> "from adding import add\n"
+                else -> test
+            }
+        })
+        val delivered = assertNotNull(router.runLocal(prompt).generatedProject)
+        assertTrue(delivered.files.containsAll(listOf("adding.py", "main.py", "tests/test_main.py")), "${delivered.files}")
+        assertTrue(delivered.commitId.isNotEmpty())
+    }
+
+    @Test
+    fun `yes to every question lets the run begin`() {
+        val asked = mutableListOf<String>()
+        val router = AppFactoryRouter(repoRoot = root, orchestrator = orchestrator { question ->
+            asked += question
+            ""
+        })
+        val prompt = "帮我记笔记。让我可以搜索笔记。"
+        val request = assertFailsWith<FactoryClarificationRequired> { router.runLocal(prompt) }.request
+        assertTrue(asked.isEmpty())
+        val runId = router.plan(prompt).id
+        val yes = request.questions.map { true }
+        FactoryClarificationRequest.persistAnswers(root.resolve(".atropos/research/factory/$runId"), request, yes)
+        assertContains(assertFailsWith<IllegalStateException> { router.runClarified(runId, yes) }.message.orEmpty(), "not planned")
+        assertTrue(asked.isNotEmpty())
     }
 
     @Test
