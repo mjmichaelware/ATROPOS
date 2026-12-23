@@ -93,8 +93,12 @@ export function WorkItemCard({ item }: { item: WorkItem }) {
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-sg-neutral-500">
           <dt>Task ID</dt>
           <dd className="font-mono">{item.id}</dd>
-          <dt>Priority</dt>
-          <dd>{item.priority}</dd>
+          {item.priority && (
+            <>
+              <dt>Priority</dt>
+              <dd>{item.priority}</dd>
+            </>
+          )}
           <dt>Updated</dt>
           <dd>{new Date(item.updated_at).toLocaleString()}</dd>
         </dl>

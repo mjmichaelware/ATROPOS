@@ -19,12 +19,15 @@ import {
   listTerritoryAssignments,
   listTerritoryViolations,
   type TerritoryAssignment,
+  type TerritoryViolation,
 } from '@/lib/workspace/client';
 
 interface TerritoryFocusState {
   inside: boolean;
   loading: boolean;
   path: string;
+  /** False when the engine did not say; `inside` is then only how to draw it, not a finding. */
+  known: boolean;
 }
 
 /**
@@ -35,20 +38,21 @@ export function useTerritoryFocus(path: string): TerritoryFocusState {
     inside: true, // Default to inside (sharp) while loading
     loading: true,
     path,
+    known: false,
   });
 
   const check = useCallback(async () => {
     if (!path) {
-      setState({ inside: true, loading: false, path: '' });
+      setState({ inside: true, loading: false, path: '', known: false });
       return;
     }
     setState((prev) => ({ ...prev, loading: true }));
     try {
       const result = await checkTerritoryMembership(path);
-      setState({ inside: result.inside, loading: false, path });
+      setState({ inside: result.anyAllowed, loading: false, path, known: true });
     } catch {
       // On error, default to inside (sharp) so we don't obscure content
-      setState({ inside: true, loading: false, path });
+      setState({ inside: true, loading: false, path, known: false });
     }
   }, [path]);
 
@@ -108,7 +112,7 @@ export function TerritoryFocusWrapper({
  */
 export function useTerritoryAssignments() {
   const [assignments, setAssignments] = useState<TerritoryAssignment[]>([]);
-  const [violations, setViolations] = useState<Array<{ path: string; owner: string; reason: string }>>([]);
+  const [violations, setViolations] = useState<TerritoryViolation[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -122,7 +126,7 @@ export function useTerritoryAssignments() {
         if (cancelled) return;
         setAssignments(assignmentsResult.assignments);
         setViolations(violationsResult.violations);
-      } catch (error) {
+      } catch {
         // Silently fail; territory is advisory
       } finally {
         if (!cancelled) setLoading(false);
@@ -146,7 +150,7 @@ interface TerritoryIndicatorProps {
 }
 
 export function TerritoryIndicator({ path, inline = false }: TerritoryIndicatorProps) {
-  const { inside, loading } = useTerritoryFocus(path);
+  const { inside, loading, known } = useTerritoryFocus(path);
 
   if (loading) {
     return inline ? (
@@ -161,7 +165,7 @@ export function TerritoryIndicator({ path, inline = false }: TerritoryIndicatorP
       className={`wb-territory-indicator ${inside ? 'wb-inside' : 'wb-outside'}`}
       data-territory={inside ? 'inside' : 'outside'}
     >
-      {inside ? '✓' : '✗'}
+      {!known ? '?' : inside ? '✓' : '✗'}
     </span>
   );
 
@@ -171,7 +175,7 @@ export function TerritoryIndicator({ path, inline = false }: TerritoryIndicatorP
     <span className="wb-territory-tooltip" data-path={path}>
       {indicator}
       <span className="wb-territory-tooltip-content">
-        {inside ? 'Inside declared territory' : 'Outside declared territory'}
+        {!known ? 'The engine did not say' : inside ? 'Inside declared territory' : 'Outside declared territory'}
       </span>
     </span>
   );

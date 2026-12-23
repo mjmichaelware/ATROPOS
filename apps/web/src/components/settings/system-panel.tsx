@@ -18,8 +18,9 @@ import {
   type QuarantinePayload,
   type EvidenceListPayload,
   type DeltaRegisterPayload,
-  type QuotaPayload,
 } from '@/lib/governance/client';
+import { coolingCount, healthyCount, type QuotaPayload } from '@/lib/quota/client';
+import { when } from '@/components/ui/engine-section';
 
 type Load<T> = { kind: 'loading' } | { kind: 'fault'; detail: string; remedy: string } | { kind: 'ready'; data: T };
 
@@ -199,11 +200,11 @@ function DeltaRegisterView({ data }: { data: DeltaRegisterPayload }) {
       <ul className="wb-delta-list">
         {data.entries.map((entry) => (
           <li key={entry.id} className="wb-delta-row">
-            <code className="wb-delta-hash" title={entry.sha256}>{entry.sha256.slice(0, 12)}…</code>
+            <code className="wb-delta-hash" title={entry.sha256 ?? undefined}>{entry.sha256 ? `${entry.sha256.slice(0, 12)}…` : 'deleted'}</code>
             <span className="wb-delta-kind">{entry.kind}</span>
             <span className="wb-delta-path" title={entry.path}>{entry.path}</span>
             <span className="wb-delta-bytes">{formatBytes(entry.bytes)}</span>
-            <span className="wb-delta-time">{new Date(entry.createdAt).toLocaleString()}</span>
+            <span className="wb-delta-time">{when(entry.createdAt)}</span>
           </li>
         ))}
       </ul>
@@ -216,13 +217,8 @@ function QuotaView({ data }: { data: QuotaPayload }) {
     <div className="rounded-lg border border-sg-neutral-200 p-4 dark:border-sg-neutral-800">
       <p className="wb-pane-title">Quota</p>
       <p className="text-sm text-sg-neutral-700 dark:text-sg-neutral-300">
-        {formatBytes(data.used)} of {formatBytes(data.limit)} used
-        {' '}· {Math.round(data.fractionUsed * 100)}%
-        {data.remaining !== undefined && ` · {formatBytes(data.remaining)} remaining`}
+        {healthyCount(data)} of {data.providers.length} providers can answer · {coolingCount(data)} cooling down
       </p>
-      {data.resetAt && (
-        <p className="wb-pane-note mt-1">Resets at {new Date(data.resetAt).toLocaleString()}</p>
-      )}
     </div>
   );
 }

@@ -57,6 +57,8 @@ export function InterruptControls() {
       if (cancelled) return;
       if (result.ok) {
         setFreezeStatus(result.data);
+      } else {
+        setFault(`${result.detail} ${result.remedy}`);
       }
     })();
     return () => { cancelled = true; };
@@ -74,17 +76,13 @@ export function InterruptControls() {
 
   async function toggleFreeze() {
     if (!freezeStatus) return;
-    if (freezeStatus.frozen) {
-      const outcome = await resumeQueue();
-      if (outcome.ok && outcome.data.changed) {
-        setFreezeStatus({ ok: true, frozen: false, changed: true });
-      }
-    } else {
-      const outcome = await freezeQueue();
-      if (outcome.ok && outcome.data.changed) {
-        setFreezeStatus({ ok: true, frozen: true, changed: true });
-      }
+    setFault(null);
+    const outcome = freezeStatus.frozen ? await resumeQueue() : await freezeQueue();
+    if (!outcome.ok) {
+      setFault(`${outcome.detail} ${outcome.remedy}`);
+      return;
     }
+    setFreezeStatus(outcome.data);
   }
 
   async function handleHard(id: string) {
@@ -120,10 +118,11 @@ export function InterruptControls() {
             type="button"
             className={freezeStatus.frozen ? 'wb-toggle wb-toggle-active' : 'wb-toggle'}
             onClick={toggleFreeze}
-            disabled={state.kind !== 'ready'}
+            aria-pressed={freezeStatus.frozen}
           >
-            {freezeStatus.frozen ? 'Frozen' : 'Active'}
+            {freezeStatus.frozen ? 'Frozen — press to release' : 'Running — press to freeze'}
           </button>
+          {freezeStatus.frozen && freezeStatus.reason && <p className="wb-pane-note">{freezeStatus.reason}</p>}
         </div>
       )}
       {state.kind === 'ready' && (

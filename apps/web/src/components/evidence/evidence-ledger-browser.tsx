@@ -29,7 +29,7 @@ interface EvidenceLedgerPayload {
   ok: true;
   items: EvidenceLedgerItem[];
   memoryLedger?: Array<{ id: string; kind: string; sha256: string; createdAt: string }>;
-  proposalStore?: Array<{ id: string; sha256: string; status: string; createdAt: string }>;
+  proposalStore?: Array<{ id: string; summary: string; status: string; createdAt: string }>;
 }
 
 export function EvidenceLedgerBrowser() {
@@ -154,7 +154,7 @@ export function EvidenceLedgerBrowser() {
               <li key={entry.id} className="wb-evidence-item wb-evidence-proposal">
                 <div className="wb-evidence-row">
                   <span className="wb-evidence-id">{entry.id}</span>
-                  <span className="wb-evidence-hash">{entry.sha256}</span>
+                  <span className="wb-evidence-path">{entry.summary}</span>
                   <span className="wb-evidence-status">{entry.status}</span>
                   <span className="wb-evidence-time">{new Date(entry.createdAt).toLocaleString()}</span>
                 </div>

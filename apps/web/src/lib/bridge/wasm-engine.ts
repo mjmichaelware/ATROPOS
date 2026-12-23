@@ -8,6 +8,8 @@
  * running inside WebAssembly / WebWorkers with zero server roundtrips.
  */
 
+import { unmatchedBrackets } from './bracket-balance';
+
 export interface AstNode {
   id: string;
   type: string;
@@ -101,7 +103,7 @@ export class WasmEngineBridge {
         this.isInitialized = true;
         return true;
       }
-    } catch (_err) {
+    } catch {
       // Clean fallback to simulated TypeScript AST parser
     }
 
@@ -114,7 +116,7 @@ export class WasmEngineBridge {
    */
   parse(source: string, language = 'kotlin'): ParseResult {
     const startTime = performance.now();
-    const syntaxErrors: SyntaxErrorDetail[] = [];
+    const syntaxErrors = unmatchedBrackets(source);
     let nodeCount = 0;
 
     const lines = source.split('\n');
@@ -146,19 +148,6 @@ export class WasmEngineBridge {
         nodeType = 'declaration_variable';
       } else if (/^(import|package)\s+/.test(trimmed)) {
         nodeType = 'directive';
-      }
-
-      // Check unbalanced brackets
-      const opens = (trimmed.match(/[\{\[\(]/g) || []).length;
-      const closes = (trimmed.match(/[\}\]\)]/g) || []).length;
-      if (opens !== closes && !trimmed.includes('{') && trimmed.includes('}')) {
-        syntaxErrors.push({
-          message: 'Potential bracket imbalance in expression',
-          line: rowIndex + 1,
-          column: colStart,
-          length: trimmed.length,
-          severity: 'warning',
-        });
       }
 
       const node: AstNode = {

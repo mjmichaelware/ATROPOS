@@ -1,36 +1,30 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import React from 'react';
 import { SplitTerminalEditor } from '../split-terminal-editor';
 
-// Mock xterm to prevent canvas/addon DOM errors in jsdom
-vi.mock('xterm', () => {
-  return {
-    Terminal: vi.fn().mockImplementation(() => ({
-      loadAddon: vi.fn(),
-      open: vi.fn(),
-      write: vi.fn(),
-      onData: vi.fn(),
-      onResize: vi.fn(),
-      dispose: vi.fn(),
-    })),
-  };
-});
+// jsdom has no canvas to draw a terminal on. Plain classes, because the
+// configuration's restoreMocks empties a vi.fn() implementation before each test.
+vi.mock('xterm', () => ({
+  Terminal: class {
+    loadAddon() {}
+    open() {}
+    write() {}
+    onData() {}
+    onResize() {}
+    dispose() {}
+  },
+}));
 
-vi.mock('@xterm/addon-fit', () => {
-  return {
-    FitAddon: vi.fn().mockImplementation(() => ({
-      fit: vi.fn(),
-    })),
-  };
-});
+vi.mock('@xterm/addon-fit', () => ({
+  FitAddon: class {
+    fit() {}
+  },
+}));
 
-vi.mock('@xterm/addon-web-links', () => {
-  return {
-    WebLinksAddon: vi.fn().mockImplementation(() => ({})),
-  };
-});
+vi.mock('@xterm/addon-web-links', () => ({
+  WebLinksAddon: class {},
+}));
 
 describe('SplitTerminalEditor (WB-SPLIT-003)', () => {
   it('renders workbench tabs and default code content', () => {

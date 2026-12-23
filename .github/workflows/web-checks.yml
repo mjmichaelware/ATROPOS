@@ -1,11 +1,14 @@
 # The web app was only built when a release was published, and a failure there did not stop the
-# release. This checks its types, its rules and its tests whenever it changes.
+# release. This checks its types, its rules, its tests and the addresses it calls whenever it changes.
 name: web checks
 
 on:
   push:
     paths:
       - 'apps/web/**'
+      - 'src/main/kotlin/atropos/bridge/**'
+      - 'apps/specgraph-foundry/openapi/**'
+      - 'scripts/ci/*web_addresses.py'
       - '.github/workflows/web-checks.yml'
   workflow_dispatch:
 
@@ -17,6 +20,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  addresses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: the check itself
+        run: cd scripts/ci && python3 -m unittest -q test_web_addresses
+      - name: every address the web app calls has a server
+        run: python3 scripts/ci/web_addresses.py
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15

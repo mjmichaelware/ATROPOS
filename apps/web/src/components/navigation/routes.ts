@@ -97,7 +97,6 @@ export const navigationSpine: SpineItem[] = [
 export const engineStateGroup: SpineItem[] = [
   { id: "governance", label: "Governance", href: globalRoutes.governance },
   { id: "activity", label: "Activity", href: globalRoutes.activity },
-  { id: "studio", label: "Live Studio", href: globalRoutes.studio },
 ];
 
 /** §2.10: hidden until the operator asks for it. */

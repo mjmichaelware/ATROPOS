@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { readEngine, type EngineFailure } from '@/lib/engine/client';
+import { quota } from '@/lib/quota/client';
 
 /**
  * Reads the Phase 20 governance surfaces.
@@ -152,20 +153,11 @@ export interface DeltaRegisterPayload {
     readonly id: string;
     readonly path: string;
     readonly kind: string;
-    readonly sha256: string;
+    /** Null when the file is gone. */
+    readonly sha256: string | null;
     readonly bytes: number;
-    readonly createdAt: string;
+    readonly createdAt: string | null;
   }>;
-}
-
-/** Quota projection from the bridge (GET /v1/quota). */
-export interface QuotaPayload {
-  readonly ok: true;
-  readonly used: number;
-  readonly limit: number;
-  readonly remaining: number;
-  readonly fractionUsed: number;
-  readonly resetAt: string | null;
 }
 
 export const governance = {
@@ -178,7 +170,7 @@ export const governance = {
   quarantine: () => readEngine<QuarantinePayload>('/v1/quarantine'),
   evidenceList: () => readEngine<EvidenceListPayload>('/v1/evidence/list'),
   deltaRegister: () => readEngine<DeltaRegisterPayload>('/v1/delta-register'),
-  quota: () => readEngine<QuotaPayload>('/v1/quota'),
+  quota: quota.read,
 };
 
 /**

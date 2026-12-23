@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import React from 'react';
 import { CommandTaxonomyPalette } from '../command-taxonomy-palette';
 
 describe('CommandTaxonomyPalette (CMD-PAL-004)', () => {
@@ -18,7 +17,8 @@ describe('CommandTaxonomyPalette (CMD-PAL-004)', () => {
     expect(
       screen.getByPlaceholderText(/Type command prefix/i)
     ).toBeInTheDocument();
-    expect(screen.getByText('/repo')).toBeInTheDocument();
+    // rollback, status, diff and commit: one row each.
+    expect(screen.getAllByText('/repo')).toHaveLength(4);
     expect(screen.getByText('rollback')).toBeInTheDocument();
     expect(screen.getByText('<hash>')).toBeInTheDocument();
   });

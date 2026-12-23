@@ -52,7 +52,7 @@ export function SessionList({ limit = 8 }: { limit?: number }) {
       )}
       {state.kind === 'empty' && (
         <p className="wb-pane-note">
-          No conversations yet — send the first message from any project.
+          No conversations yet — send the first message under Conversations.
         </p>
       )}
       {state.kind === 'ready' && (

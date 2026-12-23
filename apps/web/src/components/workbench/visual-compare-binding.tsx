@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 
 /**
  * ADD-W-019: Visual Compare Engine and Accessible Evidence Binding
@@ -208,14 +208,14 @@ export function VisualCompareBinding({
           <div className="text-slate-300">
             CAS Hash:{' '}
             <span className="select-all font-mono text-emerald-300">
-              {payload?.evidenceRef?.hash || 'cas:sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'}
+              {payload?.evidenceRef?.hash || 'not recorded'}
             </span>
           </div>
           <div className="text-slate-400">
-            Claim ID: <span className="text-slate-200">{payload?.evidenceRef?.claimId || 'CLM-VIS-001'}</span>
+            Claim ID: <span className="text-slate-200">{payload?.evidenceRef?.claimId || 'not recorded'}</span>
           </div>
           <div className="text-slate-400">
-            Gates Verified: <span className="text-slate-200">{payload?.evidenceRef?.gateIds?.join(', ') || 'GATE-VIS-PARITY, GATE-WCAG-AAA'}</span>
+            Gates Verified: <span className="text-slate-200">{payload?.evidenceRef?.gateIds?.join(', ') || 'none recorded'}</span>
           </div>
         </div>
       )}

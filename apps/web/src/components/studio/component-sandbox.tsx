@@ -4,25 +4,13 @@ import React, { useState } from 'react';
 import {
   Layers,
   Sliders,
-  Play,
   RotateCcw,
   CheckCircle2,
-  AlertTriangle,
   XCircle,
   Activity,
-  Cpu,
   ShieldCheck,
-  Terminal,
-  Zap,
   Code2,
-  Lock,
-  Eye,
-  RefreshCw
 } from 'lucide-react';
-import { EngineSixAnswers } from '@/components/answers/engine-six-answers';
-import { QuotaChips } from '@/components/quota/quota-chips';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { CompletionChip } from '@/components/ui/completion-chip';
 
 export type SandboxComponentType =
   | 'six-answers-radar'
@@ -98,6 +86,9 @@ export function ComponentSandbox() {
             Component Sandbox
           </h2>
         </div>
+        <p role="note" className="text-xs text-amber-200">
+          Every value here is sample data for trying out a component. Nothing on this tab comes from the engine.
+        </p>
 
         {/* Component Selector */}
         <div className="space-y-1.5">
@@ -380,15 +371,15 @@ export function ComponentSandbox() {
                 <div className="space-y-1.5 text-[11px] text-slate-300">
                   <div className="flex justify-between">
                     <span className="text-slate-500">Repository Seal:</span>
-                    <span className="text-white">SWE-CLI-MJ/Atropos-SWE-CLI</span>
+                    <span className="text-white">example/repository</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Branch & Epoch:</span>
-                    <span className="text-cyan-400">main · commit 3ea114b2</span>
+                    <span className="text-cyan-400">main · sample commit</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Verification Gate:</span>
-                    <span className="text-emerald-400">PASS (486 contract selectors)</span>
+                    <span className="text-emerald-400">sample result</span>
                   </div>
                 </div>
               </div>

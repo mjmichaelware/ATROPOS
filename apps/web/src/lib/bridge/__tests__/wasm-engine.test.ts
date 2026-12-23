@@ -40,6 +40,14 @@ describe('WasmEngineBridge (WASM-CORE-001)', () => {
     expect(types).toContain('declaration_type');
   });
 
+  it('reports a bracket without a partner, but not one inside text or a comment', () => {
+    const open = bridge.parse('fun a() {\n  val b = 1');
+    expect(open.syntaxErrors.map((error) => error.line)).toEqual([1]);
+
+    const quoted = bridge.parse('val a = "{ ("\n// }\n/* [\n*/ val b = 1');
+    expect(quoted.syntaxErrors).toEqual([]);
+  });
+
   it('evaluates STRICT_500_LOC invariant correctly', () => {
     const validLines = Array(100).fill('val x = 1').join('\n');
     const validAst = bridge.parse(validLines).root;

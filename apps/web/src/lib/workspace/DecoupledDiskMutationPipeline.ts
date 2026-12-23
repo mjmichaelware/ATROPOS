@@ -10,7 +10,7 @@
  * resolve concurrent file edit collisions between autonomous coding agents and human operators.
  */
 
-import { writeEngine, readEngine } from '@/lib/engine/client';
+import { writeEngine } from '@/lib/engine/client';
 import type { WorkspaceWriteResult } from './client';
 
 export interface DiskMutationReceipt {
@@ -69,17 +69,5 @@ export class DecoupledDiskMutationPipeline {
       timestamp: Date.now(),
       gitStaged: stageForGit,
     };
-  }
-
-  /**
-   * Deletes a workspace file safely within permitted boundaries.
-   */
-  static async deleteWorkspaceFile(path: string): Promise<boolean> {
-    if (!this.isPathWithinTerritory(path)) {
-      throw new Error(`Territory violation: Cannot delete protected path "${path}".`);
-    }
-
-    const result = await writeEngine<{ ok: boolean }>('/v1/workspace/file/delete', { path });
-    return result.ok;
   }
 }

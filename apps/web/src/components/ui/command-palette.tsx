@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, ArrowRight, Settings, Home, FileText, Users, Zap, Clock } from 'lucide-react';
-import { useProjects, useWorkItems } from '@/lib/api-atropos/hooks';
+import { Search, ArrowRight, Settings, Home, FileText, Zap } from 'lucide-react';
+import { useProjects } from '@/lib/api-atropos/hooks';
 import {
   developerToolsItem,
   navigationSpine,

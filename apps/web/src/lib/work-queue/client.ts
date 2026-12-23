@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { readEngine, writeEngine, WEB_ACTOR, type EngineFailure } from '@/lib/engine/client';
+import { engine, readEngine, writeEngine, WEB_ACTOR, type EngineCommandResult, type EngineFailure, type EngineResult } from '@/lib/engine/client';
 
 /**
  * The queue-interrupt surface (ADD-W-003).
@@ -25,6 +25,8 @@ export interface RunningWork {
 export interface FreezeStatus {
   readonly ok: true;
   readonly frozen: boolean;
+  /** Why it is held, in the words of whoever held it. */
+  readonly reason?: string | null;
   readonly changed?: boolean;
 }
 
@@ -39,6 +41,44 @@ export interface InterruptResult {
 export type QueueResult<T> =
   | { ok: true; data: T }
   | ({ ok: false } & Omit<EngineFailure, 'ok'>);
+
+/** One entry of the engine's queue, as `GET /v1/queue` sends it. */
+export interface QueueEntry {
+  readonly id: string;
+  readonly task: string;
+  readonly state: string;
+  readonly checkpoint: string;
+  readonly attempts: number;
+  readonly maxAttempts: number;
+  readonly terminal: boolean;
+  readonly failureReason: string;
+  readonly evidence: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface QueuePayload {
+  readonly count: number;
+  readonly throttled: boolean;
+  readonly entries: readonly QueueEntry[];
+}
+
+export interface QueueRunAnswer {
+  readonly ok: true;
+  /** False when nothing was waiting. */
+  readonly ran: boolean;
+  readonly message: string;
+}
+
+/** Adds work in the operator's own words, through the same command the terminal uses. */
+export function enqueueWork(task: string): Promise<EngineResult<EngineCommandResult>> {
+  return engine.runCommand(`/agent enqueue ${task.trim().replace(/\s+/g, ' ')}`);
+}
+
+/** Runs one entry and answers when it has finished, which can take long. */
+export function runWork(id: string): Promise<EngineResult<QueueRunAnswer>> {
+  return writeEngine<QueueRunAnswer>('/v1/queue/run', { id });
+}
 
 /** What the six-answers payload already carries about live work. */
 export async function runningWork(): Promise<QueueResult<RunningWork[]>> {

@@ -62,7 +62,7 @@ export function GlobalSection({
         >
           Open {title.toLowerCase()} for the active project
         </Link>
-      ) : (
+      ) : children ? null : (
         <div
           role="status"
           className="space-y-2 rounded-lg border border-sg-neutral-200 p-4 dark:border-sg-neutral-800"

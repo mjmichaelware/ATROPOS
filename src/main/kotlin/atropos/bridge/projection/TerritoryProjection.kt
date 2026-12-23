@@ -68,11 +68,11 @@ class TerritoryProjection(
                     "allowedFilePatterns" to JsonWriter.arr(assignment.allowedFilePatterns.map { JsonWriter.str(it) }),
                     "deniedPatterns" to JsonWriter.arr(assignment.deniedPatterns.map { JsonWriter.str(it) }),
                     "grantedAt" to JsonWriter.str(assignment.grantedAt.toString()),
-                    "expiresAt" to JsonWriter.nullable(assignment.expiresAt?.let { JsonWriter.str(it.toString()) }),
-                    "parentTerritoryId" to JsonWriter.nullable(assignment.parentTerritoryId?.let { JsonWriter.str(it) }),
+                    "expiresAt" to JsonWriter.nullable(assignment.expiresAt?.toString()),
+                    "parentTerritoryId" to JsonWriter.nullable(assignment.parentTerritoryId),
                     "maxFileSizeBytes" to JsonWriter.num(assignment.maxFileSizeBytes),
                     "readOnly" to JsonWriter.bool(assignment.readOnly),
-                    "boundActorIdentity" to JsonWriter.nullable(assignment.boundActorIdentity?.let { JsonWriter.str(it) }),
+                    "boundActorIdentity" to JsonWriter.nullable(assignment.boundActorIdentity),
                     "expired" to JsonWriter.bool(assignment.expiresAt?.let { !java.time.Instant.now().isBefore(it) } ?: false)
                 )
             })

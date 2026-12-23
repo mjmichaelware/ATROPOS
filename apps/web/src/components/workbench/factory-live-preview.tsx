@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
  * ADD-W-018: Factory Live Preview and Symbol Diagnostics Strip
@@ -28,7 +28,6 @@ export function FactoryLivePreview({ projectId, onRollbackRequest }: FactoryLive
   const [diagnostics, setDiagnostics] = useState<PreviewDiagnosticsState>({
     projectId,
     status: 'running',
-    patchFingerprint: 'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
     impactedSymbols: [],
     verificationStatus: 'pending',
     diagnosticsList: [],

@@ -1,8 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Plus, Zap, AlertTriangle, CheckCircle2, Clock, Eye } from 'lucide-react';
-import { useProjects, useApprovals } from '@/lib/api-atropos/hooks';
+import { Plus, Zap, CheckCircle2 } from 'lucide-react';
+import { engineFailureOf } from '@/lib/api-atropos/client';
+import { useProjects } from '@/lib/api-atropos/hooks';
+import { BridgeApprovalList } from '@/components/approvals/bridge-approval-list';
 import { EngineSixAnswers } from '@/components/answers/engine-six-answers';
 import { SessionList } from '@/components/sessions/session-list';
 import { QuotaChips } from '@/components/quota/quota-chips';
@@ -15,30 +17,14 @@ import { FreeProviderWelcome } from '@/components/welcome/free-provider-welcome'
 export default function Home() {
   const router = useRouter();
   const { data: projects, loading: projectsLoading, error: projectsError } = useProjects();
-  const { data: approvals, loading: approvalsLoading, error: approvalsError } = useApprovals();
   const { addError } = useAppContext();
 
   useEffect(() => {
-    if (projectsError) {
-      addError({
-        message: 'Failed to load projects',
-        context: 'Home page',
-        can_retry: true,
-      });
-    }
+    if (!projectsError) return;
+    const { detail, remedy } = engineFailureOf(projectsError);
+    addError({ message: detail, context: 'Projects', suggested_repair: remedy, can_retry: true });
   }, [projectsError, addError]);
 
-  useEffect(() => {
-    if (approvalsError) {
-      addError({
-        message: 'Failed to load approvals',
-        context: 'Home page',
-        can_retry: true,
-      });
-    }
-  }, [approvalsError, addError]);
-
-  const pendingApprovals = approvals?.filter((a) => a.status === 'pending') ?? [];
   const activeProjects = projects?.filter((p) => p.status === 'working' || p.status === 'planning') ?? [];
   const completedProjects = projects?.filter((p) => p.status === 'completed') ?? [];
 
@@ -187,34 +173,7 @@ export default function Home() {
         </section>
       )}
 
-      {/* Pending Approvals */}
-      {pendingApprovals.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold text-sg-neutral-900 dark:text-sg-neutral-50">
-            Pending Approvals
-          </h2>
-          <div className="space-y-2">
-            {pendingApprovals.slice(0, 5).map((approval) => (
-              <button
-                key={approval.id}
-                onClick={() => router.push('/history')}
-                className="w-full text-left p-4 border border-sg-red-200 dark:border-sg-red-900 bg-sg-red-50 dark:bg-sg-red-900/20 rounded-lg hover:bg-sg-red-100 dark:hover:bg-sg-red-900/40 transition-colors space-y-1"
-              >
-                <div className="flex items-center gap-2">
-                  <Eye className="w-4 h-4 text-sg-red-600" />
-                  <p className="font-semibold text-sg-red-900 dark:text-sg-red-100">
-                    {approval.action_type} approval needed
-                  </p>
-                </div>
-                <p className="text-sm text-sg-red-700 dark:text-sg-red-200">
-                  Requested by {approval.requested_by} on{' '}
-                  {new Date(approval.requested_at).toLocaleDateString()}
-                </p>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      <BridgeApprovalList />
 
       {/* Empty state */}
       {!projectsLoading && projects && projects.length === 0 && (

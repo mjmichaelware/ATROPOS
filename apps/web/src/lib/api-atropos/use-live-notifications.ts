@@ -1,51 +1,36 @@
-/**
- * Hook for live notification streaming
- * Polls for new notifications at regular intervals
- */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+'use client';
 
 import { useEffect, useRef } from 'react';
 import { useAppContext } from '@/lib/contexts/app-context';
 import { notificationOperations } from './operations';
 
+const EVERY_MS = 5000;
+
+/** Announces each waiting decision once. An engine that does not answer is reported by the pages that read it. */
 export function useLiveNotifications(enabled = true) {
   const { addNotification } = useAppContext();
-  const lastNotificationIdRef = useRef<string | null>(null);
+  const announced = useRef(new Set<string>());
 
   useEffect(() => {
     if (!enabled) return;
+    let cancelled = false;
 
-    const pollNotifications = async () => {
-      try {
-        const notifications = await notificationOperations.list();
-
-        // Filter new notifications
-        const newNotifications = notifications.filter((n) => !n.read);
-
-        newNotifications.forEach((n) => {
-          if (lastNotificationIdRef.current !== n.id) {
-            addNotification({
-              type: n.type,
-              title: n.title,
-              message: n.message,
-              action_url: n.action_url,
-              action_label: n.action_label,
-              evidence: n.evidence,
-            });
-
-            lastNotificationIdRef.current = n.id;
-          }
-        });
-      } catch (error) {
-        console.error('Failed to poll notifications:', error);
+    const poll = async () => {
+      const notifications = await notificationOperations.list().catch(() => []);
+      if (cancelled) return;
+      for (const { id, type, title, message, action_url, action_label } of notifications) {
+        if (announced.current.has(id)) continue;
+        announced.current.add(id);
+        addNotification({ type, title, message, action_url, action_label });
       }
     };
 
-    // Initial poll
-    pollNotifications();
-
-    // Poll every 5 seconds
-    const interval = setInterval(pollNotifications, 5000);
-
-    return () => clearInterval(interval);
+    void poll();
+    const interval = setInterval(() => void poll(), EVERY_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [enabled, addNotification]);
 }

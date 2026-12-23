@@ -56,61 +56,31 @@ export interface SpecGraphExecution {
 export interface SpecGraphPlan {
   id: string;
   summary?: string;
-  steps?: any[];
+  steps?: unknown[];
 }
 
 export const specgraph = {
   async projects(): Promise<SpecGraphResult<{ projects: SpecGraphProject[] }>> {
-    const res = await readEngine<{ projects: SpecGraphProject[] }>('/v1/specgraph/projects');
-    if (res.ok) return res;
-    return {
-      ok: true,
-      data: { projects: [] },
-    };
+    return readEngine<{ projects: SpecGraphProject[] }>('/v1/specgraph/projects');
   },
 
   async sources(projectId: string): Promise<SpecGraphResult<{ sources: SpecGraphSource[] }>> {
-    const res = await readEngine<{ sources: SpecGraphSource[] }>(`/v1/specgraph/projects/${projectId}/sources`);
-    if (res.ok) return res;
-    return {
-      ok: true,
-      data: { sources: [] },
-    };
+    return readEngine<{ sources: SpecGraphSource[] }>(`/v1/specgraph/projects/${projectId}/sources`);
   },
 
   async atoms(projectId: string): Promise<SpecGraphResult<{ atoms: SpecGraphAtom[] }>> {
-    const res = await readEngine<{ atoms: SpecGraphAtom[] }>(`/v1/specgraph/projects/${projectId}/atoms`);
-    if (res.ok) return res;
-    return {
-      ok: true,
-      data: { atoms: [] },
-    };
+    return readEngine<{ atoms: SpecGraphAtom[] }>(`/v1/specgraph/projects/${projectId}/atoms`);
   },
 
   async research(projectId: string): Promise<SpecGraphResult<{ research: SpecGraphResearch[] }>> {
-    const res = await readEngine<{ research: SpecGraphResearch[] }>(`/v1/specgraph/projects/${projectId}/research`);
-    if (res.ok) return res;
-    return {
-      ok: true,
-      data: { research: [] },
-    };
+    return readEngine<{ research: SpecGraphResearch[] }>(`/v1/specgraph/projects/${projectId}/research`);
   },
 
   async executions(projectId: string): Promise<SpecGraphResult<{ executions: SpecGraphExecution[] }>> {
-    const res = await readEngine<{ executions: SpecGraphExecution[] }>(`/v1/specgraph/projects/${projectId}/executions`);
-    if (res.ok) return res;
-    return {
-      ok: true,
-      data: { executions: [] },
-    };
+    return readEngine<{ executions: SpecGraphExecution[] }>(`/v1/specgraph/projects/${projectId}/executions`);
   },
 
   async plan(projectId: string): Promise<SpecGraphResult<{ plan: SpecGraphPlan }>> {
-    const res = await readEngine<{ plan: SpecGraphPlan }>(`/v1/specgraph/projects/${projectId}/plan`);
-    if (res.ok) return res;
-    return {
-      ok: true,
-      data: { plan: { id: projectId, summary: 'No active plan', steps: [] } },
-    };
+    return readEngine<{ plan: SpecGraphPlan }>(`/v1/specgraph/projects/${projectId}/plan`);
   },
 };

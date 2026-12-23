@@ -15,6 +15,10 @@
  * returns a discriminated result carrying a reason and a remedy instead.
  */
 
+import { engineBaseUrl } from '@/lib/engine/address';
+
+export { engineBaseUrl };
+
 export type EngineFailureReason =
   | 'bridge-unreachable'
   | 'bridge-refused'
@@ -92,19 +96,8 @@ export interface EngineProjectsPayload {
   projects: EngineProject[];
 }
 
-/**
- * Where the bridge listens.
- *
- * The engine only opens this port when the operator sets `ATROPOS_BRIDGE_PORT`,
- * so an unset base URL is a legitimate state rather than a misconfiguration —
- * the surface reports "bridge not running" and tells them how to start it.
- */
-export function engineBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_ATROPOS_BRIDGE_URL ?? 'http://127.0.0.1:4317';
-}
-
 const UNREACHABLE_REMEDY =
-  'Start the engine with ATROPOS_BRIDGE_PORT set (for example ATROPOS_BRIDGE_PORT=4317).';
+  'Start the engine with ATROPOS_BRIDGE_PORT set (for example ATROPOS_BRIDGE_PORT=4317), or change its address under Settings.';
 
 /**
  * The one place this surface talks to the bridge.

@@ -9,7 +9,7 @@
  * the surface never touches the operator's filesystem directly.
  */
 
-import { readEngine, writeEngine, engineBaseUrl } from '@/lib/engine/client';
+import { readEngine, writeEngine } from '@/lib/engine/client';
 import { DecoupledDiskMutationPipeline, type DiskMutationReceipt } from './DecoupledDiskMutationPipeline';
 
 export { DecoupledDiskMutationPipeline };
@@ -86,12 +86,9 @@ export async function writeWorkspaceFile(path: string, content: string): Promise
  */
 export interface TerritoryCheckResult {
   ok: true;
-  inside: boolean;
   path: string;
-  assignment?: {
-    owner: string;
-    path: string;
-  };
+  /** Whether any assignment covers this path. */
+  anyAllowed: boolean;
 }
 
 export async function checkTerritoryMembership(path: string): Promise<TerritoryCheckResult> {
@@ -107,9 +104,16 @@ export async function checkTerritoryMembership(path: string): Promise<TerritoryC
  * Lists all territory assignments.
  */
 export interface TerritoryAssignment {
-  owner: string;
-  path: string;
-  recursive: boolean;
+  id: string;
+  ownerId: string;
+  ownerRole: string;
+  allowedPrefix: string;
+  allowedFilePatterns: string[];
+  deniedPatterns: string[];
+  grantedAt: string;
+  expiresAt: string | null;
+  readOnly: boolean;
+  expired: boolean;
 }
 
 export interface TerritoryAssignmentsPayload {
@@ -129,9 +133,12 @@ export async function listTerritoryAssignments(): Promise<TerritoryAssignmentsPa
  * Lists territory violations.
  */
 export interface TerritoryViolation {
-  path: string;
-  owner: string;
+  id: string;
+  ownerId: string;
+  filePath: string;
   reason: string;
+  timestamp: string;
+  resolved: boolean;
 }
 
 export interface TerritoryViolationsPayload {

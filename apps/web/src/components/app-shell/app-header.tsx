@@ -1,5 +1,6 @@
 "use client";
 
+import { SpecGraphLink } from '@/components/dev-tools/specgraph-link';
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -37,14 +38,9 @@ export function AppHeader({
         >
           Live Studio
         </Link>
-        <a
-          href="https://specgraph-foundry.vercel.app"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="px-2.5 py-1 text-xs font-mono font-semibold rounded-lg bg-purple-500/10 border border-purple-500/30 text-purple-300 hover:bg-purple-500/20 transition-colors hidden sm:inline-flex items-center gap-1"
-        >
-          SpecGraph Vercel ↗
-        </a>
+        <SpecGraphLink className="hidden items-center gap-1 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-purple-300 transition-colors hover:bg-purple-500/20 sm:inline-flex">
+          SpecGraph ↗
+        </SpecGraphLink>
       </div>
       <CommandPalette />
       {actions}

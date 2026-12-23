@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { useEffect, useState } from 'react';
-import { quota, type QuotaPayload, type QuotaProvider } from '@/lib/quota/client';
+import { quota, stateOf } from '@/lib/quota/client';
 
 const SEEN_STORAGE_KEY = 'atropos.free-provider-welcome.seen';
 
@@ -52,14 +52,9 @@ export function FreeProviderWelcome({ onDismiss }: { onDismiss?: () => void }) {
 
         const payloadData = result.data;
 
-        // Check for zero paid healthy providers
-        // Paid providers have costMode !== 'free' && costMode !== 'local'
-        // Healthy means state === 'ready'
-        const paidHealthy = payloadData.providers.filter((p) => {
-          const isPaid = p.costMode !== 'free' && p.costMode !== 'local';
-          const isHealthy = p.state === 'ready';
-          return isPaid && isHealthy;
-        });
+        const paidHealthy = payloadData.providers.filter(
+          (p) => p.billingClass === 'PAID' && !p.paidLocked && stateOf(p) === 'ready',
+        );
 
         const hasPaidHealthy = paidHealthy.length > 0;
 

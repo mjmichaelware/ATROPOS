@@ -1,27 +1,8 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
-import {
-  Smartphone,
-  Tablet,
-  Monitor,
-  Maximize2,
-  RotateCw,
-  RefreshCw,
-  ExternalLink,
-  Sliders,
-  Code2,
-  Terminal,
-  Layers,
-  ChevronDown,
-  ChevronUp,
-  Activity,
-  CheckCircle2,
-  AlertTriangle,
-  Palette,
-  GitBranch,
-  Box
-} from 'lucide-react';
+import { useState, useRef } from 'react';
+import { Smartphone, Tablet, Monitor, RotateCw, RefreshCw, Terminal, ChevronDown, ChevronUp, Activity, Palette, GitBranch, Box } from 'lucide-react';
+import { SpecGraphLink } from '@/components/dev-tools/specgraph-link';
 import { ComponentSandbox } from './component-sandbox';
 import { TelemetryInspector } from './telemetry-inspector';
 import { ThemePlayground } from './theme-playground';
@@ -34,7 +15,6 @@ export type StudioTabMode = 'emulator' | 'sandbox' | 'telemetry' | 'theme' | 'sp
 
 interface LivePreviewStudioProps {
   initialUrl?: string;
-  onOpenCodeEditor?: () => void;
 }
 
 /**
@@ -43,23 +23,18 @@ interface LivePreviewStudioProps {
  * Supports:
  * - Multi-viewport hardware emulation frames (iPhone 16 Pro, iPad Pro, Desktop)
  * - Component sandbox for direct live prop manipulation
- * - Real-time SSE / WebSocket telemetry event stream
+ * - The events the engine has raised
  * - Cyber-HUD design token playground with real-time acrylic glass blur
- * - SpecGraph Foundry DAG optimization & Vercel production bridge
+ * - The way to this installation's SpecGraph Foundry
  */
-export function LivePreviewStudio({ initialUrl = '/', onOpenCodeEditor }: LivePreviewStudioProps) {
+export function LivePreviewStudio({ initialUrl = '/' }: LivePreviewStudioProps) {
   const [activeMode, setActiveMode] = useState<StudioTabMode>('emulator');
-  const [viewport, setViewport] = useState<DeviceViewport>('mobile');
   const [activeDevice, setActiveDevice] = useState<DevicePreset>('iphone-16-pro');
   const [orientation, setOrientation] = useState<Orientation>('portrait');
   const [scale, setScale] = useState<number>(100);
   const [previewPath, setPreviewPath] = useState(initialUrl);
   const [isConsoleOpen, setIsConsoleOpen] = useState(false);
-  const [consoleLogs, setConsoleLogs] = useState<Array<{ type: 'log' | 'warn' | 'error'; message: string; timestamp: string }>>([
-    { type: 'log', message: 'Sovereign Live Preview Frame mounted in sandbox.', timestamp: '00:00:01' },
-    { type: 'log', message: 'Cyber-HUD CSS tokens and Glassmorphism initialized.', timestamp: '00:00:02' },
-    { type: 'log', message: 'Responsive canvas listener bound to resize events.', timestamp: '00:00:03' }
-  ]);
+  const [consoleLogs, setConsoleLogs] = useState<Array<{ type: 'log' | 'warn' | 'error'; message: string; timestamp: string }>>([]);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -162,7 +137,6 @@ export function LivePreviewStudio({ initialUrl = '/', onOpenCodeEditor }: LivePr
               <button
                 onClick={() => {
                   setActiveDevice('iphone-16-pro');
-                  setViewport('mobile');
                 }}
                 title="iPhone 16 Pro"
                 className={`p-1.5 rounded transition-colors ${
@@ -174,7 +148,6 @@ export function LivePreviewStudio({ initialUrl = '/', onOpenCodeEditor }: LivePr
               <button
                 onClick={() => {
                   setActiveDevice('ipad-pro-11');
-                  setViewport('tablet');
                 }}
                 title="iPad Pro"
                 className={`p-1.5 rounded transition-colors ${
@@ -186,7 +159,6 @@ export function LivePreviewStudio({ initialUrl = '/', onOpenCodeEditor }: LivePr
               <button
                 onClick={() => {
                   setActiveDevice('desktop-ultrawide');
-                  setViewport('desktop');
                 }}
                 title="Desktop Canvas"
                 className={`p-1.5 rounded transition-colors ${
@@ -226,16 +198,9 @@ export function LivePreviewStudio({ initialUrl = '/', onOpenCodeEditor }: LivePr
           </div>
         )}
 
-        {/* SpecGraph External Cross-Link */}
-        <a
-          href="https://specgraph-foundry.vercel.app"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open SpecGraph Foundry Vercel Production"
-          className="flex items-center gap-1 px-3 py-1.5 text-xs font-mono font-bold rounded-lg bg-purple-500/20 border border-purple-500/40 text-purple-300 hover:bg-purple-500/30 transition-colors hidden sm:flex"
-        >
-          <span>SpecGraph Vercel ↗</span>
-        </a>
+        <SpecGraphLink className="hidden items-center gap-1 rounded-lg border border-purple-500/40 bg-purple-500/20 px-3 py-1.5 font-mono text-xs font-bold text-purple-300 transition-colors hover:bg-purple-500/30 sm:flex">
+          SpecGraph ↗
+        </SpecGraphLink>
       </div>
 
       {/* Main Studio Viewport Area */}

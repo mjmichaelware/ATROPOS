@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 /**
  * ADD-W-004: Independent Surface Verbosity Channel & Local Disclosure State
@@ -57,11 +57,13 @@ export function filterFieldsByLevel<T>(
     .map((f) => f.value);
 }
 
-const WebDisclosureContext = createContext<WebDisclosureContextValue>({
+const UNMOUNTED: WebDisclosureContextValue = {
   level: DisclosureLevel.STANDARD,
   setLevel: () => {},
   canExpandFurther: true,
-});
+};
+
+const WebDisclosureContext = createContext<WebDisclosureContextValue | null>(null);
 
 export function WebDisclosureProvider({ children }: { children: ReactNode }) {
   const [level, setLevelState] = useState<DisclosureLevel>(DisclosureLevel.STANDARD);
@@ -96,9 +98,9 @@ export function WebDisclosureProvider({ children }: { children: ReactNode }) {
 }
 
 export function useWebDisclosure(): WebDisclosureContextValue {
-  return useContext(WebDisclosureContext);
+  return useContext(WebDisclosureContext) ?? UNMOUNTED;
 }
 
 export function useOptionalWebDisclosure(): WebDisclosureContextValue | null {
-  return useContext(WebDisclosureContext) ?? null;
+  return useContext(WebDisclosureContext);
 }

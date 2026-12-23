@@ -22,7 +22,8 @@ export interface Evidence {
   title: string;
   link?: string;
   timestamp: string;
-  impact: 'high' | 'medium' | 'low';
+  /** Absent when nobody judged it. */
+  impact?: 'high' | 'medium' | 'low';
   verified?: boolean;
 }
 
@@ -42,8 +43,8 @@ export interface Project {
   id: string;
   name: string;
   description?: string;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
   status: CanonicalStatus;
   six_answers?: SixAnswers;
   evidence?: Evidence[];
@@ -59,11 +60,12 @@ export interface Project {
 
 export interface WorkItem {
   id: string;
-  project_id: string;
+  /** Absent for work that belongs to no project; the engine keeps one queue. */
+  project_id?: string;
   title: string;
   description?: string;
   status: CanonicalStatus;
-  priority: 'low' | 'medium' | 'high';
+  priority?: 'low' | 'medium' | 'high';
   created_at: string;
   updated_at: string;
   progress?: number;
@@ -153,7 +155,7 @@ export interface AppError {
 export interface ApiError {
   code: string;
   message: string;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }
 
 export interface ApiResponse<T> {
