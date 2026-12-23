@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import org.json.JSONObject
 
 enum class CheapProviderHealth { HEALTHY, UNHEALTHY, UNTESTED }
@@ -188,7 +187,9 @@ class ProviderOnboardingService(
         jsonObject.put(keyName, secret)
         val parent = configPath.toPath().parent
         Files.createDirectories(parent)
-        Files.writeString(configPath.toPath(), jsonObject.toString(2), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)
+        // A temporary file belongs to its owner alone from the start, and keeps that when it is moved.
+        val written = Files.writeString(Files.createTempFile(parent, "config", ".tmp"), jsonObject.toString(2), StandardCharsets.UTF_8)
+        Files.move(written, configPath.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
     fun defaultEnvName(providerId: String): String =

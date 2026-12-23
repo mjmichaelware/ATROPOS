@@ -9,6 +9,7 @@ import atropos.core.provider.adapter.StaticProviderAdapterRegistry
 import atropos.core.security.MapSecretSource
 import atropos.core.verification.charter.Charter
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -95,6 +96,9 @@ class ProviderKeysTest {
         val before = if (Files.exists(home)) Files.readString(home) else null
         ProviderOnboardingService(root, emptyMap()).connectToVault("cohere", secret)
         assertEquals(before, if (Files.exists(home)) Files.readString(home) else null)
+        val holding = root.toFile().walkTopDown().filter { it.isFile && secret in it.readText() }.map { it.toPath() }.toList()
+        assertTrue(holding.isNotEmpty())
+        holding.forEach { assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(it)), "$it") }
         val again = ProviderOnboardingService(root, emptyMap(), hasAnswered = { false })
         assertTrue("cohere" in again.refresh().filter { it.health == CheapProviderHealth.HEALTHY }.map { it.providerId })
         val elsewhere = ProviderOnboardingService(Files.createTempDirectory("provider-elsewhere"), emptyMap(), hasAnswered = { false })
