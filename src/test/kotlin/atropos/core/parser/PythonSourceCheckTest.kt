@@ -24,6 +24,10 @@ class PythonSourceCheckTest {
             "import unittest as u\nu.StringIO()" to "line 2: the module 'unittest' has no 'StringIO'",
             "from collections import OrderDict" to "line 1: the module 'collections' has no 'OrderDict'",
             "class A:\n    def f(self):\n        return x\n\n\ny = [x for z in range(3)]" to "line 3: 'x' is used but never imported or defined",
+            "def f(a, b=1):\n    return a\n\n\nf()" to "line 5: 'f' is called without 'a'",
+            "def f(a, *, b):\n    return a\n\n\nf(1, 2, b=3)" to "line 5: 'f' is called with 2 values, but takes 1",
+            "class A:\n    def f(self):\n        return self\n\n    @staticmethod\n    def g():\n        return self" to
+                "line 7: 'self' is used but never imported or defined",
             "def f(:\n    pass" to "line 1: SyntaxError: invalid syntax"
         ).forEach { (code, fault) -> assertEquals(listOf(fault), check.faults(code), code) }
     }
@@ -37,6 +41,8 @@ class PythonSourceCheckTest {
             "from store import *\nkeep('a')",
             "import json\n\n\ndef f(json):\n    return json.anything",
             "with open('a') as f, open('b') as g:\n    if (n := f.read()):\n        print({k: v for k, v in zip(n, g)}, lambda q: q)",
+            "def f(a, /, b, *c, d=1, **e):\n    return a\n\n\nf(1, 2, 3, x=4)\nf(1, b=2)\nf(*[1, 2])\nf(**{})",
+            "def f(a):\n    return a\n\n\ndef g(f):\n    return f()\n\n\nf = g",
             "class A:\n    b = 1\n    c = b\n\n    def f(self):\n        return __class__, super(), 'ä'"
         ).forEach { code -> assertEquals(emptyList(), check.faults(code), code) }
     }

@@ -147,16 +147,16 @@ class RepairDialogueTest {
     }
 
     @Test
-    fun `several broken tests are settled in one go`() {
-        write("tests/test_more.py", "def test_more():\n    assert add(1, 1) == 2\n")
+    fun `several disputed tests are settled in one go`() {
+        write("tests/test_more.py", "from main import add\n\n\ndef test_more():\n    assert add(1, 1) == 3\n")
         val outcome = repair(
-            "TEST WRONG | tests/test_main.py | it wants 6\nTEST WRONG | tests/test_more.py | add is never imported",
+            "TEST WRONG | tests/test_main.py | it wants 6\nTEST WRONG | tests/test_more.py | it wants 3",
             "WRONG | 1 | two numbers are added", test.replace("== 6", "== 5"),
-            "WRONG | none | it cannot run", "from main import add\n\n\ndef test_more():\n    assert add(1, 1) == 2\n"
+            "WRONG | none | adding does not give 3", "from main import add\n\n\ndef test_more():\n    assert add(1, 1) == 2\n"
         )
         assertEquals(listOf("tests/test_main.py", "tests/test_more.py"), outcome.files)
-        assertContains(asked[4], "add is never imported")
-        assertContains(read("tests/test_more.py"), "from main import add")
+        assertContains(asked[4], "it wants 3")
+        assertContains(read("tests/test_more.py"), "add(1, 1) == 2")
     }
 
     @Test

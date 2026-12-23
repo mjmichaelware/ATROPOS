@@ -38,7 +38,7 @@ object WaveFileBrief {
             appendLine("- Import or define every name the file uses, also what it uses from the other files.")
             appendLine("- Use only the standard library unless a manifest above names a package.")
             if (RepairBrief.isTest(path)) {
-                appendLine("- A test must fail when the program does not do what was asked.")
+                appendLine("- A test must fail when the program does not do what was asked. It imports or runs the program and never holds a copy of it.")
                 testForm(language)?.let { appendLine("- $it") }
                 appendLine("- Let the test work out what has to be counted or calculated, for example len(text). A number counted in the head is often wrong.")
             }

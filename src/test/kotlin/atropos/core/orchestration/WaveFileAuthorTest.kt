@@ -40,6 +40,14 @@ class WaveFileAuthorTest {
     }
 
     @Test
+    fun `a file that is written again names its request once`() {
+        write("a greeting tool in Python") { WaveAnswer.Text("a", "print('hi')\n") }
+        val shown = Files.readString(project.resolve("main.py"))
+        write("a greeting tool in Python") { WaveAnswer.Text("a", shown) }
+        assertEquals(shown, Files.readString(project.resolve("main.py")))
+    }
+
+    @Test
     fun `nobody to ask means no file`() {
         val result = write("a greeting tool in Python") { WaveAnswer.Unavailable("no key is set") }
         assertFalse(result.success)

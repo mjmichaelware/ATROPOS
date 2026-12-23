@@ -8,8 +8,10 @@ import ast
 import builtins
 import importlib
 import importlib.util
+import re
 import symtable
 import sys
+import unittest
 
 MODULE_NAMES = {"__name__", "__file__", "__doc__", "__spec__", "__package__", "__loader__", "__builtins__", "__path__", "__annotations__", "__debug__"}
 # Whoever writes one of these may well know that the name can be missing.
@@ -17,6 +19,7 @@ NAMES_ON_PURPOSE = {"NameError", "exec", "globals", "locals", "vars", "global_en
 PARTS_ON_PURPOSE = {"AttributeError", "hasattr", "platform", "setattr", "version_info"}
 # Importing these does something, or their parts only appear once they run.
 NOT_TO_BE_IMPORTED = {"antigravity", "this", "__main__", "curses"}
+TEST_TOOLS = {"pytest", "hypothesis", "mock"}
 
 
 def scopes(table):
@@ -33,9 +36,23 @@ def mentions(tree, names):
     return any(getattr(node, "id", None) in names or getattr(node, "attr", None) in names for node in ast.walk(tree))
 
 
+def first_use(tree, table, name):
+    """The first line that reads [name] where nothing defines it, or None when it is never read."""
+    reads = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id == name]
+    starts = {scope.get_lineno() for scope in scopes(table) if scope is not table and name in scope.get_identifiers()
+              and not scope.lookup(name).is_global()}
+    known = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) and node.lineno in starts:
+            known.append((node.lineno, node.end_lineno))
+        for loop in getattr(node, "generators", ()):
+            if any(isinstance(part, ast.Name) and part.id == name for part in ast.walk(loop.target)):
+                known.append((node.lineno, node.end_lineno))
+    unknown = [line for line in reads if not any(start <= line <= end for start, end in known)]
+    return min(unknown or reads, default=None)
+
+
 def undefined_names(tree, table):
-    reads = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)]
-    used = {node.id: node.lineno for node in sorted(reads, key=lambda node: -node.lineno)}
     if mentions(tree, NAMES_ON_PURPOSE) or any(isinstance(n, ast.ImportFrom) and n.names[0].name == "*" for n in ast.walk(tree)):
         return
     known = {s.get_name() for s in table.get_symbols() if bound(s)} | set(dir(builtins)) | MODULE_NAMES
@@ -43,8 +60,10 @@ def undefined_names(tree, table):
     known |= {s.get_name() for scope in inner for s in scope.get_symbols() if s.is_declared_global() and s.is_assigned()}
     missing = {s.get_name() for s in table.get_symbols() if s.is_referenced()}
     missing |= {s.get_name() for scope in inner for s in scope.get_symbols() if s.is_referenced() and s.is_global()}
-    for name in sorted((missing - known) & set(used), key=used.get):
-        yield used[name], f"'{name}' is used but never imported or defined"
+    for name in missing - known:
+        line = first_use(tree, table, name)
+        if line is not None:
+            yield line, f"'{name}' is used but never imported or defined"
 
 
 def library(name):
@@ -101,6 +120,66 @@ def missing_parts(tree, table):
             yield node.lineno, f"the module '{name}' has no '{node.attr}'"
 
 
+def calls_that_do_not_fit(tree, table):
+    """Calls of a function of this file with values it does not take."""
+    defs = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+    names = [node.name for node in defs]
+    inner = {s.get_name() for scope in scopes(table) if scope is not table for s in scope.get_symbols() if s.is_local() or s.is_parameter()}
+    assigned = {s.get_name() for s in table.get_symbols() if s.is_imported() or s.is_assigned() and names.count(s.get_name()) != 1}
+    stored = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load)}
+    known = {node.name: node.args for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+             and not node.decorator_list and names.count(node.name) == 1 and node.name not in inner | assigned | stored}
+    if mentions(tree, {"TypeError", "global_enum", "exec"}):
+        return
+    for call in ast.walk(tree):
+        takes = known.get(getattr(call.func, "id", None)) if isinstance(call, ast.Call) else None
+        if takes is None or any(isinstance(value, ast.Starred) for value in call.args) or any(k.arg is None for k in call.keywords):
+            continue
+        name, given = call.func.id, {k.arg for k in call.keywords}
+        by_place = [arg.arg for arg in takes.posonlyargs + takes.args]
+        by_name = {arg.arg for arg in takes.args + takes.kwonlyargs}
+        for word in sorted(given - by_name) if takes.kwarg is None else ():
+            yield call.lineno, f"'{name}' takes no '{word}'"
+        if len(call.args) > len(by_place) and takes.vararg is None:
+            yield call.lineno, f"'{name}' is called with {len(call.args)} values, but takes {len(by_place)}"
+        needed = by_place[len(call.args):len(by_place) - len(takes.defaults)]
+        needed += [arg.arg for arg, default in zip(takes.kwonlyargs, takes.kw_defaults) if default is None]
+        for word in needed:
+            if word not in given:
+                yield call.lineno, f"'{name}' is called without '{word}'"
+
+
+def unknown_assertions(tree):
+    """Assertions that sound right, but that unittest does not have."""
+    own = {node.name for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    own |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load)}
+    own |= {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load)}
+    for case in ast.walk(tree):
+        if not isinstance(case, ast.ClassDef) or [ast.unparse(base) for base in case.bases] not in (["unittest.TestCase"], ["TestCase"]):
+            continue
+        for call in ast.walk(case):
+            part = call.func if isinstance(call, ast.Call) else None
+            if not (isinstance(part, ast.Attribute) and getattr(part.value, "id", None) == "self" and part.attr.startswith("assert")):
+                continue
+            if part.attr not in own and not hasattr(unittest.TestCase, part.attr):
+                yield call.lineno, f"unittest.TestCase has no '{part.attr}'"
+
+
+def without_the_program(tree, program):
+    """A test that would pass or fail in the same way if the program were not there."""
+    imported = {part for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names for part in alias.name.split(".")}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            imported |= {alias.name for alias in node.names} | set((node.module or "").split("."))
+            if node.level or node.module.split(".")[0] not in sys.stdlib_module_names | TEST_TOOLS:
+                return
+        elif isinstance(node, ast.Import) and any(a.name.split(".")[0] not in sys.stdlib_module_names | TEST_TOOLS for a in node.names):
+            return
+    said = {word for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str) for word in re.split(r"\W+", node.value)}
+    if not program & (imported | said):
+        yield 1, f"it never touches the program: import from {' or '.join(sorted(program))}, or run it"
+
+
 def never_run(tree):
     """Tests that 'python3 -m unittest' passes over without a word."""
     form = "tests are methods named test_... in a class based on unittest.TestCase"
@@ -125,17 +204,19 @@ def never_run(tree):
         yield 1, f"there is no test in this file: {form}"
 
 
-def faults(source, as_tests):
+def faults(source, as_tests, program):
     try:
         tree = ast.parse(source)
         table = symtable.symtable(source, "file", "exec")
     except (SyntaxError, ValueError) as error:
         return [(getattr(error, "lineno", None) or 1, f"{type(error).__name__}: {getattr(error, 'msg', None) or error}")]
-    return sorted(set(undefined_names(tree, table)) | set(missing_parts(tree, table)) | set(never_run(tree) if as_tests else ()))
+    found = set(undefined_names(tree, table)) | set(missing_parts(tree, table)) | set(calls_that_do_not_fit(tree, table))
+    found |= set(unknown_assertions(tree)) | set(never_run(tree) if as_tests else ())
+    return sorted(found | set(without_the_program(tree, program) if program else ()))
 
 
 if __name__ == "__main__":
-    found = faults(sys.stdin.buffer.read().decode("utf-8"), "tests" in sys.argv[1:])
+    found = faults(sys.stdin.buffer.read().decode("utf-8"), "tests" in sys.argv[1:], {name[3:] for name in sys.argv[1:] if name.startswith("of:")})
     seen = set()
     for line, fault in found:
         if fault not in seen:

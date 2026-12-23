@@ -3,7 +3,7 @@
 """Names what cannot work in any tracked Python file, without running one.
 
 A Python file that parses can still be unable to run: when the SpecGraph Foundry was split into
-smaller files, seven of them kept using names that had stayed behind, and its server could not
+smaller files, eight of them kept using names that had stayed behind, and its server could not
 start for four months. This is the same check ATROPOS holds the programs it writes to.
 """
 import importlib.util

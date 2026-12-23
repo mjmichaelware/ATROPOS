@@ -46,6 +46,26 @@ class TestFileCheckTest {
         assertEquals(listOf("line 5: 'test_a' is never run: line 8 defines the same name again"), faults(twice))
     }
 
+    /** What a small model really sent: the program copied into the test, and a helper that unittest does not have. */
+    @Test
+    fun `a test that never touches the program is named, and so is what cannot be called`() {
+        pythonProject()
+        write("main.py", "def tally():\n    return 0\n")
+        val copy = "import unittest\n\n\ndef tally():\n    return 0\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n" +
+            "        with self.assertIOCapture():\n            tally(input='a')\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+        assertEquals(
+            listOf(
+                "line 1: it never touches the program: import from main, or run it",
+                "line 10: unittest.TestCase has no 'assertIOCapture'",
+                "line 11: 'tally' takes no 'input'"
+            ),
+            faults(copy)
+        )
+        val runs = "import subprocess\nimport unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n" +
+            "        self.assertEqual(0, subprocess.run(['python3', 'main.py']).returncode)\n"
+        assertEquals(emptyList(), faults(runs))
+    }
+
     @Test
     fun `a test that is run is left alone`() {
         pythonProject()

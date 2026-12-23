@@ -15,13 +15,14 @@ class PythonSourceCheck(private val runner: BoundedProcessRunner = BoundedProces
      * One line for each fault, with its place. Empty as well when there is no Python here to ask.
      *
      * @param asTests also names the tests that Python's own test runner would pass over.
+     * @param program the modules this file is there to test. Not touching any of them is a fault.
      */
-    fun faults(code: String, asTests: Boolean = false): List<String> {
+    fun faults(code: String, asTests: Boolean = false, program: Set<String> = emptySet()): List<String> {
         val python = interpreter ?: return emptyList()
         val result = runCatching {
             runner.run(
                 // Isolated, so that no file of the project is taken for one of Python's own.
-                command = listOfNotNull(python, "-I", "-c", script, "tests".takeIf { asTests }),
+                command = listOfNotNull(python, "-I", "-c", script, "tests".takeIf { asTests }) + program.map { "of:$it" },
                 directory = Path.of(System.getProperty("java.io.tmpdir")),
                 timeoutMillis = TIMEOUT_MS, maxOutputBytes = MAX_BYTES, maxOutputLines = MAX_LINES,
                 environment = mapOf("PYTHONIOENCODING" to "utf-8"),
