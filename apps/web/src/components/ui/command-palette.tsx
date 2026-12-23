@@ -188,7 +188,7 @@ export function CommandPalette() {
         category: 'action' as const,
         keywords: [entry.command.toLowerCase(), entry.description.toLowerCase()],
       })),
-    [engineRegistry]
+    [engineRegistry, setCommandResult, setCommandRunning]
   );
 
   // All commands

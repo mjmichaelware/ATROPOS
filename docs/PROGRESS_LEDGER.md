@@ -988,3 +988,13 @@ After every coherent batch:
 - Known and not fixed here: `main` still has the old install addresses until this branch is merged; signing in with GitHub needs an OAuth app the owner registers; another program running as the same user can defeat the switch unless an owner password is set; OwnerAuthorizationService is used by nothing and the folder it makes cannot be opened by a normal account; nine web pages show invented data.
 - New overall estimate: unchanged
 - Fingerprints: ca4705ef, 289bf49d
+
+### 2026-12-23T22:10:24Z · Agent: Claude Code · Batch: Stop and freeze stop work, and the web app shows the engine it is connected to
+- Paths touched: bridge/** (queue, evidence, territory, route catalog), core/queue/**, core/policy/BoundedProcessRunner.kt; apps/web/src/** (about 110 files, 6,900 lines fewer); scripts/ci/web_addresses.py with its test, .github/workflows/web-checks.yml
+- Atoms / phases affected: SD12-AF-02, SD12-AF-08; HOE-C02, HOE-C05, ADD-W-002, F-WEB-002, F-WEB-003, F-WEB-006, F-WEB-008; Phase 18
+- Predicate moved: a stop or freeze reaches running work, where it was accepted and ignored before. Conversations, files, agents, work, history, models, governance, settings and studio pages read the running engine or say why they cannot; about ten of them showed invented values. The engine and SpecGraph addresses are set in the browser. Every address the web app calls has a server, and a check on every change keeps it so.
+- % delta: % unchanged
+- Why the delta is justified: web typecheck, tests and build pass, with seven tests repaired that failed before; the engine half passed every regular check. Pages that show real data instead of invented data are repairs. No page was opened by hand against a running engine yet.
+- Known and not fixed here: web lint still fails, only in files that no page loads (143 files, about 15,600 lines) and in one test of them; whether they are removed is the owner's decision. The browser terminal is left out: it never started, and whether a web page may type into a shell is the owner's decision. The factory's real run with the 3b model still fails.
+- New overall estimate: unchanged
+- Fingerprints: ea52e6f1, f3aa2a2f, c40ffeaf
