@@ -216,7 +216,12 @@ def faults(source, as_tests, program):
 
 
 if __name__ == "__main__":
-    found = faults(sys.stdin.buffer.read().decode("utf-8"), "tests" in sys.argv[1:], {name[3:] for name in sys.argv[1:] if name.startswith("of:")})
+    code = sys.stdin.buffer.read().decode("utf-8")
+    modules = ""
+    if "of" in sys.argv[1:]:
+        # The first line names what the file is there to test. The rest is the file.
+        modules, _, code = code.partition("\n")
+    found = faults(code, "tests" in sys.argv[1:], set(modules.split()))
     seen = set()
     for line, fault in found:
         if fault not in seen:
