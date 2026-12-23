@@ -4,6 +4,7 @@ package atropos.bridge
 import atropos.bridge.http.HttpRequest
 import atropos.core.integration.McpTerritoryBridge
 import atropos.core.integration.McpHostManager
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import atropos.core.policy.AgencyDecision
 import atropos.core.policy.AgencyDisposition
@@ -14,6 +15,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-bridge-mcp-01",
+    guards = ["SD12-AF-02"],
+    statement = "If the bridge is asked for a tool, then the engine's own host decides once whether it runs, and the answer names its evidence.",
+    hit = "A permitted call is judged once and returns the evidence fields; a refused one starts nothing.",
+    miss = "The bridge starts a server for a refused call, judges a call twice, or shows a secret.",
+    reviewBy = "2027-06-23"
+)
 class BridgeMcpHandlerTest {
 
     @Test

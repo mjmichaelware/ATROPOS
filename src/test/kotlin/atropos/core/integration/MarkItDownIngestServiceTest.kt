@@ -1,11 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.integration
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-markitdown-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a document is converted, then what is taken in is the text the converter gave for that document, letter by letter.",
+    hit = "The converter is asked for the document in the form it understands, and tabs, backslashes and accents arrive unchanged.",
+    miss = "An error message or a notice is stored as if it were the document, or its characters are changed.",
+    reviewBy = "2027-06-23"
+)
 class MarkItDownIngestServiceTest {
     @Test
     fun markitdown_result_becomes_hashed_markdown_and_dag_document() {

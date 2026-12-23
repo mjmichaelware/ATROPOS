@@ -1,5 +1,6 @@
 package atropos.core.integration
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import atropos.core.policy.AgencyDecision
 import atropos.core.policy.AgencyDisposition
@@ -14,6 +15,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-mcp-host-01",
+    guards = ["SD12-AF-02"],
+    statement = "If mcp.json names a server, then it is used only as far as its entry, the allowlist, the territory and the secret rules permit.",
+    hit = "Entries in both common forms are read, and a permitted server is asked and its answer kept as evidence.",
+    miss = "A server that is disabled, unknown, remote while offline, or given a written-out secret is started or asked.",
+    reviewBy = "2027-06-23"
+)
 class McpHostManagerTest {
     @Test
     fun everything_ref_test_fixture_is_disabled_by_default_and_visible_to_status() {

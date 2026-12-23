@@ -2,12 +2,21 @@
 package atropos.core.integration
 
 import atropos.core.supremacy.AirGapViolationException
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-mcp-governance-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a server is found in a registry, then it is suggested switched off, and its transport is named for what it is.",
+    hit = "A suggested entry is disabled and marked as community, and stdio, http, sse and websocket are told apart.",
+    miss = "A found server is suggested switched on, or a remote one is taken for local.",
+    reviewBy = "2027-06-23"
+)
 class McpGovernanceTest {
 
     @Test
