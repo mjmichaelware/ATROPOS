@@ -3,6 +3,7 @@ package atropos.core.orchestration
 
 import atropos.core.dag.DagNode
 import atropos.core.factory.AppFileHelper
+import atropos.core.factory.GeneratedTree
 import atropos.core.thinking.Thinking
 import java.nio.file.Files
 import java.nio.file.Path
@@ -19,8 +20,10 @@ data class RepairOutcome(val author: String?, val files: List<String>, val probl
 class RepairDialogue(private val model: WaveModel) {
     private val referee = TestReferee(model)
     private val author = WaveFileAuthor(model)
+    private val testFiles = TestFileCheck()
 
     fun repair(project: Path, step: DagNode, errorLog: String, request: WaveExecutionRequest?): RepairOutcome {
+        rewriteBrokenTests(project, step, request)?.let { return it }
         val brief = RepairBrief.compose(project, step, errorLog, request)
         var problem = ""
         var last: String? = null
@@ -63,6 +66,23 @@ class RepairDialogue(private val model: WaveModel) {
             Thinking.detail("repair", "answer sent back: $problem")
         }
         return RepairOutcome(last, emptyList(), "no usable repair after $TRIES answers: $problem")
+    }
+
+    /** A test that is broken by itself is proven wrong. Nobody has to notice it, claim it or judge it. */
+    private fun rewriteBrokenTests(project: Path, step: DagNode, request: WaveExecutionRequest?): RepairOutcome? {
+        if (request == null) return null
+        val broken = GeneratedTree.files(project).filter(RepairBrief::isTest)
+            .associateWith { testFiles.faults(project, it, Files.readString(project.resolve(it))) }.filterValues { it.isNotEmpty() }
+        if (broken.isEmpty()) return null
+        var last: String? = null
+        val listening = WaveFileAuthor { question, context -> model.ask(question, context).also { if (it is WaveAnswer.Text) last = it.author } }
+        broken.forEach { (test, faults) ->
+            record(project, RULINGS, "BROKEN | $test | ${faults.joinToString("; ")}".replace('\n', ' '))
+            val purpose = "Tests of what was asked for. The version below cannot stay as it is: ${faults.joinToString("; ")}. Keep whatever is not touched by that."
+            val written = listening.write(test, purpose, step.id, project, request)
+            if (!written.success) return RepairOutcome(last, emptyList(), written.message)
+        }
+        return RepairOutcome(last, broken.keys.toList())
     }
 
     /** Null when the test was ruled wrong and written again; otherwise why it stands. */

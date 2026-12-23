@@ -13,7 +13,8 @@ import java.io.File
  * Implements Mandate 1: Assigns explicit negative reward penalties (-1.0)
  * to providers that return imperfect code, syntax violations, or invalid patches,
  * accompanied by structured explanations of the exact mistake, and tracks positive
- * dopamine reinforcement upon verified AST syntax passes.
+ * dopamine reinforcement for work that passed a check. An answer alone earns nothing:
+ * nobody has looked at it yet.
  */
 class ProviderDopamineRewardTracker(
     private val rewardStore: RewardPenaltyStore = RewardPenaltyStore(
@@ -56,18 +57,19 @@ class ProviderDopamineRewardTracker(
         return mistakeRecord
     }
 
+    /** @param details what was checked. Whoever has nothing to name here has nothing to reward. */
     fun recordSuccess(
         provider: String,
         action: String = "provider.code_generation",
         rewardValue: Double = REWARD_DEFAULT,
-        details: String = "pre-flight AST verification passed"
+        details: String
     ) {
         val cleanProvider = provider.trim().lowercase()
         rewardStore.recordReward(
             agentId = cleanProvider,
             action = action,
             value = rewardValue,
-            reason = "provider=$cleanProvider outcome=clean_code details=$details"
+            reason = "provider=$cleanProvider outcome=success details=$details"
         )
         Thinking.detail(
             "dopamine",

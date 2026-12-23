@@ -101,17 +101,41 @@ def missing_parts(tree, table):
             yield node.lineno, f"the module '{name}' has no '{node.attr}'"
 
 
-def faults(source):
+def never_run(tree):
+    """Tests that 'python3 -m unittest' passes over without a word."""
+    form = "tests are methods named test_... in a class based on unittest.TestCase"
+    defs = (ast.FunctionDef, ast.AsyncFunctionDef)
+    if any(isinstance(node, defs) and node.name == "load_tests" for node in tree.body):
+        return
+    for node in tree.body:
+        if isinstance(node, defs) and node.name.startswith("test"):
+            yield node.lineno, f"'{node.name}' is never run: {form}"
+    # A class with a base from somewhere else may well be a TestCase.
+    classes = [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
+    cases = [node for node in classes if any(getattr(base, "id", None) != "object" for base in node.bases)]
+    for node in classes:
+        tests = [part for part in node.body if isinstance(part, defs) and part.name.startswith("test")]
+        if tests and node not in cases and not any(node.name == getattr(base, "id", None) for case in cases for base in case.bases):
+            yield node.lineno, f"the tests of '{node.name}' are never run: {form}"
+        for first, later in ((a, b) for i, a in enumerate(tests) for b in tests[i + 1:] if a.name == b.name):
+            if not first.decorator_list and not later.decorator_list:
+                yield first.lineno, f"'{first.name}' is never run: line {later.lineno} defines the same name again"
+    imported = any(isinstance(node, ast.ImportFrom) for node in tree.body)
+    if not cases and not imported and not any(isinstance(node, defs) and node.name.startswith("test") for node in ast.walk(tree)):
+        yield 1, f"there is no test in this file: {form}"
+
+
+def faults(source, as_tests):
     try:
         tree = ast.parse(source)
         table = symtable.symtable(source, "file", "exec")
     except (SyntaxError, ValueError) as error:
         return [(getattr(error, "lineno", None) or 1, f"{type(error).__name__}: {getattr(error, 'msg', None) or error}")]
-    return sorted(set(undefined_names(tree, table)) | set(missing_parts(tree, table)))
+    return sorted(set(undefined_names(tree, table)) | set(missing_parts(tree, table)) | set(never_run(tree) if as_tests else ()))
 
 
 if __name__ == "__main__":
-    found = faults(sys.stdin.buffer.read().decode("utf-8"))
+    found = faults(sys.stdin.buffer.read().decode("utf-8"), "tests" in sys.argv[1:])
     seen = set()
     for line, fault in found:
         if fault not in seen:

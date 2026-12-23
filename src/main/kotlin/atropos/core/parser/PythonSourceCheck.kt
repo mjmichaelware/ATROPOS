@@ -11,13 +11,17 @@ import java.nio.file.Path
  * defines, parts of the standard library that do not exist. Other languages have a compiler for that.
  */
 class PythonSourceCheck(private val runner: BoundedProcessRunner = BoundedProcessRunner()) {
-    /** One line for each fault, with its place. Empty as well when there is no Python here to ask. */
-    fun faults(code: String): List<String> {
+    /**
+     * One line for each fault, with its place. Empty as well when there is no Python here to ask.
+     *
+     * @param asTests also names the tests that Python's own test runner would pass over.
+     */
+    fun faults(code: String, asTests: Boolean = false): List<String> {
         val python = interpreter ?: return emptyList()
         val result = runCatching {
             runner.run(
                 // Isolated, so that no file of the project is taken for one of Python's own.
-                command = listOf(python, "-I", "-c", script),
+                command = listOfNotNull(python, "-I", "-c", script, "tests".takeIf { asTests }),
                 directory = Path.of(System.getProperty("java.io.tmpdir")),
                 timeoutMillis = TIMEOUT_MS, maxOutputBytes = MAX_BYTES, maxOutputLines = MAX_LINES,
                 environment = mapOf("PYTHONIOENCODING" to "utf-8"),

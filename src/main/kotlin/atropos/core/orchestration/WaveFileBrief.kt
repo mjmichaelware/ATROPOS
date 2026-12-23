@@ -37,7 +37,11 @@ object WaveFileBrief {
             appendLine("- Do everything the request asks of this file. No placeholders, no stubs, no pretended results.")
             appendLine("- Import or define every name the file uses, also what it uses from the other files.")
             appendLine("- Use only the standard library unless a manifest above names a package.")
-            appendLine("- A test must fail when the program does not do what was asked.")
+            if (RepairBrief.isTest(path)) {
+                appendLine("- A test must fail when the program does not do what was asked.")
+                testForm(language)?.let { appendLine("- $it") }
+                appendLine("- Let the test work out what has to be counted or calculated, for example len(text). A number counted in the head is often wrong.")
+            }
             appendLine("- Answer with the contents of $path and nothing else.")
         }
     }
@@ -74,6 +78,16 @@ object WaveFileBrief {
             section(if (file == path) "$file as it is now" else file, text)
         }
         if (leftOut > 0) appendLine("($leftOut more files are not shown.)")
+    }
+
+    /** What the check above takes for a test. Anything else is passed over without a word. */
+    private fun testForm(language: ProjectLanguage): String? = when (language) {
+        ProjectLanguage.PYTHON -> "Tests are methods named test_... in a class based on unittest.TestCase. Plain functions are never run."
+        ProjectLanguage.TYPESCRIPT -> "Tests are calls of test(...) from 'node:test'."
+        ProjectLanguage.GO -> "Tests are functions named Test... that take a *testing.T."
+        ProjectLanguage.RUST -> "Tests are functions marked with #[test]."
+        ProjectLanguage.KOTLIN, ProjectLanguage.JAVA -> "The tests are run by the main function of this file, which must throw when one of them fails."
+        else -> null
     }
 
     private fun StringBuilder.section(title: String, body: String) {

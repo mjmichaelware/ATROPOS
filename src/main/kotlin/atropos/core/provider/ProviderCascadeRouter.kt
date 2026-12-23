@@ -164,7 +164,6 @@ class ProviderCascadeRouter(
                 if (execResult is UniversalExecutionResult.Success && acceptResponse(execResult.text)) {
                     val elapsed = execResult.durationMs
                     ProviderCircuitBreaker.recordSuccess(provider)
-                    atropos.core.dopamine.ProviderDopamineRewardTracker.SHARED.recordSuccess(provider, "provider.chat")
                     atropos.core.thinking.Thinking.step("provider", "$provider answered in ${elapsed}ms, ${execResult.text.length} characters")
                     atropos.core.thinking.Thinking.detail("provider", "$provider said: ${firstLine(execResult.text)}")
                     return ProviderCascadeResult(provider, execResult.text, errors, contextEnvelope)

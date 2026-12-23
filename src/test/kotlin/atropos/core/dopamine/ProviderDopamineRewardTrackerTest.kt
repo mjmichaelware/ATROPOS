@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.dopamine
 
+import atropos.core.AIProvider
+import atropos.core.ProviderFactory
 import atropos.core.autonomy.RewardPenaltyStore
+import atropos.core.provider.ProviderCascadeRouter
 import atropos.core.provider.ProviderFailureMemoryStore
 import atropos.core.verification.charter.Charter
 import java.io.File
@@ -69,10 +72,28 @@ class ProviderDopamineRewardTrackerTest {
     fun `net dopamine score reflects cumulative penalties and rewards`() {
         tracker.recordFailure("gemini", "code_gen", "SYNTAX_ERROR", "broken syntax")
         tracker.recordFailure("gemini", "code_gen", "HOLLOW_STUB", "TODO() found")
-        tracker.recordSuccess("gemini", "code_gen")
+        tracker.recordSuccess("gemini", "code_gen", details = "its tests passed")
 
         val netScore = tracker.getNetRewardScore("gemini")
         // -1.0 + -1.0 + 1.0 = -1.0
         assertEquals(-1.0, netScore)
+    }
+
+    @Test
+    fun `an answer nobody checked earns nothing`() {
+        val unchecked = "provider-nobody-checked"
+        val before = ProviderDopamineRewardTracker.SHARED.getNetRewardScore(unchecked)
+        val router = ProviderCascadeRouter(
+            factory = ProviderFactory(),
+            providerResolver = { provider ->
+                object : AIProvider {
+                    override val name: String = provider
+                    override fun complete(prompt: String, context: String): String = "an answer"
+                }
+            }
+        )
+        val answer = router.completeWithCascade(requestedProvider = unchecked, prompt = "everything", context = "", providerOrderOverride = listOf(unchecked))
+        assertEquals("an answer", answer.response)
+        assertEquals(before, ProviderDopamineRewardTracker.SHARED.getNetRewardScore(unchecked))
     }
 }

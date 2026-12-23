@@ -17,6 +17,7 @@ import java.nio.file.Path
  */
 class WaveFileAuthor(private val model: WaveModel) {
     private val normalizer = AdversarialResponseNormalizer()
+    private val testFiles = TestFileCheck()
 
     fun write(path: String, purpose: String, stepId: String, worktree: Path, request: WaveExecutionRequest): SynthesisResult {
         val root = worktree.toAbsolutePath().normalize()
@@ -38,7 +39,8 @@ class WaveFileAuthor(private val model: WaveModel) {
             last = source
             problem = if (source == null) "${answer.author} sent no complete file" else wrongLanguage(answer, language)
             if (source != null && problem.isEmpty()) {
-                problem = normalizer.validateSyntax(path, source).violations.joinToString("; ")
+                problem = normalizer.validateSyntax(path, source).violations
+                    .ifEmpty { testFiles.faults(root, path, source) }.joinToString("; ")
                 // What still looks wrong the last time is written all the same: the project's own check has the last word.
                 if (problem.isEmpty() || attempt == TRIES - 1) {
                     target.parent?.let { Files.createDirectories(it) }
