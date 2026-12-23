@@ -121,15 +121,11 @@ class BoundedProcessRunner(
                     .also { if (shouldNarrate) atropos.core.thinking.Thinking.detail("process", "launch failed — $it") }
             )
         }
-        if (standardInput == null) {
-            process.outputStream.close()
-        } else {
-            process.outputStream.use { it.write(standardInput) }
-        }
-
-        val pumps = Executors.newFixedThreadPool(2) { task ->
+        val pumps = Executors.newFixedThreadPool(3) { task ->
             Thread(task, "atropos-bounded-process-stream").apply { isDaemon = true }
         }
+        // Beside the reading and the time limit: a program may answer before it has read everything, or never read.
+        pumps.execute { runCatching { process.outputStream.use { if (standardInput != null) it.write(standardInput) } } }
         val logDirectory = evidenceDirectory?.also { Files.createDirectories(it) }
         val stdoutPath = logDirectory?.resolve("stdout.log")
         val stderrPath = logDirectory?.resolve("stderr.log")
