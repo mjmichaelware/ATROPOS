@@ -1,11 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.datacenter.harvester
 
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 
 /** Adversarial coverage for the Zero Spam / Explicit Consent law. */
+@Charter(
+    id = "CH-repository-consent-01",
+    guards = ["SD12-HV-05"],
+    statement = "If a repository may be sent proposals, then this installation's owner named it or the repository itself asked for them.",
+    hit = "A named repository and one with an opt-in label are allowed, whatever the case of the letters.",
+    miss = "A stranger's repository, a lookalike, or one that was only built into the program is allowed.",
+    reviewBy = "2027-06-23"
+)
 class RepositoryConsentGateTest {
     private val gate = RepositoryConsentGate()
 

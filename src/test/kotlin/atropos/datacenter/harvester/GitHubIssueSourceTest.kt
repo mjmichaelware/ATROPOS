@@ -1,12 +1,21 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.datacenter.harvester
 
+import atropos.core.verification.charter.Charter
 import atropos.datacenter.harvester.sources.GitHubIssueSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.assertNotNull
 
+@Charter(
+    id = "CH-github-issue-source-01",
+    guards = ["SD12-HV-01"],
+    statement = "If GitHub cannot answer, then no issue is reported and the remaining quota is only what GitHub stated.",
+    hit = "A repository that does not exist gives no issues and no failure.",
+    miss = "Issues appear that GitHub never listed, or the whole run ends because one repository did not answer.",
+    reviewBy = "2027-06-23"
+)
 class GitHubIssueSourceTest {
 
     @Test
