@@ -108,4 +108,13 @@ class AdversarialResponseNormalizerTest {
         assertFalse(result.valid)
         assertTrue(result.violations.any { it.contains("TODO()") })
     }
+
+    @Test
+    fun `an apostrophe in a comment does not make code invalid`() {
+        val kotlin = "// don't {\nfun add(a: Int, // it's (one\n    b: Int): Int = a + b\n"
+        val python = "# don't (\ndef half(a):  # it's [short\n    return (a // 2)\n"
+        assertEquals(emptyList(), normalizer.validateSyntax("Add.kt", kotlin).violations)
+        assertEquals(emptyList(), normalizer.validateSyntax("half.py", python).violations)
+        assertFalse(normalizer.validateSyntax("half.py", python.replace("2)", "2")).valid)
+    }
 }
