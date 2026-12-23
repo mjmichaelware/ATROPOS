@@ -1,11 +1,20 @@
 package atropos.core.provider
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import atropos.core.security.TokenIsolationVault
 
+@Charter(
+    id = "CH-provider-list-01",
+    guards = ["SD12-AF-02"],
+    statement = "If somebody asks which providers can be used, then the answer names those that have a key or have really answered, and nothing else.",
+    hit = "A local model that answers is listed without any key, and a paid one is named as waiting for approval.",
+    miss = "A working local model is called missing, or a variable of another program passes for a key.",
+    reviewBy = "2027-06-23"
+)
 class ProviderOnboardingTest {
     @Test
     fun render_reports_discovered_healthy_and_disabled_counts() {
