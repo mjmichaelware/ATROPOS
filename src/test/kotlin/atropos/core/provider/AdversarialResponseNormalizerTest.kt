@@ -110,6 +110,12 @@ class AdversarialResponseNormalizerTest {
     }
 
     @Test
+    fun `a text about a placeholder is not a placeholder`() {
+        val code = "package example\n\nval forbidden = listOf(\"TODO()\", \"NotImplementedError\")\n"
+        assertEquals(emptyList(), normalizer.validateSyntax("example/Rules.kt", code).violations)
+    }
+
+    @Test
     fun `an apostrophe in a comment does not make code invalid`() {
         val kotlin = "// don't {\nfun add(a: Int, // it's (one\n    b: Int): Int = a + b\n"
         val python = "# don't (\ndef half(a):  # it's [short\n    return (a // 2)\n"

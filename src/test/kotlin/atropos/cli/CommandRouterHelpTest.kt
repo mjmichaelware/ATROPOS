@@ -28,7 +28,13 @@ import kotlin.test.assertTrue
 class CommandRouterHelpTest {
     @Test
     fun help_variants_render_help_without_provider_chat() {
-        listOf("?", "/help", "/usage", "help", "/?").forEach { input ->
+        mapOf(
+            "?" to listOf("Shortcuts", "ctrl+c"),
+            "/?" to listOf("Category Definition Mode"),
+            "/help" to listOf("COMMANDS", "/help"),
+            "/usage" to listOf("COMMANDS", "/help"),
+            "help" to listOf("COMMANDS", "/help")
+        ).forEach { (input, expected) ->
             val root = Files.createTempDirectory("atropos-router-help-")
             val out = ByteArrayOutputStream()
             var providerCalls = 0
@@ -42,8 +48,7 @@ class CommandRouterHelpTest {
             assertEquals(RouterOutcome.CONTINUE, result, input)
             assertEquals(0, providerCalls, input)
             val rendered = out.toString()
-            assertTrue(rendered.contains("COMMANDS"), rendered)
-            assertTrue(rendered.contains("/help"), rendered)
+            expected.forEach { assertTrue(rendered.contains(it), "$input does not show $it: $rendered") }
         }
     }
 
@@ -156,6 +161,17 @@ class CommandRouterHelpTest {
         }
         assertEquals(0, factoryRuns, "natural language must not reach the factory")
         assertTrue(!out.toString().contains("no unified diff found", ignoreCase = true), out.toString())
+    }
+
+    @Test
+    fun a_sentence_is_conversation_even_if_it_begins_with_the_word_of_a_command() {
+        listOf("design a page for my shop", "continue the story about the fox", "check whether this is true").forEach { input ->
+            val asked = mutableListOf<String>()
+            newRouter(Files.createTempDirectory("atropos-router-sentence-"), ByteArrayOutputStream()) { "answer".also { _ -> asked += it } }
+                .handleInput(input)
+            assertEquals(1, asked.size, input)
+            assertTrue(asked.single().contains(input), asked.single())
+        }
     }
 
     @Test

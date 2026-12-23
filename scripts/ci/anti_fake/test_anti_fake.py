@@ -105,7 +105,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual([], self.run_check(ledger_claims).errors)
 
     def test_placeholder_in_production_fails_but_not_in_tests(self) -> None:
-        self.write("src/main/Stub.kt", "fun stub(): Int = TODO()\n")
+        self.write("src/main/Stub.kt", "fun stub(): Int = TODO(\"later\")\n")
         self.write("src/test/StubTest.kt", "fun pending(): Int = TODO()\n")
         self.write("src/main/Fake.py", "def ok():\n    return True  # stub\n")
         self.commit()

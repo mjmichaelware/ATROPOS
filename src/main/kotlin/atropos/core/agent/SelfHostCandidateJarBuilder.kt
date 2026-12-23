@@ -5,6 +5,7 @@ import atropos.core.policy.ActionProposal
 import atropos.core.policy.BoundedAgencyGate
 import atropos.core.policy.BoundedProcessRunner
 import atropos.core.policy.ExecutionPolicyEngine
+import atropos.core.policy.SecretEnvironment
 import atropos.core.policy.ToolExecutionResult
 import atropos.core.policy.TypedToolExecutor
 import atropos.core.policy.VerificationActionProposals
@@ -167,7 +168,7 @@ class SelfHostCandidateJarBuilder(
             timeoutMillis = CANDIDATE_TIMEOUT_MILLIS,
             maxOutputBytes = CANDIDATE_MAX_OUTPUT_CHARS,
             maxOutputLines = CANDIDATE_MAX_OUTPUT_LINES,
-            removeEnvironmentKeys = sensitiveEnvironmentKeys(),
+            removeEnvironmentKeys = SecretEnvironment.keys(),
             evidenceDirectory = evidenceDirectory
         )
         val rawPaths = listOfNotNull(result.stdoutLogPath, result.stderrLogPath)
@@ -211,12 +212,6 @@ class SelfHostCandidateJarBuilder(
 
     private fun sha256(path: Path): String = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)).toHex()
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
-
-    private fun sensitiveEnvironmentKeys(): Set<String> = System.getenv().keys.filter { key ->
-        val name = key.uppercase()
-        name.contains("TOKEN") || name.contains("SECRET") || name.contains("PASSWORD") ||
-            name.endsWith("_KEY") || name.contains("CREDENTIAL")
-    }.toSet()
 
     data class CommandRun(
         val exitCode: Int,

@@ -3,6 +3,7 @@ package atropos.core.verification
 
 import java.nio.file.Files
 import java.nio.file.Path
+import atropos.core.parser.KotlinLexicalMasker
 import atropos.core.verification.sham.ShamPatternScanner
 
 data class HollowDefect(
@@ -12,20 +13,30 @@ data class HollowDefect(
 )
 
 class AstStubHollowScanner {
+    private companion object {
+        /** Kotlin's placeholder takes an optional reason. Elsewhere the same letters often begin a comment. */
+        val KOTLIN_PLACEHOLDER = Regex("""\bTODO\s*[(]""")
+        val OTHER_PLACEHOLDER = Regex("""\bTODO[(][)]""")
+    }
+
     fun scanSource(filePath: Path, content: String): List<HollowDefect> {
         val defects = mutableListOf<HollowDefect>()
         val lines = content.lines()
+        val kotlin = filePath.toString().endsWith(".kt")
+        // Without strings and comments, a text about a placeholder is not taken for one.
+        val code = if (kotlin) KotlinLexicalMasker.maskNonCode(content).lines() else lines
+        val placeholder = if (kotlin) KOTLIN_PLACEHOLDER else OTHER_PLACEHOLDER
 
         for (i in lines.indices) {
             val lineNum = i + 1
-            val lineText = lines[i]
-            val trimmed = lineText.trim()
+            val written = lines[i].trim()
+            val trimmed = code[i].trim()
 
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+            if (written.startsWith("//") || written.startsWith("*") || written.startsWith("/*")) {
                 continue
             }
 
-            if (trimmed.contains("TODO()")) {
+            if (placeholder.containsMatchIn(trimmed)) {
                 defects.add(HollowDefect(lineNum, "TODO()", "Forbidden hollow placeholder TODO() detected"))
             }
 
@@ -33,12 +44,12 @@ class AstStubHollowScanner {
                 defects.add(HollowDefect(lineNum, "NotImplementedError", "Forbidden hollow placeholder NotImplementedError detected"))
             }
 
-            if (trimmed.contains("throw RuntimeException(\"not implemented\")", ignoreCase = true) ||
-                trimmed.contains("throw Exception(\"not implemented\")", ignoreCase = true)) {
+            if (written.contains("throw RuntimeException(\"not implemented\")", ignoreCase = true) ||
+                written.contains("throw Exception(\"not implemented\")", ignoreCase = true)) {
                 defects.add(HollowDefect(lineNum, "not implemented exception", "Forbidden stub exception throw detected"))
             }
 
-            if (trimmed.matches(Regex(""".*catch\s*\([^)]*\)\s*\{\s*\}.*"""))) {
+            if (written.matches(Regex(""".*catch\s*\([^)]*\)\s*\{\s*\}.*"""))) {
                 defects.add(HollowDefect(lineNum, "empty catch block", "Forbidden empty catch block detected"))
             }
         }

@@ -29,6 +29,7 @@ class TestReferee(private val model: WaveModel) {
         appendLine("You are the referee between a request and a test. The program that is tested is hidden from you on purpose.")
         appendLine("Somebody claims that the test demands something that was not asked for: $claim")
         appendLine("Read what the request means, not only its words, and decide whether the claim is true.")
+        appendLine("A test that is not valid code is wrong as well, but only if the fault is in the test itself.")
         appendLine()
         appendLine("Answer with exactly one line, and use 'none' where no single passage decides it:")
         appendLine("RIGHT | passage number | why the request asks for what the test demands")

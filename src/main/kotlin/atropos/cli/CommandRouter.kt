@@ -240,29 +240,14 @@ class CommandRouter(
                 RouterOutcome.CONTINUE
             }
             is LexResult.Success -> failureBoundary.guard(result.tokens.firstOrNull() ?: "command") {
-                route(input, atropos.core.intent.CommandConsolidator.consolidate(result.tokens), confirmed)
+                route(input, atropos.cli.input.CommandWords.canonical(result.tokens), confirmed)
             }
         }
     }
 
     private fun route(typed: String, typedTokens: List<String>, confirmed: Boolean): RouterOutcome {
         if (typedTokens.isEmpty()) return RouterOutcome.CONTINUE
-        val macroResolved = atropos.cli.input.NumberSignMacroEngine().resolveMacro(typedTokens.first()) ?: typedTokens.first()
-        // A name the menu offers means itself. Only other words are looked up as synonyms.
-        val offered = atropos.cli.input.CommandCatalog.registry().findCommand(macroResolved) != null
-        val synonymResolved = if (offered) null else atropos.cli.taxonomy.CommandSynonymTrie().resolve(macroResolved)
-        val normalizedTokens = if (synonymResolved != null) {
-            synonymResolved.split(" ") + typedTokens.drop(1)
-        } else {
-            listOf(macroResolved) + typedTokens.drop(1)
-        }
-
-        val alias = atropos.core.intent.AliasResolver.resolve(normalizedTokens.first())
-        val command = if (alias == null || normalizedTokens.first() == alias.keyword) {
-            normalizedTokens
-        } else {
-            listOf(alias.keyword) + normalizedTokens.drop(1)
-        }
+        val command = atropos.cli.input.CommandWords.command(typedTokens)
 
         // Mentions are read after the line was split into words, so nothing inside a document is
         // taken for a quote, a pipe or another command.

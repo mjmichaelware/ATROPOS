@@ -29,9 +29,7 @@ class AgentDaemonProcessLauncher(
         require(log.parent.toRealPath().startsWith(root)) { "daemon log parent is outside ATROPOS root" }
         val javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toAbsolutePath().normalize()
         require(Files.isRegularFile(javaBin) && !Files.isSymbolicLink(javaBin)) { "java executable is unavailable" }
-        val environment = System.getenv().filterKeys { key ->
-            key !in SECRET_ENVIRONMENT_KEYS && !SECRET_ENVIRONMENT_PATTERN.containsMatchIn(key)
-        }.toMutableMap().apply {
+        val environment = (System.getenv() - atropos.core.policy.SecretEnvironment.keys()).toMutableMap().apply {
             this["ATROPOS_ROOT"] = root.toString()
             this["JAVA_HOME"] = Path.of(System.getProperty("java.home")).toString()
         }
@@ -66,16 +64,5 @@ class AgentDaemonProcessLauncher(
                 else -> Result.success(0)
             }
         }.getOrElse { Result.failure(IllegalStateException(redactionFilter.redact(it.message ?: "wake tool failed"))) }
-    }
-
-    private companion object {
-        val SECRET_ENVIRONMENT_PATTERN = Regex("(?i)(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)")
-        val SECRET_ENVIRONMENT_KEYS = setOf(
-            "ATROPOS_API_KEY",
-            "OPENAI_API_KEY",
-            "GROQ_API_KEY",
-            "GEMINI_API_KEY",
-            "ANTHROPIC_API_KEY"
-        )
     }
 }

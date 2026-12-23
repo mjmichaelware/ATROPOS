@@ -22,12 +22,7 @@ class JdkVerificationProcessExecutor : VerificationProcessExecutor {
             timeoutMillis = request.timeoutMillis.coerceAtMost(1_800_000L),
             maxOutputBytes = request.maxOutputBytes.coerceAtMost(256 * 1024),
             maxOutputLines = request.maxOutputLines.coerceAtMost(4_000),
-            removeEnvironmentKeys = System.getenv().keys.filter { key ->
-                val name = key.uppercase()
-                name.contains("TOKEN") || name.contains("SECRET") ||
-                    name.contains("PASSWORD") || name.endsWith("_KEY") ||
-                    name.contains("CREDENTIAL")
-            }.toSet()
+            removeEnvironmentKeys = atropos.core.policy.SecretEnvironment.keys()
         )
         return ProcessExecution(
             command = request.command,

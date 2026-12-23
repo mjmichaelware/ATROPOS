@@ -336,7 +336,7 @@ class ProviderCascadeRouter(
                 .filter { it.isNotBlank() && it !in NON_CHAT_ENDPOINTS && it !in NON_LLM_TOKENS && NON_LLM_TOKENS.none { tok -> it.contains(tok) } }
                 .filter { !localOnly() || it == "ollama" }
                 .distinct()
-            val active = candidates.filter { !ModelDiscoveryEngine.isPruned(it) && !ProviderCircuitBreaker.isQuarantined(it) }
+            val active = candidates.filter(::usable)
             val effective = if (active.isEmpty() && candidates.isNotEmpty()) candidates else active
             return FreeProviderCapabilityRanker.rankFreeFirst(effective, payloadTokens, registry)
         }
@@ -361,11 +361,15 @@ class ProviderCascadeRouter(
             }
             .filter { !localOnly() || it == "ollama" }
             .distinct()
-        val active = candidates.filter { !ModelDiscoveryEngine.isPruned(it) && !ProviderCircuitBreaker.isQuarantined(it) }
+        val active = candidates.filter(::usable)
         val effective = if (active.isEmpty() && candidates.isNotEmpty()) candidates else active
 
         return FreeProviderCapabilityRanker.rankFreeFirst(effective, payloadTokens, registry)
     }
+
+    /** A provider that a caller hands in needs no key of ours. */
+    private fun usable(id: String): Boolean =
+        !ProviderCircuitBreaker.isQuarantined(id) && (providerResolver != null || !ModelDiscoveryEngine.isPruned(id))
 
     private fun getDescriptor(id: String): ProviderDescriptor? {
         val clean = id.trim().lowercase(java.util.Locale.US)

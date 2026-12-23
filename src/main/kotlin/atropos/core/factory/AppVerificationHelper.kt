@@ -4,6 +4,7 @@ import atropos.core.policy.ActionActor
 import atropos.core.policy.AgencyDisposition
 import atropos.core.policy.BoundedAgencyGate
 import atropos.core.policy.BoundedProcessRunner
+import atropos.core.policy.SecretEnvironment
 import atropos.core.policy.ShellActionProposals
 import atropos.core.security.RedactionFilter
 import java.nio.charset.StandardCharsets
@@ -39,7 +40,7 @@ class AppVerificationHelper(
             maxOutputBytes = 64 * 1024,
             maxOutputLines = 4_000,
             environment = mapOf("PYTHONPATH" to "."),
-            removeEnvironmentKeys = setOf("KOTLIN_RUNNER"),
+            removeEnvironmentKeys = SecretEnvironment.keys() + "KOTLIN_RUNNER",
             evidenceDirectory = directory.resolve(".atropos/evidence/build")
         )
         val output = redactionFilter.redact(

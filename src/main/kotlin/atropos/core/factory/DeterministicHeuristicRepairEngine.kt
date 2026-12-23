@@ -2,12 +2,15 @@
 package atropos.core.factory
 
 import atropos.core.dag.DagNode
-import java.io.File
+import atropos.core.dag.DagStore
+import atropos.core.dag.DagWorktreeCommandRunner
+import atropos.core.orchestration.RepairBrief
+import atropos.core.policy.BoundedAgencyGate
+import atropos.core.policy.ExecutionPolicyEngine
+import atropos.core.provider.AdversarialResponseNormalizer
+import atropos.core.worktree.IsolatedWorktreeService
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.util.concurrent.TimeUnit
-import java.util.regex.Pattern
 
 data class HeuristicRepairOutcome(
     val repaired: Boolean,
@@ -16,332 +19,103 @@ data class HeuristicRepairOutcome(
 )
 
 /**
- * Zero-LLM deterministic heuristic repair gate.
- * Intercepts common deterministic Python verification failures and repairs them locally
- * without dispatching calls to external AI providers.
+ * Repairs of Python programs that need nobody to think. Each is tried on a copy, and reaches the
+ * project only when the project's own check passes there. A test is never changed.
+ *
+ * @param check runs the failed step in the given copy.
  */
-object DeterministicHeuristicRepairEngine {
-    private val PYTHON_STDLIB_MODULES = setOf(
-        "os", "sys", "json", "re", "math", "time", "datetime", "pathlib", "typing",
-        "subprocess", "unittest", "collections", "itertools", "functools", "shutil",
-        "tempfile", "copy", "random", "logging", "traceback", "io", "csv", "hashlib",
-        "urllib", "socket", "threading", "multiprocessing", "uuid", "base64", "contextlib"
-    )
+class DeterministicHeuristicRepairEngine(private val check: (DagNode, Path) -> Boolean) {
+    private val normalizer = AdversarialResponseNormalizer()
 
-    private val nameErrorPattern = Pattern.compile(
-        """NameError:\s+name\s+['"]([A-Za-z0-9_]+)['"]\s+is\s+not\s+defined""",
-        Pattern.CASE_INSENSITIVE
-    )
-
-    private val tracebackFilePattern = Pattern.compile(
-        """File\s+["']([^"']+\.py)["'],\s+line\s+(\d+)""",
-        Pattern.CASE_INSENSITIVE
-    )
-
-    fun attemptDeterministicRepair(
-        targetDir: Path,
-        failedNode: DagNode,
-        errorLog: String
-    ): HeuristicRepairOutcome {
-        val outcome = repairInPlace(targetDir, failedNode, errorLog)
-        if (outcome.repaired) bringHome(targetDir, failedNode)
-        return outcome
-    }
-
-    private fun repairInPlace(
-        targetDir: Path,
-        failedNode: DagNode,
-        errorLog: String
-    ): HeuristicRepairOutcome {
-        if (!Files.isDirectory(targetDir)) {
-            return HeuristicRepairOutcome(false, null, emptyList())
-        }
-
-        // Rule 0: SyntaxError: unexpected character after line continuation character or escaped quotes
-        val lineContOutcome = repairLineContinuationSyntaxErrors(targetDir, failedNode, errorLog)
-        if (lineContOutcome.repaired) return lineContOutcome
-
-        // Rule 1: Missing __init__.py files in subdirectories
-        val initOutcome = repairMissingInitPy(targetDir, failedNode)
-        if (initOutcome.repaired) return initOutcome
-
-        // Rule 2: Missing standard library imports flagged in tracebacks
-        val importOutcome = repairMissingStdlibImports(targetDir, failedNode, errorLog)
-        if (importOutcome.repaired) return importOutcome
-
-        // Rule 3: Python syntax errors detected by py_compile
-        val syntaxOutcome = repairSyntaxErrors(targetDir, failedNode)
-        if (syntaxOutcome.repaired) return syntaxOutcome
-
-        return HeuristicRepairOutcome(false, null, emptyList())
-    }
-
-    /** The project under repair and the copies of it that its own steps ran in. Never another project. */
-    private fun resolveSearchDirectories(targetDir: Path, failedNode: DagNode): List<Path> {
-        val staging = targetDir.resolve(".atropos/staging")
-        val copies = staging.toFile().listFiles()?.filter { it.isDirectory }?.map { it.toPath() }.orEmpty()
-        return (listOf(targetDir, staging.resolve(failedNode.id)) + copies).filter { Files.isDirectory(it) }.distinct()
-    }
-
-    private fun collectPythonFiles(searchDirs: List<Path>): List<Path> {
-        return searchDirs.flatMap { dir ->
-            dir.toFile().walkTopDown().maxDepth(6)
-                .filter { file ->
-                    file.isFile && file.name.endsWith(".py") &&
-                        !file.name.startsWith(".") &&
-                        !file.absolutePath.contains("/.git/") &&
-                        !file.absolutePath.contains("/__pycache__/")
-                }
-                .map { it.toPath() }
-                .toList()
-        }.distinct()
-    }
-
-    private fun resolveExecutionDirectory(targetDir: Path, failedNode: DagNode): Path =
-        targetDir.resolve(".atropos/staging").resolve(failedNode.id).takeIf { Files.isDirectory(it) } ?: targetDir
-
-    /**
-     * Brings a repair proven in the failed step's copy back to the project. The next check starts
-     * from the project, so a repair left in the copy would be lost.
-     */
-    private fun bringHome(targetDir: Path, failedNode: DagNode) {
-        val copy = targetDir.resolve(".atropos/staging").resolve(failedNode.id)
-        GeneratedTree.files(copy).filter { it.endsWith(".py") }.forEach { path ->
-            val target = targetDir.resolve(path)
-            target.parent?.let { Files.createDirectories(it) }
-            Files.copy(copy.resolve(path), target, StandardCopyOption.REPLACE_EXISTING)
-        }
-    }
-
-    private fun repairMissingInitPy(targetDir: Path, failedNode: DagNode): HeuristicRepairOutcome {
-        val created = mutableListOf<String>()
-        val searchDirs = resolveSearchDirectories(targetDir, failedNode)
-        for (dir in searchDirs) {
-            val baseDir = dir.toFile()
-            baseDir.walkTopDown().filter { it.isDirectory && it != baseDir }.forEach { subDir ->
-                val pathStr = subDir.absolutePath
-                if (!pathStr.contains("/.git/") && !pathStr.contains("/__pycache__/") && !subDir.name.startsWith(".")) {
-                    val hasPyFiles = subDir.listFiles()?.any { it.isFile && it.name.endsWith(".py") } == true
-                    val initFile = File(subDir, "__init__.py")
-                    if (hasPyFiles && !initFile.exists()) {
-                        initFile.writeText("# package marker\n")
-                        created.add(initFile.name)
-                    }
-                }
-            }
-        }
-
-        if (created.isNotEmpty()) {
-            val verified = runVerificationCommand(targetDir, failedNode)
-            if (verified) {
-                return HeuristicRepairOutcome(true, "RULE_MISSING_INIT_PY", created)
-            }
+    fun attemptDeterministicRepair(targetDir: Path, failedNode: DagNode, errorLog: String): HeuristicRepairOutcome {
+        val sources = GeneratedTree.files(targetDir).filter { it.endsWith(".py") }.associateWith { Files.readString(targetDir.resolve(it)) }
+        val editable = sources.filterKeys { !RepairBrief.isTest(it) }
+        val rules = sequenceOf(
+            "RULE_SYNTAX" to { parsable(editable) },
+            "RULE_MISSING_INIT_PY" to { packageMarkers(sources.keys) },
+            "RULE_MISSING_STDLIB_IMPORT" to { missingImport(editable, errorLog) }
+        )
+        for ((rule, propose) in rules) {
+            val changes = propose()
+            if (changes.isEmpty() || !passes(targetDir, failedNode, changes)) continue
+            write(targetDir, changes)
+            return HeuristicRepairOutcome(true, rule, changes.keys.toList())
         }
         return HeuristicRepairOutcome(false, null, emptyList())
     }
 
-    private fun repairMissingStdlibImports(
-        targetDir: Path,
-        failedNode: DagNode,
-        errorLog: String
-    ): HeuristicRepairOutcome {
-        val nameMatcher = nameErrorPattern.matcher(errorLog)
-        if (!nameMatcher.find()) {
-            return HeuristicRepairOutcome(false, null, emptyList())
-        }
+    /** The files Python cannot read, in the first form of them that it can. */
+    private fun parsable(sources: Map<String, String>): Map<String, String> = sources.mapNotNull { (path, source) ->
+        val found = normalizer.validateSyntax(path, source)
+        if (found.valid) return@mapNotNull null
+        listOfNotNull(
+            source.replace("\\\"", "\"").replace("\\'", "'"),
+            source.replace(SPACE_AFTER_CONTINUATION, "\\\\"),
+            withColon(source, LINE.findAll(found.violations.joinToString("\n")).lastOrNull()?.groupValues?.get(1)?.toIntOrNull())
+        ).firstOrNull { normalizer.validateSyntax(path, it).valid }?.let { path to it }
+    }.toMap()
 
-        val missingName = nameMatcher.group(1)
-        if (missingName !in PYTHON_STDLIB_MODULES) {
-            return HeuristicRepairOutcome(false, null, emptyList())
-        }
-
-        val targetPath = extractTargetPythonFile(targetDir, failedNode, errorLog)
-            ?: return HeuristicRepairOutcome(false, null, emptyList())
-
-        val content = runCatching { Files.readString(targetPath) }.getOrNull()
-            ?: return HeuristicRepairOutcome(false, null, emptyList())
-
-        if (content.contains("import $missingName")) {
-            return HeuristicRepairOutcome(false, null, emptyList())
-        }
-
-        val patchedContent = "import $missingName\n$content"
-        val originalContent = content
-        val written = runCatching {
-            Files.writeString(targetPath, patchedContent)
-            true
-        }.getOrDefault(false)
-
-        if (written) {
-            val verified = runVerificationCommand(targetDir, failedNode)
-            val relPath = try { targetDir.relativize(targetPath).toString().replace('\\', '/') } catch (_: Exception) { targetPath.fileName.toString() }
-            if (verified) {
-                return HeuristicRepairOutcome(true, "RULE_MISSING_STDLIB_IMPORT:$missingName", listOf(relPath))
-            } else {
-                runCatching { Files.writeString(targetPath, originalContent) }
-            }
-        }
-
-        return HeuristicRepairOutcome(false, null, emptyList())
+    private fun withColon(source: String, line: Int?): String? {
+        val lines = source.split('\n').toMutableList()
+        val statement = line?.let { lines.getOrNull(it - 1) } ?: return null
+        if (!BLOCK.containsMatchIn(statement)) return null
+        lines[line - 1] = statement.trimEnd() + ":"
+        return lines.joinToString("\n")
     }
 
-    private fun repairSyntaxErrors(targetDir: Path, failedNode: DagNode): HeuristicRepairOutcome {
-        val searchDirs = resolveSearchDirectories(targetDir, failedNode)
-        val pyFiles = collectPythonFiles(searchDirs)
+    private fun packageMarkers(paths: Set<String>): Map<String, String> =
+        paths.map { it.substringBeforeLast('/', "") }.filter { it.isNotEmpty() }.distinct().map { "$it/__init__.py" }
+            .filter { it !in paths }.associateWith { "# package marker\n" }
 
-        for (file in pyFiles) {
-            val compileResult = checkPyCompile(file)
-            if (compileResult != null && compileResult.contains("SyntaxError")) {
-                val patched = attemptColonFix(file, compileResult)
-                if (patched) {
-                    val verified = runVerificationCommand(targetDir, failedNode)
-                    val relPath = try { targetDir.relativize(file).toString().replace('\\', '/') } catch (_: Exception) { file.fileName.toString() }
-                    if (verified) {
-                        return HeuristicRepairOutcome(true, "RULE_SYNTAX_ERROR_COLON", listOf(relPath))
-                    }
-                }
-            }
-        }
-
-        return HeuristicRepairOutcome(false, null, emptyList())
+    private fun missingImport(sources: Map<String, String>, errorLog: String): Map<String, String> {
+        val module = UNDEFINED.find(errorLog)?.groupValues?.get(1)?.takeIf { it in STDLIB } ?: return emptyMap()
+        val named = TRACED.findAll(errorLog).map { it.groupValues[1].replace('\\', '/') }.toList()
+        val path = sources.keys.lastOrNull { file -> named.any { it == file || it.endsWith("/$file") } } ?: return emptyMap()
+        val lines = sources.getValue(path).split('\n')
+        val top = lines.indexOfLast { it.startsWith("from __future__") }.takeIf { it >= 0 } ?: (lines.indexOfFirst { !it.startsWith("#") } - 1)
+        return mapOf(path to (lines.take(top + 1) + "import $module" + lines.drop(top + 1)).joinToString("\n"))
     }
 
-    private fun checkPyCompile(file: Path): String? {
+    private fun passes(project: Path, step: DagNode, changes: Map<String, String>): Boolean {
+        val copy = project.resolve(".atropos/staging/repair-${step.id}")
+        copy.toFile().deleteRecursively()
         return try {
-            val pb = ProcessBuilder("python3", "-m", "py_compile", file.toAbsolutePath().toString())
-            pb.redirectErrorStream(true)
-            val proc = pb.start()
-            val output = proc.inputStream.bufferedReader().use { it.readText() }
-            val exited = proc.waitFor(10, TimeUnit.SECONDS)
-            if (exited && proc.exitValue() != 0) output else null
-        } catch (_: Exception) {
-            null
+            GeneratedTree.all(project).forEach { path ->
+                Files.createDirectories(copy.resolve(path).parent)
+                Files.copy(project.resolve(path), copy.resolve(path))
+            }
+            write(copy, changes)
+            check(step, copy)
+        } finally {
+            copy.toFile().deleteRecursively()
         }
     }
 
-    private fun attemptColonFix(file: Path, compilerOutput: String): Boolean {
-        val lineMatcher = Pattern.compile("""line\s+(\d+)""").matcher(compilerOutput)
-        val lineNum = if (lineMatcher.find()) lineMatcher.group(1).toIntOrNull() else null
-        val lines = runCatching { Files.readAllLines(file).toMutableList() }.getOrNull() ?: return false
-
-        if (lineNum != null && lineNum in 1..lines.size) {
-            val idx = lineNum - 1
-            val targetLine = lines[idx].trimEnd()
-            val needsColon = listOf("def ", "class ", "if ", "elif ", "else", "for ", "while ", "try", "except", "finally")
-            val matchesKeyword = needsColon.any { targetLine.trimStart().startsWith(it) }
-            if (matchesKeyword && !targetLine.endsWith(":")) {
-                lines[idx] = "$targetLine:"
-                return runCatching {
-                    Files.write(file, lines)
-                    true
-                }.getOrDefault(false)
-            }
-        }
-        return false
+    private fun write(root: Path, changes: Map<String, String>) = changes.forEach { (path, source) ->
+        Files.writeString(root.resolve(path), source)
     }
 
-    private fun extractTargetPythonFile(targetDir: Path, failedNode: DagNode, errorLog: String): Path? {
-        val matcher = tracebackFilePattern.matcher(errorLog)
-        var candidatePath: String? = null
-        while (matcher.find()) {
-            val fileStr = matcher.group(1)
-            if (!fileStr.contains("/usr/") && !fileStr.contains("site-packages") && !fileStr.contains("unittest/")) {
-                candidatePath = fileStr
+    companion object {
+        private val SPACE_AFTER_CONTINUATION = Regex("""\\[ \t]+$""", RegexOption.MULTILINE)
+        private val LINE = Regex("""line (\d+)""")
+        private val BLOCK = Regex("""^\s*(async |def |class |if |elif |else\b|for |while |try\b|except\b|finally\b|with )""")
+        private val UNDEFINED = Regex("""NameError: name '(\w+)' is not defined""")
+        private val TRACED = Regex("""File "([^"]+\.py)", line \d+""")
+        private val STDLIB = setOf(
+            "os", "sys", "json", "re", "math", "time", "datetime", "pathlib", "typing", "subprocess", "unittest",
+            "collections", "itertools", "functools", "shutil", "tempfile", "copy", "random", "logging", "traceback",
+            "io", "csv", "hashlib", "urllib", "socket", "threading", "multiprocessing", "uuid", "base64", "contextlib"
+        )
+
+        /** Checks a copy the way the step itself is run: past the policy gate, and bounded. */
+        fun forProject(repoRoot: Path, dagStore: DagStore): DeterministicHeuristicRepairEngine {
+            val commands = DagWorktreeCommandRunner(
+                repoRoot, dagStore, IsolatedWorktreeService(repoRoot), BoundedAgencyGate(ExecutionPolicyEngine(repoRoot))
+            )
+            return DeterministicHeuristicRepairEngine { step, copy ->
+                // Running a step records it as running. This was only a trial of it.
+                try { commands.runIn(step, copy).ok } finally { dagStore.writeNode(step) }
             }
-        }
-        if (candidatePath == null) return null
-        val searchDirs = resolveSearchDirectories(targetDir, failedNode)
-        for (dir in searchDirs) {
-            val direct = dir.resolve(candidatePath).normalize()
-            if (Files.isRegularFile(direct)) return direct
-            val fileName = Path.of(candidatePath).fileName.toString()
-            val found = dir.toFile().walkTopDown().maxDepth(6).firstOrNull { it.isFile && it.name == fileName }?.toPath()
-            if (found != null) return found
-        }
-        return null
-    }
-
-    private fun repairLineContinuationSyntaxErrors(
-        targetDir: Path,
-        failedNode: DagNode,
-        errorLog: String
-    ): HeuristicRepairOutcome {
-        val matchesErrorLog = errorLog.contains("unexpected character after line continuation character", ignoreCase = true)
-        val searchDirs = resolveSearchDirectories(targetDir, failedNode)
-        val pyFiles = collectPythonFiles(searchDirs)
-
-        var hasSyntaxError = matchesErrorLog
-        if (!hasSyntaxError) {
-            for (file in pyFiles) {
-                val content = runCatching { Files.readString(file) }.getOrNull() ?: continue
-                if (content.contains("\\\"") || content.contains("\\'")) {
-                    hasSyntaxError = true
-                    break
-                }
-                val compileResult = checkPyCompile(file)
-                if (compileResult != null && compileResult.contains("unexpected character after line continuation character", ignoreCase = true)) {
-                    hasSyntaxError = true
-                    break
-                }
-            }
-        }
-
-        if (!hasSyntaxError) {
-            return HeuristicRepairOutcome(false, null, emptyList())
-        }
-
-        val patchedFiles = mutableListOf<String>()
-        val backups = mutableMapOf<Path, String>()
-
-        for (file in pyFiles) {
-            val content = runCatching { Files.readString(file) }.getOrNull() ?: continue
-            val stripped = stripInvalidBackslashEscapes(content)
-            if (stripped != content) {
-                backups[file] = content
-                val written = runCatching {
-                    Files.writeString(file, stripped)
-                    true
-                }.getOrDefault(false)
-                if (written) {
-                    val relPath = try { targetDir.relativize(file).toString().replace('\\', '/') } catch (_: Exception) { file.fileName.toString() }
-                    patchedFiles.add(relPath)
-                }
-            }
-        }
-
-        if (patchedFiles.isNotEmpty()) {
-            val verified = runVerificationCommand(targetDir, failedNode)
-            if (verified) {
-                return HeuristicRepairOutcome(true, "RULE_SYNTAX_ERROR_LINE_CONTINUATION", patchedFiles)
-            } else {
-                for ((file, original) in backups) {
-                    runCatching { Files.writeString(file, original) }
-                }
-            }
-        }
-
-        return HeuristicRepairOutcome(false, null, emptyList())
-    }
-
-    private fun stripInvalidBackslashEscapes(content: String): String {
-        var result = content.replace("\\\"", "\"").replace("\\'", "'")
-        result = result.replace(Regex("""\\(?=[ \t]+$)""", RegexOption.MULTILINE), "")
-        return result
-    }
-
-    private fun runVerificationCommand(targetDir: Path, failedNode: DagNode): Boolean {
-        val execDir = resolveExecutionDirectory(targetDir, failedNode)
-        val command = failedNode.actionPayload?.takeIf { it.isNotBlank() } ?: "python3 -m unittest"
-        return try {
-            val pb = ProcessBuilder("bash", "-c", command)
-            pb.directory(execDir.toFile())
-            pb.environment()["PYTHONPATH"] = "."
-            pb.redirectErrorStream(true)
-            val proc = pb.start()
-            val finished = proc.waitFor(30, TimeUnit.SECONDS)
-            finished && proc.exitValue() == 0
-        } catch (_: Exception) {
-            false
         }
     }
 }

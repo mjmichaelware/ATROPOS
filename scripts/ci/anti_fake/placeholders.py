@@ -6,7 +6,7 @@ from diff_range import added_lines, is_code, is_test
 SELF = "scripts/ci/anti_fake/"  # the gate's own pattern definitions are not placeholders
 
 PLACEHOLDER = re.compile(
-    r"\bTODO\(\)|\bNotImplementedError\b|\bNotImplementedException\b|\bunimplemented!\(|\btodo!\("
+    r"\bTODO\((?:\)|\")|\bNotImplementedError\b|\bNotImplementedException\b|\bunimplemented!\(|\btodo!\("
     r"|UnsupportedOperationException\(\s*\"(?i:not (yet )?implemented)"
     r"|\breturn\s+(?i:true|false|null|none|0)\s*;?\s*(//|#)\s*(?i:stub|todo|placeholder|fake)"
 )

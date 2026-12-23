@@ -183,7 +183,7 @@ class AdversarialResponseNormalizer(
                 val finished = process.waitFor(2000, TimeUnit.MILLISECONDS)
                 if (finished && process.exitValue() != 0) {
                     val errOutput = process.inputStream.bufferedReader().readText().trim()
-                    violations.add("Python ast.parse validation error: ${errOutput.take(300)}")
+                    violations.add("Python ast.parse validation error: ${errOutput.takeLast(400)}")
                 } else if (!finished) {
                     process.destroyForcibly()
                 }

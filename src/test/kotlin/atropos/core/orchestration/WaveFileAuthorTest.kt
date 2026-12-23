@@ -54,6 +54,19 @@ class WaveFileAuthorTest {
     }
 
     @Test
+    fun `an answer that is not valid code is sent back with the reason`() {
+        val asked = mutableListOf<String>()
+        val result = write("a greeting tool in Python") {
+            asked += it
+            WaveAnswer.Text("a", if (asked.size == 1) "def greet(\n" else "def greet():\n    return 'hi'\n")
+        }
+        assertEquals(true, result.success)
+        assertEquals("def greet():\n    return 'hi'\n", written())
+        assertEquals(2, asked.size)
+        assertContains(asked.last(), "SyntaxError")
+    }
+
+    @Test
     fun `no word in a request brings up a ready-made program`() {
         listOf(
             "LinguaGraph, spaced repetition and grammar, in Python",

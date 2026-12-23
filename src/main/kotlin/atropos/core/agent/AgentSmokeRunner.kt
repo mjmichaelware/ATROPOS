@@ -6,6 +6,7 @@ import atropos.core.policy.ActionActor
 import atropos.core.policy.BoundedAgencyGate
 import atropos.core.policy.BoundedProcessRunner
 import atropos.core.policy.ExecutionPolicyEngine
+import atropos.core.policy.SecretEnvironment
 import atropos.core.policy.VerificationActionProposals
 import atropos.core.security.RedactionFilter
 import java.nio.file.Path
@@ -160,7 +161,7 @@ class AgentSmokeRunner(
             timeoutMillis = timeoutMillis,
             maxOutputBytes = maxOutputBytes,
             maxOutputLines = maxOutputLines,
-            removeEnvironmentKeys = sensitiveEnvironmentKeys()
+            removeEnvironmentKeys = SecretEnvironment.keys()
         )
         val stdout = redactionFilter.redact(result.stdout)
         val stderr = redactionFilter.redact(result.stderr)
@@ -189,12 +190,6 @@ class AgentSmokeRunner(
             outputTruncated = result.outputTruncated
         )
     }
-
-    private fun sensitiveEnvironmentKeys(): Set<String> = System.getenv().keys.filter { key ->
-        val name = key.uppercase()
-        name.contains("TOKEN") || name.contains("SECRET") || name.contains("PASSWORD") ||
-            name.endsWith("_KEY") || name.contains("CREDENTIAL")
-    }.toSet()
 
     private fun isUnboundedPathToken(token: String): Boolean =
         token.startsWith("/") || token == ".." || token.startsWith("../") || token.contains("/../")

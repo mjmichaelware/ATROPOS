@@ -4,6 +4,7 @@ package atropos.core.orchestration
 import atropos.core.factory.AppFileHelper
 import atropos.core.factory.ProjectLanguage
 import atropos.core.factory.ProjectLanguageLayout
+import atropos.core.provider.AdversarialResponseNormalizer
 import atropos.core.synthesis.PayloadLanguageMismatchException
 import atropos.core.synthesis.PreParserInterceptor
 import atropos.core.util.CodeFenceExtractor
@@ -15,26 +16,43 @@ import java.nio.file.Path
  * back on: without an author the step fails and the file does not exist.
  */
 class WaveFileAuthor(private val model: WaveModel) {
+    private val normalizer = AdversarialResponseNormalizer()
+
     fun write(path: String, purpose: String, stepId: String, worktree: Path, request: WaveExecutionRequest): SynthesisResult {
         val root = worktree.toAbsolutePath().normalize()
         val target = root.resolve(path).normalize()
         if (target == root || !target.startsWith(root)) return SynthesisResult(false, "$path is outside the project")
 
-        val answer = when (val asked = model.ask(WaveFileBrief.compose(path, purpose, root, request), "Writing $path for step $stepId")) {
-            is WaveAnswer.Unavailable -> return SynthesisResult(false, "$path was not written: ${asked.reason}")
-            is WaveAnswer.Text -> asked
-        }
         val language = ProjectLanguage.layoutFor(ProjectLanguage.detect(request.projectSpec.prompt))
-        val source = CodeFenceExtractor.wholeFile(answer.text)
-            ?: return SynthesisResult(false, "$path was not written: ${answer.author} sent no complete file")
-        try {
-            PreParserInterceptor.validate(answer.text, language, answer.author)
-        } catch (mismatch: PayloadLanguageMismatchException) {
-            return SynthesisResult(false, "$path was not written: ${mismatch.message}")
+        val brief = WaveFileBrief.compose(path, purpose, root, request)
+        var problem = ""
+        repeat(TRIES) { attempt ->
+            val sentBack = if (problem.isEmpty()) "" else "\nYour last answer could not be used: $problem\nAnswer again in full.\n"
+            val answer = when (val asked = model.ask(brief + sentBack, "Writing $path for step $stepId")) {
+                is WaveAnswer.Unavailable -> return SynthesisResult(false, "$path was not written: ${asked.reason}")
+                is WaveAnswer.Text -> asked
+            }
+            val source = CodeFenceExtractor.wholeFile(answer.text)
+            problem = if (source == null) "${answer.author} sent no complete file" else wrongLanguage(answer, language)
+            if (source != null && problem.isEmpty()) {
+                problem = normalizer.validateSyntax(path, source).violations.joinToString("; ")
+                // What still looks wrong the last time is written all the same: the project's own check has the last word.
+                if (problem.isEmpty() || attempt == TRIES - 1) {
+                    target.parent?.let { Files.createDirectories(it) }
+                    AppFileHelper.writeAtomic(target, withLineage(source, path, language, request))
+                    val doubt = if (problem.isEmpty()) "" else ", although: $problem"
+                    return SynthesisResult(true, "$path written by ${answer.author}, ${source.length} characters$doubt")
+                }
+            }
         }
-        target.parent?.let { Files.createDirectories(it) }
-        AppFileHelper.writeAtomic(target, withLineage(source, path, language, request))
-        return SynthesisResult(true, "$path written by ${answer.author}, ${source.length} characters")
+        return SynthesisResult(false, "$path was not written: $problem")
+    }
+
+    private fun wrongLanguage(answer: WaveAnswer.Text, language: ProjectLanguage): String = try {
+        PreParserInterceptor.validate(answer.text, language, answer.author)
+        ""
+    } catch (mismatch: PayloadLanguageMismatchException) {
+        mismatch.message
     }
 
     /** Names the request a source file came from. The author's own text follows unchanged. */
@@ -48,6 +66,8 @@ class WaveFileAuthor(private val model: WaveModel) {
     }
 
     private companion object {
+        const val TRIES = 3
+
         /** Files that can carry a comment on their first line. A manifest such as package.json cannot. */
         val SOURCE_EXTENSIONS = setOf("py", "ts", "tsx", "js", "mjs", "go", "rs", "java", "kt", "kts")
     }

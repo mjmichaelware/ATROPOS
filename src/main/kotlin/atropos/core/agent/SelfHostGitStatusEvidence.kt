@@ -1,6 +1,7 @@
 package atropos.core.agent
 
 import atropos.core.policy.BoundedProcessRunner
+import atropos.core.policy.SecretEnvironment
 import atropos.core.security.RedactionFilter
 import java.nio.file.Path
 
@@ -25,7 +26,7 @@ class SelfHostGitStatusEvidence(
             timeoutMillis = STATUS_TIMEOUT_MILLIS,
             maxOutputBytes = MAX_CHARS,
             maxOutputLines = MAX_LINES,
-            removeEnvironmentKeys = sensitiveEnvironmentKeys()
+            removeEnvironmentKeys = SecretEnvironment.keys()
         )
         val output = (result.stdout + result.stderr).trimEnd()
         val exit = result.exitCode
@@ -63,10 +64,4 @@ class SelfHostGitStatusEvidence(
 
     private fun safePathSummary(paths: List<String>): String =
         paths.filter(::isBoundedPath).joinToString(",").ifBlank { "[refused]" }
-
-    private fun sensitiveEnvironmentKeys(): Set<String> = System.getenv().keys.filter { key ->
-        val name = key.uppercase()
-        name.contains("TOKEN") || name.contains("SECRET") || name.contains("PASSWORD") ||
-            name.endsWith("_KEY") || name.contains("CREDENTIAL")
-    }.toSet()
 }

@@ -7,6 +7,7 @@ import atropos.core.policy.AgencyDisposition
 import atropos.core.policy.BoundedAgencyGate
 import atropos.core.policy.BoundedProcessRunner
 import atropos.core.policy.ExecutionPolicyEngine
+import atropos.core.policy.SecretEnvironment
 import atropos.core.policy.ShellActionProposals
 import atropos.core.security.RedactionFilter
 import java.nio.file.Files
@@ -236,7 +237,8 @@ class DagNodeShellExecutor(
                 timeoutMillis = 900_000L,
                 maxOutputBytes = 256 * 1024,
                 maxOutputLines = 4_000,
-                environment = procEnv
+                environment = procEnv,
+                removeEnvironmentKeys = SecretEnvironment.keys()
             )
             val output = listOf(bounded.stdout, bounded.stderr)
                 .filter { it.isNotBlank() }
@@ -251,7 +253,7 @@ class DagNodeShellExecutor(
                 bounded.launchError != null -> "launch failed: ${redactionFilter.redact(bounded.launchError)}"
                 bounded.timedOut -> "timed out"
                 bounded.outputTruncated -> "output exceeded bounds"
-                else -> output.take(200)
+                else -> output.takeLast(200)
             }
             val message = if (success) successMessage ?: output.take(200) else failureMessage ?: failureDetail
             finisher.complete(
@@ -261,7 +263,7 @@ class DagNodeShellExecutor(
                     success = success,
                     message = message,
                     finalState = state,
-                    result = output.take(2000).ifBlank { message },
+                    result = telling(output, success, 2_000).ifBlank { message },
                     failureReason = if (success) null else failureReason(
                         exitCode ?: -1,
                         redactionFilter.redact(failureDetail).take(MAX_FAILURE_DETAIL)
@@ -274,12 +276,15 @@ class DagNodeShellExecutor(
                 state = state,
                 ok = success,
                 message = message,
-                result = output.take(4000).ifBlank { message }
+                result = telling(output, success, 4_000).ifBlank { message }
             )
         } catch (e: Exception) {
             finisher.fail(running, original, e.message ?: crashMessage)
         }
     }
+
+    /** A tool names its error at the end of what it prints, and a repair needs exactly that part. */
+    private fun telling(output: String, success: Boolean, room: Int): String = if (success) output.take(room) else output.takeLast(room)
 
     /**
      * The first path that would land in ATROPOS's own source, or null. A directory the caller has

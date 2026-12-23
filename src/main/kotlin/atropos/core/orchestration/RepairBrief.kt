@@ -89,7 +89,7 @@ class RepairBrief private constructor(val text: String, val whole: Set<String>) 
             |--- FILE: path ---
             |its contents
             |--- END FILE ---
-            |- Do not change a test. If a test demands something that was not asked for, answer only with this line:
+            |- Do not change a test. If a test demands something that was not asked for, or is not valid code itself, answer only with this line:
             |TEST WRONG | path of the test | what it demands and what was asked instead
             |""".trimMargin()
     }

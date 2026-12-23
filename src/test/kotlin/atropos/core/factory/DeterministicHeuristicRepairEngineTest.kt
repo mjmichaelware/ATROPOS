@@ -3,10 +3,10 @@ package atropos.core.factory
 
 import atropos.core.dag.DagNode
 import atropos.core.dag.DagNodeAction
+import atropos.core.policy.BoundedProcessRunner
 import atropos.core.verification.charter.Charter
 import java.nio.file.Files
-import kotlin.io.path.createDirectories
-import kotlin.io.path.createTempDirectory
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,144 +21,74 @@ import kotlin.test.assertTrue
     reviewBy = "2027-06-23"
 )
 class DeterministicHeuristicRepairEngineTest {
+    private val project: Path = Files.createTempDirectory("rule-repair-")
+
+    /** Runs the step's Python in the copy it is given. */
+    private val engine = DeterministicHeuristicRepairEngine { step, copy ->
+        val run = BoundedProcessRunner().run(listOf("python3", "-c", step.actionPayload.orEmpty()), copy, 30_000L, 64 * 1024, 400)
+        run.exitCode == 0
+    }
+
+    private fun write(path: String, text: String) {
+        val file = project.resolve(path)
+        Files.createDirectories(file.parent)
+        Files.writeString(file, text)
+    }
+
+    private fun read(path: String): String = Files.readString(project.resolve(path))
+
+    private fun repair(check: String, log: String): HeuristicRepairOutcome =
+        engine.attemptDeterministicRepair(project, DagNode(id = "verify", label = "verify", action = DagNodeAction.RUN_COMMAND, actionPayload = check), log)
 
     @Test
-    fun repairs_missing_init_py_in_subdirectories() {
-        val tempDir = createTempDirectory("heuristic-init-test")
-        try {
-            val subpkg = tempDir.resolve("pkg")
-            Files.createDirectories(subpkg)
-            val modulePy = subpkg.resolve("module.py")
-            Files.writeString(modulePy, "def hello(): return 'world'\n")
-
-            val failedNode = DagNode(
-                id = "node-verify-suite",
-                dagId = "dag-test",
-                label = "Verify test suite",
-                action = DagNodeAction.RUN_COMMAND,
-                actionPayload = "python3 -c 'import pkg.module; assert pkg.module.hello() == \"world\"'"
-            )
-
-            val outcome = DeterministicHeuristicRepairEngine.attemptDeterministicRepair(
-                targetDir = tempDir,
-                failedNode = failedNode,
-                errorLog = "ModuleNotFoundError: No module named 'pkg'"
-            )
-
-            assertTrue(outcome.repaired)
-            assertEquals("RULE_MISSING_INIT_PY", outcome.ruleApplied)
-            assertTrue(Files.exists(subpkg.resolve("__init__.py")))
-        } finally {
-            tempDir.toFile().deleteRecursively()
-        }
+    fun `a package without its marker gets one`() {
+        write("pkg/module.py", "def hello(): return 'world'\n")
+        val outcome = repair("import pkg; assert pkg.__file__", "AssertionError")
+        assertEquals("RULE_MISSING_INIT_PY", outcome.ruleApplied)
+        assertEquals(listOf("pkg/__init__.py"), outcome.patchedFiles)
+        assertTrue(Files.exists(project.resolve("pkg/__init__.py")))
     }
 
     @Test
-    fun repairs_missing_standard_library_import_on_name_error() {
-        val tempDir = createTempDirectory("heuristic-import-test")
-        try {
-            val scriptPy = tempDir.resolve("script.py")
-            val code = """
-                def get_cwd():
-                    return os.getcwd()
-            """.trimIndent()
-            Files.writeString(scriptPy, code)
-
-            val failedNode = DagNode(
-                id = "node-verify-suite",
-                dagId = "dag-test",
-                label = "Verify test suite",
-                action = DagNodeAction.RUN_COMMAND,
-                actionPayload = "python3 -c 'import script; script.get_cwd()'"
-            )
-
-            val trace = """
-                Traceback (most recent call last):
-                  File "script.py", line 2, in get_cwd
-                    return os.getcwd()
-                NameError: name 'os' is not defined
-            """.trimIndent()
-
-            val outcome = DeterministicHeuristicRepairEngine.attemptDeterministicRepair(
-                targetDir = tempDir,
-                failedNode = failedNode,
-                errorLog = trace
-            )
-
-            assertTrue(outcome.repaired)
-            assertTrue(outcome.ruleApplied!!.contains("RULE_MISSING_STDLIB_IMPORT"))
-            val content = Files.readString(scriptPy)
-            assertTrue(content.contains("import os"))
-        } finally {
-            tempDir.toFile().deleteRecursively()
-        }
+    fun `a missing import goes into the file the error names`() {
+        write("other.py", "x = 1\n")
+        write("script.py", "# what this is\nfrom __future__ import annotations\n\ndef here():\n    return os.getcwd()\n")
+        val log = "Traceback (most recent call last):\n  File \"/copy/script.py\", line 5, in here\nNameError: name 'os' is not defined"
+        val outcome = repair("import script; script.here()", log)
+        assertEquals("RULE_MISSING_STDLIB_IMPORT", outcome.ruleApplied)
+        assertEquals("# what this is\nfrom __future__ import annotations\nimport os\n\ndef here():\n    return os.getcwd()\n", read("script.py"))
+        assertEquals("x = 1\n", read("other.py"))
     }
 
     @Test
-    fun repairs_line_continuation_syntax_error() {
-        val tempDir = createTempDirectory("heuristic-linecont-test")
-        try {
-            val scriptPy = tempDir.resolve("calc.py")
-            // Code with escaped quotes that cause Python SyntaxError
-            val code = "def greet():\n    return \\\"hello world\\\"\n"
-            Files.writeString(scriptPy, code)
-
-            val failedNode = DagNode(
-                id = "node-verify-suite",
-                dagId = "dag-test",
-                label = "Verify test suite",
-                action = DagNodeAction.RUN_COMMAND,
-                actionPayload = "python3 -c 'import calc; assert calc.greet() == \"hello world\"'"
-            )
-
-            val trace = "SyntaxError: unexpected character after line continuation character"
-
-            val outcome = DeterministicHeuristicRepairEngine.attemptDeterministicRepair(
-                targetDir = tempDir,
-                failedNode = failedNode,
-                errorLog = trace
-            )
-
-            assertTrue(outcome.repaired)
-            assertEquals("RULE_SYNTAX_ERROR_LINE_CONTINUATION", outcome.ruleApplied)
-            val content = Files.readString(scriptPy)
-            assertEquals("def greet():\n    return \"hello world\"\n", content)
-        } finally {
-            tempDir.toFile().deleteRecursively()
-        }
+    fun `quotes that were escaped once too often are read as quotes`() {
+        write("calc.py", "def greet():\n    \\\"\\\"\\\"Greets.\\\"\\\"\\\"\n    return \\\"hello\\\"\n")
+        assertEquals("RULE_SYNTAX", repair("import calc; assert calc.greet() == 'hello'", "verification failed").ruleApplied)
+        assertEquals("def greet():\n    \"\"\"Greets.\"\"\"\n    return \"hello\"\n", read("calc.py"))
     }
 
     @Test
-    fun repairs_syntax_error_inside_isolated_staging_worktree() {
-        val tempDir = createTempDirectory("heuristic-staging-worktree-test")
-        try {
-            val stagingDir = tempDir.resolve(".atropos/staging/node-verify-1").createDirectories()
-            val scriptPy = stagingDir.resolve("math_util.py")
-            val code = "def add(a, b):\n    \\\"\\\"\\\"Add two numbers.\\\"\\\"\\\"\n    return a + b\n"
-            Files.writeString(scriptPy, code)
+    fun `a forgotten colon is put in`() {
+        write("calc.py", "def twice(n)\n    return n * 2\n")
+        assertEquals("RULE_SYNTAX", repair("import calc; assert calc.twice(2) == 4", "SyntaxError: expected ':'").ruleApplied)
+        assertEquals("def twice(n):\n    return n * 2\n", read("calc.py"))
+    }
 
-            val failedNode = DagNode(
-                id = "node-verify-1",
-                dagId = "dag-test",
-                label = "Verify test suite",
-                action = DagNodeAction.RUN_COMMAND,
-                actionPayload = "python3 -c 'import math_util; assert math_util.add(2, 3) == 5'"
-            )
+    @Test
+    fun `what does not pass the check leaves the project as it was`() {
+        val wrong = "def twice(n)\n    return n * 3\n"
+        write("pkg/calc.py", wrong)
+        val outcome = repair("import pkg.calc; assert pkg.calc.twice(2) == 4", "SyntaxError: expected ':'")
+        assertFalse(outcome.repaired)
+        assertEquals(wrong, read("pkg/calc.py"))
+        assertEquals(listOf("pkg/calc.py"), GeneratedTree.all(project))
+    }
 
-            // Test with brief errorLog (does not even contain the full traceback)
-            val outcome = DeterministicHeuristicRepairEngine.attemptDeterministicRepair(
-                targetDir = tempDir,
-                failedNode = failedNode,
-                errorLog = "verification failed"
-            )
-
-            assertTrue(outcome.repaired)
-            assertEquals("RULE_SYNTAX_ERROR_LINE_CONTINUATION", outcome.ruleApplied)
-            val content = Files.readString(scriptPy)
-            assertFalse(content.contains("\\\""))
-            assertTrue(content.contains("\"\"\"Add two numbers.\"\"\""))
-        } finally {
-            tempDir.toFile().deleteRecursively()
-        }
+    @Test
+    fun `a test is not touched`() {
+        val test = "def test_twice()\n    assert True\n"
+        write("tests/test_calc.py", test)
+        assertFalse(repair("import tests.test_calc", "SyntaxError: expected ':'").repaired)
+        assertEquals(test, read("tests/test_calc.py"))
     }
 }

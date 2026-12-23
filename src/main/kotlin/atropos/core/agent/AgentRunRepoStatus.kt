@@ -1,6 +1,7 @@
 package atropos.core.agent
 
 import atropos.core.policy.BoundedProcessRunner
+import atropos.core.policy.SecretEnvironment
 import java.nio.file.Path
 
 data class AgentRepoStatusResult(
@@ -74,7 +75,7 @@ class AgentRunRepoStatus(
         timeoutMillis = STATUS_TIMEOUT_MILLIS,
         maxOutputBytes = MAX_OUTPUT_CHARS,
         maxOutputLines = MAX_OUTPUT_LINES,
-        removeEnvironmentKeys = sensitiveEnvironmentKeys()
+        removeEnvironmentKeys = SecretEnvironment.keys()
     )
 
     private fun parsePorcelainPath(line: String): String? {
@@ -105,10 +106,4 @@ class AgentRunRepoStatus(
         const val MAX_MESSAGE_CHARS = 240
         const val STATUS_TIMEOUT_MILLIS = 60_000L
     }
-
-    private fun sensitiveEnvironmentKeys(): Set<String> = System.getenv().keys.filter { key ->
-        val name = key.uppercase()
-        name.contains("TOKEN") || name.contains("SECRET") || name.contains("PASSWORD") ||
-            name.endsWith("_KEY") || name.contains("CREDENTIAL")
-    }.toSet()
 }

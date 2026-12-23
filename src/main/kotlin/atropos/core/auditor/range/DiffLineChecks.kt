@@ -25,7 +25,7 @@ object PlaceholderCheck : RangeCheck {
     override val gateModule = "placeholders"
     private const val SELF = "scripts/ci/anti_fake/"
     private val PLACEHOLDER = Regex(
-        """\bTODO\(\)|\bNotImplementedError\b|\bNotImplementedException\b|\bunimplemented!\(|\btodo!\(""" +
+        """\bTODO\((?:\)|")|\bNotImplementedError\b|\bNotImplementedException\b|\bunimplemented!\(|\btodo!\(""" +
             """|UnsupportedOperationException\(\s*"(?i:not (yet )?implemented)""" +
             """|\breturn\s+(?i:true|false|null|none|0)\s*;?\s*(//|#)\s*(?i:stub|todo|placeholder|fake)"""
     )

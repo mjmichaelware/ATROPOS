@@ -77,6 +77,7 @@ class FactoryRepairRouter(
     ),
     private val dopamineTracker: ProviderDopamineRewardTracker = ProviderDopamineRewardTracker.SHARED
 ) {
+    private val heuristics = DeterministicHeuristicRepairEngine.forProject(repoRoot, dagStore)
     private val dialogue = RepairDialogue(ProviderWaveModel(cascadeRouter))
 
     fun repair(
@@ -104,7 +105,7 @@ class FactoryRepairRouter(
         }
 
         // Step 3: Zero-LLM Deterministic Heuristic Repair Gate
-        val heuristic = DeterministicHeuristicRepairEngine.attemptDeterministicRepair(targetDir, failedNode, errorLog)
+        val heuristic = heuristics.attemptDeterministicRepair(targetDir, failedNode, errorLog)
         if (heuristic.repaired) {
             Thinking.step("repair", "Deterministic heuristic repair succeeded locally via ${heuristic.ruleApplied}; 0 LLM tokens spent")
             dagStore.writeNode(repairNode.copy(
