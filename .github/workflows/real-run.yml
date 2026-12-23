@@ -2,7 +2,8 @@
 # folder, and asked to build something. The model is a small free one on the runner itself, so no
 # key and no account is involved. Everything asked here is made up; the log is public.
 #
-# Minutes, not seconds, so it runs only when this check itself changes or when somebody asks.
+# Minutes, not seconds, so it runs only when the part that plans and writes programs changes, when
+# this check itself changes, or when somebody asks.
 name: real run
 
 on:
@@ -10,6 +11,8 @@ on:
     paths:
       - .github/workflows/real-run.yml
       - scripts/ci/real_run/**
+      - src/main/kotlin/atropos/core/orchestration/**
+      - src/main/kotlin/atropos/core/factory/**
   workflow_dispatch:
 
 permissions:

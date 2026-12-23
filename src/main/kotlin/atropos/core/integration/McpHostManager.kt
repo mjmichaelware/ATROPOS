@@ -400,7 +400,7 @@ class McpHostManager(
         private val HEADER_NAME = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
         private val FORBIDDEN_HEADERS = setOf("host", "content-length", "transfer-encoding")
 
-        fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
+        private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 }
