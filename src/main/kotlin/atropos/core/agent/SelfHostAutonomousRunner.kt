@@ -100,8 +100,7 @@ class SelfHostAutonomousRunner(
                 (if (nodeCount == 1) "node" else "nodes")
         )
 
-        // Batch planning: plan all batches upfront for breadth.
-        // This gives the self-host chain visibility into the full execution plan.
+        // What can start right away. The rest is planned as the steps it waits for finish.
         val dag = started.goal?.dag ?: run {
             steps += "no DAG attached to started goal"
             return stopped(started.copy(message = "no DAG"), null, null, steps)
@@ -118,21 +117,17 @@ class SelfHostAutonomousRunner(
         var advances = 0
         var automaticRecoveries = 0
         val recoveryBudget = 2
-        var currentBatchIndex = 0
-        var currentBatchNodes = allBatches.getOrNull(currentBatchIndex) ?: emptyList()
-        var currentNodeIndex = 0
-        while (advances < budget.coerceAtLeast(1) && currentBatchIndex < allBatches.size) {
-            // If we've exhausted the current batch, move to the next batch
-            if (currentNodeIndex >= currentBatchNodes.size) {
-                currentBatchIndex++
-                currentBatchNodes = allBatches.getOrNull(currentBatchIndex) ?: emptyList()
-                currentNodeIndex = 0
-                if (currentBatchNodes.isEmpty()) continue
-                steps.outline("starting batch ${currentBatchIndex + 1} of $totalBatches: ${currentBatchNodes.joinToString(", ")}")
+        val planned = ArrayDeque(allBatches.flatten())
+        while (advances < budget.coerceAtLeast(1)) {
+            if (planned.isEmpty()) {
+                // Finishing a step is what makes the next ones ready, so they are only known now.
+                val next = service.resolveStatusGoal(goalId).goal?.dag?.let(::planAllBatches).orEmpty().flatten()
+                if (next.isEmpty()) break
+                planned.addAll(next)
+                steps.outline("now ready: ${next.joinToString(", ")}")
             }
 
-            val nodeId = currentBatchNodes[currentNodeIndex]
-            currentNodeIndex++
+            val nodeId = planned.removeFirst()
             advances += 1
             // The one line that tells a watching operator the run is alive and
             // where it is. Without it, a long advance is indistinguishable from

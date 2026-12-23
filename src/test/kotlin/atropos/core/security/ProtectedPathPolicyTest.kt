@@ -118,7 +118,8 @@ class ProtectedPathPolicyTest {
             "my-project/git-link/hooks/pre-commit", "my-project/way-out/New.txt", "my-project/nowhere",
             "my-project/new/../../.git/hooks/pre-commit", "my-project/%2e%2e/New.txt", ".git/hooks/pre-commit"
         )
-        for (path in refused) assertTrue(policy.checkPath(path).isProtected, path)
+        val holdsProtected = listOf("", ".", "src", "src/main/kotlin/atropos", ".git", ".atropos", "my-project/git-link")
+        for (path in refused + holdsProtected) assertTrue(policy.checkPath(path).isProtected, path)
     }
 
     @Test

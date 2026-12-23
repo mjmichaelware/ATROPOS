@@ -31,7 +31,7 @@ class NeuralMemoryDopamineSyncTest {
             patchSha256 = "dummy-sha256",
             finalReward = 0.0, // Failed run
             steps = listOf(
-                TrajectoryStep(1, 1500, "Inspected wcs.py with ghp_testkey1234567890123456789012345678", 0, 0.0)
+                TrajectoryStep(1, 1500, "Inspected wcs.py with ghp_" + "a1B2".repeat(9), 0, 0.0)
             )
         )
 

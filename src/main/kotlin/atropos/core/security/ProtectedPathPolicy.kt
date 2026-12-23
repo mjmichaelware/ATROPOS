@@ -107,6 +107,12 @@ class ProtectedPathPolicy(
             return ProtectedPathResult.Protected("path could not be normalized or escapes repo root")
         }
 
+        // Changing a folder changes everything in it
+        val held = (atroposSourceRoots + protectedDirectories).firstOrNull { normalized.isEmpty() || it.startsWith("$normalized/") }
+        if (held != null && !authorization.allows(normalized)) {
+            return ProtectedPathResult.Protected("folder that holds a protected directory: $held")
+        }
+
         // Check if it's an ATROPOS source file
         if (atroposSourceRoots.any { normalized.startsWith(it) }) {
             return if (authorization.allows(normalized)) {
