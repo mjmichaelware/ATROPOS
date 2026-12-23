@@ -61,6 +61,7 @@ class ProviderChatDispatcher(
                 prompt = immutablePrompt.text,
                 context = "",
                 allowPaidProvider = isUnlocked || (isExplicitPaid && isUnlocked),
+                askRequestedFirst = currentProviderName.lowercase() != "auto",
                 beforeAttempt = { candidate ->
                     atropos.core.provider.ActiveProvider.set(candidate)
                     uiEngine.setProvider(candidate)

@@ -67,10 +67,15 @@ class ProviderCascadeRouter(
         onFailure: (ProviderError) -> Unit = {},
         contextEnvelope: ContextEnvelope? = null,
         acceptResponse: (String) -> Boolean = { it.isNotBlank() },
-        allowPaidProvider: Boolean = paidGate.status().active != null
+        allowPaidProvider: Boolean = paidGate.status().active != null,
+        /** The owner chose [requestedProvider], so the ranking only decides who comes after it. */
+        askRequestedFirst: Boolean = false
     ): ProviderCascadeResult {
         val payloadTokens = ProviderContextWindow.estimateTokens("$prompt\n$context")
-        val order = providerOrder(requestedProvider, providerOrderOverride, allowPaidProvider, payloadTokens)
+        val ranked = providerOrder(requestedProvider, providerOrderOverride, allowPaidProvider, payloadTokens)
+        val chosen = requestedProvider.lowercase()
+            .takeIf { askRequestedFirst && it in ranked && (allowPaidProvider || getDescriptor(it)?.isPaid() != true) }
+        val order = if (chosen == null) ranked else listOf(chosen) + (ranked - chosen)
         val candidates = ArrayDeque(order)
         val errors = mutableListOf<ProviderError>()
         val blocked = mutableSetOf<String>()

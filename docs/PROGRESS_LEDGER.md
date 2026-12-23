@@ -878,3 +878,43 @@ After every coherent batch:
 - Known and not fixed here: every request is still planned as one program file, one test file and one check, so a large document is not yet broken into its atoms; the same model writes the program and its tests; no independent audit runs, and the manifest says so; the hierarchy lease of a run is never completed; the unreachable pre-made app files are still in the repository until the owner agrees to delete them.
 - New overall estimate: unchanged.
 - Fingerprints: f0343a23, c3ec49bb, and the commit that carries this row.
+
+### 2026-12-23T16:28:00Z · Agent: Claude Code · Batch: SD7-T1-003, SD12-AF-02 a request is planned into files
+- Paths touched: new core/orchestration/{RequestPassages,WaveFilePlan,WaveFilePlanCheck,WaveFilePlanner}.kt; core/orchestration/{WaveNodeSynthesizer,WaveFileBrief}.kt; WaveFilePlannerTest. +471/−11 L.
+- Atoms / phases affected: SD7-T1-003, SD12-AF-02; Phase 19.
+- Predicate moved: a request is split into numbered passages, and a plan is accepted only when every passage is answered by a file or set aside with a reason. Before, every request became one program file and one test file.
+- % delta: unchanged.
+- Why the delta is justified: charter first; all six workflows passed on 73506af5. The planner is a model behind a slot; a script checks its plan and sends it back up to three times.
+- Known and not fixed here: no plan by a real model has been made yet.
+- New overall estimate: unchanged.
+- Fingerprints: 321cdc86, 6cb77f2d, 73506af5.
+
+### 2026-12-23T16:28:01Z · Agent: Claude Code · Batch: SD12-AF-02 mentioned documents, answers and languages
+- Paths touched: new cli/MentionedDocuments.kt; cli/{CommandRouter,CommandSecondaryDispatcher,FactoryCommandHandler}.kt; core/ingest/AtMentionScanner.kt; core/nl/NlEntryPipeline.kt; core/factory/{FactoryClarificationRequest,AppFactoryRouter,FactoryLineageFactory,FactoryConfidence,ProjectLanguage}.kt; tests. +365/−96 L.
+- Atoms / phases affected: SD12-AF-02; Phase 11, Phase 19.
+- Predicate moved: a document named with @ reaches a command whole; the answers to the factory's questions are used; a resumed run ends in a commit; a language is recognised as a whole word, not inside another word.
+- % delta: unchanged.
+- Why the delta is justified: charters first; on a49ff594 one of 269 changed tests failed, followed up in the next batches.
+- Known and not fixed here: questions that are not builds are still cut at 200,000 characters; a language without a layout silently becomes Kotlin.
+- New overall estimate: unchanged.
+- Fingerprints: 5448b4f5, 395dc636, a49ff594.
+
+### 2026-12-23T16:28:02Z · Agent: Claude Code · Batch: SD12-AF-02, SD12-RP-06 repairs by exact edits, with a referee for tests
+- Paths touched: new core/orchestration/{RepairBrief,RepairAnswer,RepairDialogue,TestReferee}.kt; core/factory/{FactoryRepairRouter,FactoryDelivery}.kt; core/provider/AdversarialResponseNormalizer.kt; cli/{CommandRouter,ProviderChatDispatcher}.kt; tests. +515/−329 L.
+- Atoms / phases affected: SD12-AF-02, SD12-RP-06; Phase 11, Phase 19.
+- Predicate moved: a repair names the exact text it replaces, so what it does not name stays. A repair cannot change a test: it can only dispute one, and a judge who does not see the program decides from the request. Every ruling is kept with the project.
+- % delta: unchanged.
+- Why the delta is justified: charters first; on 778b4feb three of 320 changed tests failed and were fixed in the next batch, every other workflow passed.
+- Known and not fixed here: author, repairer and judge may still be the same model.
+- New overall estimate: unchanged.
+- Fingerprints: cda00a9b, 35ae19bf, e589d413, 778b4feb.
+
+### 2026-12-23T16:28:03Z · Agent: Claude Code · Batch: SD12-AF-08, SD12-AF-02 keys, proven repairs, sentences and session windows
+- Paths touched: new core/policy/SecretEnvironment.kt, cli/input/CommandWords.kt, cli/ui/SessionFacts.kt; core/factory/{DeterministicHeuristicRepairEngine,FactoryRepairRouter,AppVerificationHelper,RepoScaffold}.kt; core/dag/DagNodeShellExecutor.kt; core/agent/*; core/orchestration/WaveFileAuthor.kt; core/provider/ProviderCascadeRouter.kt; cli/ProviderChatDispatcher.kt; core/verification/AstStubHollowScanner.kt; core/auditor/range/DiffLineChecks.kt; scripts/ci/anti_fake/placeholders.py; cli/ui/{QuestionMarkModalRenderer,CostPeekModalRenderer,CliModalStateMachine}.kt; tests for each.
+- Atoms / phases affected: SD12-AF-02, SD12-AF-08; Phase 4, Phase 11, Phase 19, HOE CLI.
+- Predicate moved: a program a model wrote no longer finds the owner's keys in its environment; a repair by rule is tried on a copy and kept only when the project's check passes there; a sentence is no longer taken for the command its first word resembles; the help and cost windows show the session's own values or say "not measured"; enter runs the marked command; a provider chosen with /use is asked first; a repaired Python file of the same length is no longer judged by its old cached form.
+- % delta: unchanged.
+- Why the delta is justified: charters first. On 073ce94e one of 311 changed tests failed; the cause, Python's cache, was reproduced in five of five tries and is removed here.
+- Known and not fixed here: a generated program can still read files in the home folder. Shortcuts the design asks for and nothing listens for are now marked as not built.
+- New overall estimate: unchanged.
+- Fingerprints: dee66916, 073ce94e, and the commits that follow it.
