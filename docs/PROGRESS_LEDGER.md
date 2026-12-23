@@ -819,3 +819,32 @@ After every coherent batch:
 - Known and not fixed here: atom extraction still over-counts (SD12 yields 361 atoms for 36 charters).
 - New overall estimate: unchanged.
 - Fingerprints: 89b3c88c (check), this commit (fix).
+
+### 2026-12-23T08:12:00Z · Agent: Claude Code · Batch: SD12-AF-02 checks that really check (1 of 3; row written 09:12Z)
+- Paths touched: 33 files, +906/−395 L. core/verification/{Z3SolverBridge,ConcolicPathInversion,CompletionGateChecks,GovernedCompileGate}.kt; core/neurosymbolic/{SmtEquivalenceProver,TlaAlloyGenerator,TlaAlloyStateMachineChecker,TlcModelCheckerHarness,HeapResidualEvaluator}.kt; core/orchestration/WaveNodeSynthesizer.kt (renamed from a second ContractLatticeSynthesizer); core/verifier/Z3SolverBridge.kt deleted (duplicate); core/policy/VerificationActionProposals.kt; dloi/LakehouseIndexIntegrity.kt; tests for each.
+- Atoms / phases affected: SD12-AF-02, SD12-RP-06, SD12-TT-07; Phase 8 (verifier) and Phase 6 (DLOI) behaviour.
+- Predicate moved: a missing solver, model checker or compiler is reported as "nothing ran" instead of a pass; build and test commands for other languages can fail; a changed lakehouse document is reported instead of being re-indexed first; the build lock accepts the versions ATROPOS really uses.
+- % delta: unchanged. These phases were counted as 100% while the checks were not real, so this makes the count truer, not higher.
+- Why the delta is justified: each change has a charter committed before its test, and the tests ran in run 51290973945.
+- New overall estimate: unchanged.
+- Fingerprints: 5b0bcfd3, 166d03cf, be6286e1, 65acaf40, 37e146d8.
+
+### 2026-12-23T08:34:00Z · Agent: Claude Code · Batch: SD12-AF-02 steps, certificates and benchmarks (2 of 3; row written 09:12Z)
+- Paths touched: 54 files, +2195/−1009 L. core/dag/{DagNodeStepRunner,DagNodeFinisher,DagStepTerritory,DagNodeShellExecutor,DagWorktreeCommandRunner,DagExecutionService}.kt; core/planning/StepEvidenceLog.kt; core/verification/{CompletionGateEvidence,VerifiedCompletionGate}.kt; core/worktree/WorktreeCarryOver.kt; core/certificate/*; core/artifact/{SafeJarSwapGate,JarSwapReceipt}.kt; core/benchmark/*; core/provider/CrossProviderCritiqueEngine.kt; core/doctor/{CallerCompletenessGate,KotlinCodeWords}.kt; tests for each.
+- Atoms / phases affected: SD12-AF-02, SD12-AF-03, SD12-RP-06; Phase 11.
+- Predicate moved: command, test, verify and gate steps run again (since d4a43ada, 2026-10-15, they wrote a script file and reported success); a step's evidence is its own last record plus file hashes, no longer any folder that exists; a release certificate needs a proof for every claim and the checked-out commit; benchmark scores come from what ran.
+- % delta: unchanged.
+- Why the delta is justified: charters first, tests in run 51290973945.
+- Known and not fixed here: writing a patch, reading an issue and reviewing need a model. Those are empty slots that stop the work until one is connected.
+- New overall estimate: unchanged.
+- Fingerprints: cb3a91b0, 2d75d4a6, 4a265154, 55ef4fb0.
+
+### 2026-12-23T09:03:00Z · Agent: Claude Code · Batch: SD12-AF-02 harvest, deployments, keys and merging (3 of 3; row written 09:12Z)
+- Paths touched: core/ops/{DeployableFiles,DeploymentHttp,DeploymentWatch,NetlifyDeploymentDriver,VercelDeploymentDriver,CloudDeploySanitizer}.kt; core/factory/{OciImageWriter,TarWriter,LocalDistPackager,AppDeploymentService}.kt; core/security/{ProtectedPathPolicy,IssuedKeyFormats}.kt; datacenter/{harvester,shipper,storage,auditor,director,managers}/*; core/worktree/{BoundedGitWorktreeCommandRunner,IsolatedWorktreeService,WorktreePatchPaths}.kt; core/orchestration/AutonomousDeploymentSeam.kt; scripts/ci/anti_fake/embedded_keys.py; tests for each.
+- Atoms / phases affected: SD12-AF-02, SD12-RP-06, SD12-HV-04, SD12-HV-05; Phases 4, 11, 13, 19.
+- Predicate moved: steps can write new files (the path guard refused every file that did not exist yet); changes made in an isolated copy can be merged back (the patch lost its last line break, so git refused all of them); renamed and unusually named files are checked against the territory; a deployment uploads files, asks the live address and is recorded only afterwards; harvest results are no longer invented and are sent once; the dataset history is never replaced when it cannot be read; the gate refuses any issued key in the source.
+- % delta: unchanged.
+- Why the delta is justified: charters first. Run 51293790568 executed 207 tests; the one failure is the self-build proof, followed up in the next batch.
+- Known and not fixed here: the removed database key is still in the public history and must be replaced at the service by the owner. Deployments and database migrations wait for an owner rule on who approves them. Older dataset rows hold invented patches, some of them twice.
+- New overall estimate: unchanged.
+- Fingerprints: ef03f2fc, 4dd6aff1, 2fd6d25d, f02892ba, 18b9ebf8, f3e9b07b.

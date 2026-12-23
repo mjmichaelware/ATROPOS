@@ -234,6 +234,10 @@ class SelfHostInsideOutSandboxProofTest {
         Files.createDirectories(repoRoot.resolve("src/main/kotlin/atropos/core/agent"))
         Files.createDirectories(repoRoot.resolve("src/test/kotlin/atropos/core/agent"))
         Files.writeString(repoRoot.resolve("src/main/kotlin/atropos/Main.kt"), "package atropos\nfun main() {}\n")
+        // The test the self-build writes carries a charter, so the sandbox needs the real class for it.
+        val charter = "src/main/kotlin/atropos/core/verification/charter/Charter.kt"
+        Files.createDirectories(repoRoot.resolve(charter).parent)
+        Files.copy(AtroposRepoRootLocator.resolve().resolve(charter), repoRoot.resolve(charter))
         git(repoRoot, "init")
         git(repoRoot, "config", "user.email", "atropos@example.invalid")
         git(repoRoot, "config", "user.name", "ATROPOS Sandbox Proof")
