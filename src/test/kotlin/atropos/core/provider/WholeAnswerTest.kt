@@ -86,7 +86,7 @@ class WholeAnswerTest {
 
     @Test
     fun `an answer that never ends is a failure`() {
-        speech = generateSequence { "again" }
+        speech = generateSequence("again") { it }
         val failure = assertIs<UniversalExecutionResult.Failure>(ask())
         assertTrue("before its answer was finished" in failure.message, failure.message)
         assertEquals(UniversalErrorCategory.CONTEXT_EXCEEDED, UniversalErrorParser.parse(failure.message).category)
