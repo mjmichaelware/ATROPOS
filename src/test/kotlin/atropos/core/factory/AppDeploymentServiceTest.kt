@@ -2,6 +2,7 @@
 package atropos.core.factory
 
 import atropos.core.project.RepositoryBinding
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -9,6 +10,14 @@ import kotlin.test.assertTrue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
+@Charter(
+    id = "CH-deployment-record-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a deployment is on record, then it was really shipped, to an address that is allowed for its environment.",
+    hit = "Shipping succeeds and the deployment becomes active with its platform and commit.",
+    miss = "A deployment is recorded although shipping failed, or something is shipped to an address that is refused.",
+    reviewBy = "2027-06-23"
+)
 class AppDeploymentServiceTest {
 
     @Test

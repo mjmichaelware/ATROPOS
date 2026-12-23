@@ -22,6 +22,9 @@ import java.time.Instant
 )
 class AutonomousIssueHarvesterServiceTest {
 
+    /** Tests must never write to the real dataset, whatever keys the machine has. */
+    private val offline = NeurodevelopmentalTelemetryStreamer(supabaseUrl = "", shipper = HuggingFaceShipper(apiKey = ""))
+
     private class FakeIssueSource(
         override val platformName: String = "GitHub",
         private val issues: List<IssueRecord> = emptyList(),
@@ -49,8 +52,7 @@ class AutonomousIssueHarvesterServiceTest {
             sources = listOf(source),
             consentGate = RepositoryConsentGate(),
             triagePipeline = AutonomousIssueTriagePipeline(),
-            streamer = NeurodevelopmentalTelemetryStreamer(),
-            shipper = HuggingFaceShipper(apiKey = "mock-key")
+            streamer = offline
         )
 
         val summary = service.executeHarvesterRun(listOf("mjmichaelware/ATROPOS"))
@@ -82,8 +84,7 @@ class AutonomousIssueHarvesterServiceTest {
         val service = AutonomousIssueHarvesterService(
             sources = listOf(FakeIssueSource(issues = listOf(issue))),
             triagePipeline = AutonomousIssueTriagePipeline(solver, { _, _ -> null }),
-            streamer = NeurodevelopmentalTelemetryStreamer(),
-            shipper = HuggingFaceShipper(apiKey = "mock-key")
+            streamer = offline
         )
 
         val summary = service.executeHarvesterRun(listOf("mjmichaelware/ATROPOS"))
@@ -120,8 +121,7 @@ class AutonomousIssueHarvesterServiceTest {
             sources = listOf(source),
             consentGate = RepositoryConsentGate(),
             triagePipeline = AutonomousIssueTriagePipeline(),
-            streamer = NeurodevelopmentalTelemetryStreamer(),
-            shipper = HuggingFaceShipper(apiKey = "mock-key")
+            streamer = offline
         )
 
         // Reading public issues is open; posting back requires an allowlist entry or opt-in tag
@@ -139,8 +139,7 @@ class AutonomousIssueHarvesterServiceTest {
             sources = listOf(FakeIssueSource()),
             consentGate = RepositoryConsentGate(),
             triagePipeline = AutonomousIssueTriagePipeline(),
-            streamer = NeurodevelopmentalTelemetryStreamer(),
-            shipper = HuggingFaceShipper(apiKey = "mock-key")
+            streamer = offline
         )
 
         val mergedRecord = service.recordMaintainerResolution("pallets/flask", "6146", merged = true)
@@ -156,8 +155,7 @@ class AutonomousIssueHarvesterServiceTest {
             sources = listOf(FakeIssueSource()),
             consentGate = RepositoryConsentGate(),
             triagePipeline = AutonomousIssueTriagePipeline(),
-            streamer = NeurodevelopmentalTelemetryStreamer(),
-            shipper = HuggingFaceShipper(apiKey = "mock-key")
+            streamer = offline
         )
 
         assertFalse(service.isDaemonActive())

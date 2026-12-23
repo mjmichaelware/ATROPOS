@@ -33,6 +33,10 @@ object WorktreePatchPaths {
      * side would let a patch remove a file outside its territory while
      * appearing to touch nothing there.
      *
+     * A pure rename has no `---` line, so its old name is read from `rename from`.
+     * A name git had to quote is kept as git wrote it: no territory holds such a
+     * path, so it is refused instead of going unseen.
+     *
      * `/dev/null` is dropped: it is how a diff spells "this side does not
      * exist" for a create or delete, not a path anyone writes to.
      */
@@ -42,7 +46,9 @@ object WorktreePatchPaths {
                 when {
                     line.startsWith(NEW_SIDE) -> line.removePrefix(NEW_SIDE)
                     line.startsWith(OLD_SIDE) -> line.removePrefix(OLD_SIDE)
-                    line.startsWith(GIT_HEADER) -> line.substringAfter(" b/", missingDelimiterValue = "")
+                    line.startsWith(GIT_HEADER) ->
+                        line.substringAfter(" b/", missingDelimiterValue = line.removePrefix(GIT_HEADER))
+                    line.startsWith(RENAMED_FROM) -> line.removePrefix(RENAMED_FROM)
                     else -> ""
                 }.takeIf { it.isNotBlank() && it != DEV_NULL }
             }
@@ -73,6 +79,7 @@ object WorktreePatchPaths {
     private const val NEW_SIDE = "+++ b/"
     private const val OLD_SIDE = "--- a/"
     private const val GIT_HEADER = "diff --git "
+    private const val RENAMED_FROM = "rename from "
     private const val DEV_NULL = "/dev/null"
     private const val PARENT_SEGMENT = ".."
 }

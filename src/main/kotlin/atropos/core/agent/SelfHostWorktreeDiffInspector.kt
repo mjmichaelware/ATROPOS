@@ -14,7 +14,7 @@ class SelfHostWorktreeDiffInspector(
             worktreeRoot,
             baselineCommit
         )
-        return result.output.takeIf { result.exitCode == 0 && it.isNotBlank() }
+        return result.exactOutput.takeIf { result.exitCode == 0 && it.isNotBlank() }
     }
 
     fun changedPaths(baselineCommit: String?, worktreeRoot: Path, path: Path): List<String> {

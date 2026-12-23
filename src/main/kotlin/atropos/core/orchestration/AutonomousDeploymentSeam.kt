@@ -119,8 +119,15 @@ class AutonomousDeploymentSeam(
         // Prove first: nothing ships while a claim of the certificate has no evidence.
         val release = ZeroEntropyAttestationVerifier()
             .verify(worktreePath, CertificateEvidence.inDirectory(worktreePath.resolve(CertificateEvidence.DIRECTORY)))
+        val proved = release.certificate.rootCommitHash
+        check(proved == gitCommitHash) { "not delivered: the proofs are for $proved, not for $gitCommitHash" }
         val deliveryEngine = AutonomousDeliveryEngine()
-        val deployment = deliveryEngine.deliver(env, domain, gitCommitHash)
+        val deployment = deliveryEngine.deliver(env, domain, gitCommitHash, platform) { ship(platform, domain, worktreePath) }
+        deliveryEngine.emitZeroEntropyProof(deployment, release, worktreePath.resolve(".atropos/proofs"))
+        return deployment
+    }
+
+    private fun ship(platform: TargetPlatform, domain: String, worktreePath: Path) {
         when (platform) {
             TargetPlatform.CONTAINER -> {
                 DeploymentService().produceOciImage(worktreePath, domain)
@@ -140,8 +147,6 @@ class AutonomousDeploymentSeam(
             // Changing a live database cannot be undone, and no owner rule allows it unattended yet.
             TargetPlatform.SUPABASE -> error("not delivered: ATROPOS does not apply database migrations on its own")
         }
-        deliveryEngine.emitZeroEntropyProof(deployment, release, worktreePath.resolve(".atropos/proofs"))
-        return deployment
     }
 
     /** A cloud deployment that did not answer is not delivered, so it earns no certificate. */

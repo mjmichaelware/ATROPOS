@@ -1,12 +1,21 @@
 package atropos.core.worktree
 
 import atropos.core.memory.LocalMemoryStore
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-worktree-merge-01",
+    guards = ["SD12-AF-02"],
+    statement = "If work from an isolated copy is merged, then the project holds exactly that work, and nothing outside the step's territory was touched.",
+    hit = "Edited, new and binary files arrive byte for byte, whatever the person's git settings are.",
+    miss = "A valid change cannot be merged, or a file outside the territory gets in because its name went unseen.",
+    reviewBy = "2027-06-23"
+)
 class IsolatedWorktreeServiceTest {
     @Test
     fun writeFile_refuses_blank_content_before_touching_worktree() {

@@ -277,7 +277,7 @@ class IsolatedWorktreeService(
                 record.worktreePath,
                 record.baselineCommit
             )
-            val diff = diffResult.output
+            val diff = diffResult.exactOutput
             if (diffResult.exitCode != 0) {
                 return WorktreeRollbackResult(
                     false,
@@ -287,6 +287,9 @@ class IsolatedWorktreeService(
 
             if (diff.isBlank()) {
                 return WorktreeRollbackResult(false, "verification refused: worktree produced no source diff")
+            }
+            if (UNREADABLE in diff) {
+                return WorktreeRollbackResult(false, "verification refused: the change holds text that is not UTF-8")
             }
 
             val changed = WorktreePatchPaths.extract(diff)
@@ -409,5 +412,10 @@ class IsolatedWorktreeService(
             body = "worktree=${record.id} job=${record.jobId} path=$path territory=${record.territory.joinToString(",")}",
             tags = listOf("worktree", "territory", "denied", operation)
         )
+    }
+
+    private companion object {
+        /** What a byte becomes when it is not valid UTF-8. Applying such a patch would write other bytes. */
+        const val UNREADABLE = '\uFFFD'
     }
 }

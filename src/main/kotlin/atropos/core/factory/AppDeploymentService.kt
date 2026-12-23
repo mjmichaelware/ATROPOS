@@ -50,12 +50,21 @@ class DeploymentService {
         platform: TargetPlatform = TargetPlatform.LOCAL_DIST
     ): java.nio.file.Path = LocalDistPackager().seal(worktreePath, artifactName, platform)
 
+    /** Records what is already in place, such as a project on this disk registered as a preview. */
+    fun deploy(env: DeploymentEnvironment, domain: String, gitCommitHash: String): Deployment =
+        deliver(env, domain, gitCommitHash) {}
+
     /**
-     * SD7-T4-014: AutonomousDeliveryEngine acceptance asserting live health check.
-     * Acceptance requires HTTP 200 live health-check at target production URL
-     * or bit-verified ELF/APK on disk prior to Zero-Entropy Proof Certificate emission.
+     * SD7-T4-014: runs [ship] for a valid target and records the deployment once it succeeded.
+     * When [ship] throws, nothing was delivered and nothing is recorded.
      */
-    fun deploy(env: DeploymentEnvironment, domain: String, gitCommitHash: String): Deployment {
+    fun deliver(
+        env: DeploymentEnvironment,
+        domain: String,
+        gitCommitHash: String,
+        platform: TargetPlatform = TargetPlatform.LOCAL_DIST,
+        ship: () -> Unit
+    ): Deployment {
         // SD7-R-063: DeploymentEnvironment sealed when matching avoiding silent fall-through
         when (env) {
             DeploymentEnvironment.HOSTING -> {
@@ -77,8 +86,10 @@ class DeploymentService {
             )
         ) { "deployment target is not secure for a UI-stripped environment" }
 
+        ship()
+
         val id = "deploy-${System.nanoTime()}"
-        val d = Deployment(id, env, domain, gitCommitHash, active = true)
+        val d = Deployment(id, env, domain, gitCommitHash, active = true, platform = platform)
         deployments[id] = d
         return d
     }
@@ -126,12 +137,18 @@ class AutonomousDeliveryEngine(
     private val completenessGate: atropos.core.doctor.CallerCompletenessGate =
         atropos.core.doctor.CallerCompletenessGate(atropos.core.AtroposRepoRootLocator.resolve())
 ) {
-    fun deliver(env: DeploymentEnvironment, domain: String, gitCommitHash: String): Deployment {
+    fun deliver(
+        env: DeploymentEnvironment,
+        domain: String,
+        gitCommitHash: String,
+        platform: TargetPlatform,
+        ship: () -> Unit
+    ): Deployment {
         val auditReport = completenessGate.auditTier4()
         if (!auditReport.passed) {
             throw IllegalStateException("Tier-4 completeness audit failed before autonomous delivery: ${auditReport.unwiredClasses}")
         }
-        return service.deploy(env, domain, gitCommitHash)
+        return service.deliver(env, domain, gitCommitHash, platform, ship)
     }
 
     fun emitZeroEntropyProof(

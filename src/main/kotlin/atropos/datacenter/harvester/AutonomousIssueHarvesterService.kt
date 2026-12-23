@@ -3,7 +3,6 @@ package atropos.datacenter.harvester
 import atropos.datacenter.harvester.sources.GitHubIssueSource
 import atropos.datacenter.harvester.sources.GitLabIssueSource
 import atropos.datacenter.harvester.sources.PlatformIssueSource
-import atropos.datacenter.shipper.HuggingFaceShipper
 import atropos.datacenter.storage.NeurodevelopmentalTelemetryStreamer
 import atropos.datacenter.storage.TelemetryStreamBatch
 import org.json.JSONObject
@@ -58,7 +57,6 @@ class AutonomousIssueHarvesterService(
     private val consentGate: RepositoryConsentGate = RepositoryConsentGate(),
     private val triagePipeline: AutonomousIssueTriagePipeline = AutonomousIssueTriagePipeline(),
     private val streamer: NeurodevelopmentalTelemetryStreamer = NeurodevelopmentalTelemetryStreamer.defaultStreamer,
-    private val shipper: HuggingFaceShipper = HuggingFaceShipper(),
     private val handoff: NonDestructiveHandoffService = NonDestructiveHandoffService()
 ) {
     private val pollingDaemon = UnifiedPollingDaemon(sources, HarvestReadPolicy())
@@ -173,11 +171,6 @@ class AutonomousIssueHarvesterService(
         } else {
             null
         }
-        val shipperSuccess = if (telemetryRecords.isNotEmpty()) {
-            shipper.streamBatch(telemetryRecords)
-        } else {
-            false
-        }
 
         return HarvesterRunSummary(
             batchId = batchId,
@@ -186,7 +179,7 @@ class AutonomousIssueHarvesterService(
             triagedItemsCount = itemSummaries.count { it.triageSuccess },
             quotaRemaining = quota?.remaining,
             isThrottled = quota?.isThrottled ?: false,
-            huggingFaceSynced = syncReport?.primaryHfSuccess ?: shipperSuccess,
+            huggingFaceSynced = syncReport?.primaryHfSuccess ?: false,
             supabaseSynced = syncReport?.backupSupabaseSuccess ?: false,
             items = itemSummaries
         )

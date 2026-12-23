@@ -31,9 +31,14 @@ enum class GitWorktreeOperation {
     PUSH
 }
 
+/**
+ * @param output what git said, without the line break at the end.
+ * @param exactOutput standard output byte for byte. A patch is only valid with its last line break.
+ */
 data class GitWorktreeCommandResult(
     val exitCode: Int,
-    val output: String
+    val output: String,
+    val exactOutput: String = output
 ) {
     val ok: Boolean get() = exitCode == 0
 
@@ -109,8 +114,10 @@ class BoundedGitWorktreeCommandRunner(
                 "git", "ls-files", "--modified", "--others", "--exclude-standard"
             )
             GitWorktreeOperation.DIFF_CHECK -> listOf("git", "diff", "--check")
+            // Spelled out so that a person's git settings cannot change what a patch looks like.
             GitWorktreeOperation.DIFF_FROM_BASELINE -> listOf(
-                "git", "diff", safeRevision(argument), "--", "."
+                "git", "-c", "core.quotePath=false", "diff", "--binary", "--no-ext-diff", "--no-color",
+                "--src-prefix=a/", "--dst-prefix=b/", safeRevision(argument), "--", "."
             )
             GitWorktreeOperation.WORKTREE_REMOVE -> listOf(
                 "git", "worktree", "remove", "--force", requiredPath(argument)
@@ -207,8 +214,12 @@ class BoundedGitWorktreeCommandRunner(
                 maxOutputLines = 20_000,
                 standardInput = input?.toByteArray(StandardCharsets.UTF_8)
             )
+            if (result.outputTruncated) {
+                // Half an answer looks like a whole one to whoever reads it.
+                return@runCatching GitWorktreeCommandResult(1, "git answered with more than can be read here", "")
+            }
             val output = (result.stdout + result.stderr).trimEnd()
-            GitWorktreeCommandResult(result.exitCode ?: 1, output)
+            GitWorktreeCommandResult(result.exitCode ?: 1, output, result.stdout)
         }.getOrElse { failure ->
             atropos.core.thinking.Thinking.detail(
                 "git_exec_failure",

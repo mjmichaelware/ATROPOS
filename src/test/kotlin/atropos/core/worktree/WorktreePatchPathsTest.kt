@@ -1,11 +1,20 @@
 package atropos.core.worktree
 
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-patch-paths-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a patch touches a file, then that file is on the list that is checked against the territory.",
+    hit = "Both sides of an edit, a rename or a delete are listed, and an unusual name is kept so that it is refused.",
+    miss = "A patch removes or writes a file that the list never named.",
+    reviewBy = "2027-06-23"
+)
 class WorktreePatchPathsTest {
 
     @Test

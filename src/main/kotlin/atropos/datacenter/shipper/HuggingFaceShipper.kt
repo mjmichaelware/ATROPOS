@@ -1,121 +1,105 @@
 package atropos.datacenter.shipper
 
+import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.net.URI
 import java.time.Duration
 import java.util.Base64
 import org.json.JSONObject
 
 /**
- * Streams approved, merit-gated process-supervision records to Hugging Face.
- * Implements exponential backoff (1-30 s), 429 rate limit handling, and Soft-Fail Network Law.
+ * The one sender to Hugging Face. Each batch is committed as its own file and appended to the whole
+ * history in the same commit. Soft-Fail Network Law: a failure is an answer, never an exception.
  */
 class HuggingFaceShipper(
-    private val repoId: String = "mjmichaelware/Atropos-Dopamine",
-    private val apiKey: String = System.getenv("HUGGINGFACE_API_KEY") ?: System.getenv("HF_TOKEN") ?: ""
+    private val repoId: String = System.getenv("ATROPOS_HF_DATASET_REPO") ?: "mjmichaelware/Atropos-Dopamine",
+    private val apiKey: String = System.getenv("HUGGINGFACE_API_KEY")
+        ?: System.getenv("HF_TOKEN") ?: System.getenv("HUGGINGFACE_HUB_TOKEN") ?: "",
+    private val hub: String = "https://huggingface.co",
+    private val firstWaitMillis: Long = 1000
 ) {
-    private val client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10))
-        .build()
+    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
 
     fun streamBatch(records: List<Map<String, Any?>>): Boolean {
         if (records.isEmpty()) return true
-        val resolvedKey = apiKey.ifBlank {
-            System.getenv("HUGGINGFACE_API_KEY") ?: System.getenv("HF_TOKEN") ?: ""
-        }
-        if (resolvedKey.isBlank()) return false
+        val batchId = System.currentTimeMillis()
+        return ship(
+            path = "telemetry/stream_$batchId.jsonl",
+            lines = records.joinToString("\n") { JSONObject(it).toString() },
+            summary = "Atropos Dopamine Telemetry Stream Batch $batchId"
+        )
+    }
 
-        // Enforce Soft-Fail Network Law: Never throw unhandled exception or block caller
+    /** True once Hugging Face has accepted [lines], one JSON record each. Nothing is sent without a key. */
+    fun ship(path: String, lines: String, summary: String): Boolean {
+        if (apiKey.isBlank()) return false
         return try {
-            val endpoint = URI.create("https://huggingface.co/api/datasets/$repoId/commit/main")
-            val batchId = System.currentTimeMillis()
-            val summary = "Atropos Dopamine Telemetry Stream Batch $batchId"
-
-            val headerObj = JSONObject().apply {
-                put("key", "header")
-                put("value", JSONObject().apply { put("summary", summary) })
-            }
-
-            val payloadBuilder = StringBuilder()
-            for (record in records) {
-                payloadBuilder.append(JSONObject(record).toString()).append("\n")
-            }
-            val base64Content = Base64.getEncoder().encodeToString(payloadBuilder.toString().toByteArray(Charsets.UTF_8))
-
-            val fileObj = JSONObject().apply {
-                put("key", "file")
-                put("value", JSONObject().apply {
-                    put("content", base64Content)
-                    put("path", "telemetry/stream_$batchId.jsonl")
-                    put("encoding", "base64")
-                })
-            }
-
-            // Also append batch payload to canonical telemetry.jsonl
-            val currentTelemetry = fetchCurrentFile(resolvedKey, "telemetry/telemetry.jsonl") ?: return false
-            val updatedTelemetry = if (currentTelemetry.isNotBlank()) {
-                currentTelemetry.trimEnd() + "\n" + payloadBuilder.toString().trim() + "\n"
-            } else {
-                payloadBuilder.toString().trim() + "\n"
-            }
-            val base64MainContent = Base64.getEncoder().encodeToString(updatedTelemetry.toByteArray(Charsets.UTF_8))
-            val mainFileObj = JSONObject().apply {
-                put("key", "file")
-                put("value", JSONObject().apply {
-                    put("content", base64MainContent)
-                    put("path", "telemetry/telemetry.jsonl")
-                    put("encoding", "base64")
-                })
-            }
-
-            val ndjsonBody = "${headerObj}\n${fileObj}\n${mainFileObj}\n"
-
-            var attempt = 0
-            var delayMs = 1000L
-            while (attempt < 3) {
-                val req = HttpRequest.newBuilder(endpoint)
-                    .header("Authorization", "Bearer $resolvedKey")
-                    .header("Content-Type", "application/x-ndjson")
-                    .POST(HttpRequest.BodyPublishers.ofString(ndjsonBody))
-                    .build()
-
-                val res = client.send(req, HttpResponse.BodyHandlers.discarding())
-                if (res.statusCode() in 200..299) {
-                    return true
-                }
-                if (res.statusCode() == 429) {
-                    attempt++
-                    Thread.sleep(delayMs)
-                    delayMs = (delayMs * 2).coerceAtMost(30000L)
-                } else {
-                    return false
-                }
-            }
+            val history = currentHistory() ?: return false
+            val updated = listOf(history.trimEnd(), lines.trim()).filter { it.isNotEmpty() }.joinToString("\n", postfix = "\n")
+            val body = listOf(
+                JSONObject().put("key", "header").put("value", JSONObject().put("summary", summary)),
+                file(path, lines.trim() + "\n"),
+                file(HISTORY, updated)
+            ).joinToString("\n", postfix = "\n")
+            commit(body)
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
             false
-        } catch (e: Exception) {
-            // Soft-fail: log to local spool; never stall the engine
+        } catch (_: Exception) {
             false
         }
     }
 
-    /** Empty when the file does not exist yet; null when it could not be read and must not be replaced. */
-    private fun fetchCurrentFile(token: String, path: String): String? {
-        return try {
-            val uri = URI.create("https://huggingface.co/datasets/$repoId/raw/main/$path")
-            val req = HttpRequest.newBuilder(uri)
-                .header("Authorization", "Bearer $token")
-                .GET()
+    private fun commit(body: String): Boolean {
+        var wait = firstWaitMillis
+        repeat(ATTEMPTS) { attempt ->
+            val request = authorized("api/datasets/$repoId/commit/main")
+                .header("Content-Type", "application/x-ndjson")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build()
-            val res = client.send(req, HttpResponse.BodyHandlers.ofString())
-            when (res.statusCode()) {
-                in 200..299 -> res.body()
-                404 -> ""
-                else -> null
-            }
-        } catch (_: Exception) {
-            null
+            val status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()
+            if (status in 200..299) return true
+            if (status != TOO_MANY_REQUESTS || attempt == ATTEMPTS - 1) return false
+            Thread.sleep(wait)
+            wait = (wait * 2).coerceAtMost(MAX_WAIT_MILLIS)
         }
+        return false
+    }
+
+    /** Empty when there is no history yet; null when it could not be read and so must not be replaced. */
+    private fun currentHistory(): String? {
+        val response = client.send(
+            authorized("datasets/$repoId/raw/main/$HISTORY").GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        )
+        return when {
+            response.statusCode() == NOT_FOUND -> ""
+            response.statusCode() !in 200..299 -> null
+            // A large file comes back as a pointer to its content, not as the content.
+            response.body().startsWith("version https://git-lfs") -> null
+            else -> response.body()
+        }
+    }
+
+    private fun authorized(path: String): HttpRequest.Builder =
+        HttpRequest.newBuilder(URI.create("$hub/$path")).timeout(Duration.ofSeconds(60)).header("Authorization", "Bearer $apiKey")
+
+    private fun file(path: String, content: String): JSONObject = JSONObject()
+        .put("key", "file")
+        .put(
+            "value",
+            JSONObject()
+                .put("content", Base64.getEncoder().encodeToString(content.toByteArray(Charsets.UTF_8)))
+                .put("path", path)
+                .put("encoding", "base64")
+        )
+
+    private companion object {
+        const val HISTORY = "telemetry/telemetry.jsonl"
+        const val ATTEMPTS = 3
+        const val MAX_WAIT_MILLIS = 30_000L
+        const val NOT_FOUND = 404
+        const val TOO_MANY_REQUESTS = 429
     }
 }
