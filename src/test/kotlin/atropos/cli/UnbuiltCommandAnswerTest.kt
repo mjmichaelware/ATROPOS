@@ -62,4 +62,15 @@ class UnbuiltCommandAnswerTest {
             assertTrue(errors.toString().contains("built yet"), "$command: $errors")
         }
     }
+
+    @Test
+    fun a_word_that_is_not_in_the_menu_is_still_looked_up_as_a_synonym() {
+        for (command in listOf("/squash", "/dual-model", "/fan-out")) {
+            val before = engine.errorCount
+
+            router.handleInput(command)
+
+            assertEquals(before + 1, engine.errorCount, command)
+        }
+    }
 }

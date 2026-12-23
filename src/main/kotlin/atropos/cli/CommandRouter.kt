@@ -255,7 +255,9 @@ class CommandRouter(
     private fun route(original: String, tokens: List<String>): RouterOutcome {
         if (tokens.isEmpty()) return RouterOutcome.CONTINUE
         val macroResolved = atropos.cli.input.NumberSignMacroEngine().resolveMacro(tokens.first()) ?: tokens.first()
-        val synonymResolved = atropos.cli.taxonomy.CommandSynonymTrie().resolve(macroResolved)
+        // A name the menu offers means itself. Only other words are looked up as synonyms.
+        val offered = atropos.cli.input.CommandCatalog.registry().findCommand(macroResolved) != null
+        val synonymResolved = if (offered) null else atropos.cli.taxonomy.CommandSynonymTrie().resolve(macroResolved)
         val normalizedTokens = if (synonymResolved != null) {
             synonymResolved.split(" ") + tokens.drop(1)
         } else {
