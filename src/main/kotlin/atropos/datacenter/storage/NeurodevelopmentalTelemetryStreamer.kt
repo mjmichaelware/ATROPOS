@@ -8,6 +8,9 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * NeurodevelopmentalTelemetryStreamer
@@ -75,7 +78,7 @@ class NeurodevelopmentalTelemetryStreamer(
         if (supabaseUrl.isBlank() || supabaseKey.isBlank()) return false
         return try {
             val uri = URI("$supabaseUrl/rest/v1/neuro_telemetry")
-            val body = """{"batch_id":"${batch.batchId}","trajectory_id":"${batch.trajectoryId}","merkle_root":"${batch.merkleRoot}","payload":${batch.payloadJson}}"""
+            val body = backupRow(batch).toString()
             val req = HttpRequest.newBuilder(uri)
                 .header("apikey", supabaseKey)
                 .header("Authorization", "Bearer $supabaseKey")
@@ -123,5 +126,15 @@ class NeurodevelopmentalTelemetryStreamer(
 
     companion object {
         val defaultStreamer = NeurodevelopmentalTelemetryStreamer()
+
+        /** A batch holds one record per line. A row holds one JSON value, so several records become a list. */
+        internal fun backupRow(batch: TelemetryStreamBatch): JSONObject {
+            val records = batch.payloadJson.lines().filter { it.isNotBlank() }.map { JSONTokener(it).nextValue() }
+            return JSONObject()
+                .put("batch_id", batch.batchId)
+                .put("trajectory_id", batch.trajectoryId)
+                .put("merkle_root", batch.merkleRoot)
+                .put("payload", records.singleOrNull() ?: JSONArray(records))
+        }
     }
 }

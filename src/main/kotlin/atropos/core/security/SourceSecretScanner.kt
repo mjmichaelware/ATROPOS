@@ -80,6 +80,12 @@ class SourceSecretScanner(
         OPENAI_KEY.findAll(line).forEach {
             findings += finding(path, lineNumber, "api-key", it.value, classify(path, line, it.value))
         }
+        // The rules above need a telling word beside the key; the form of an issued key is enough by itself.
+        if (findings.isEmpty()) {
+            IssuedKeyFormats.find(line)?.let { kind ->
+                findings += SourceSecretFinding(path, lineNumber, "issued-key", "<redacted $kind>", SourceSecretClassification.REAL_SECRET)
+            }
+        }
         return findings
     }
 

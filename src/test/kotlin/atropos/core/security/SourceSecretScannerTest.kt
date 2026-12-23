@@ -1,10 +1,19 @@
 package atropos.core.security
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-source-secrets-01",
+    guards = ["SD12-TT-07"],
+    statement = "If a file about to be accepted holds a real key, then the scan reports its line and never prints the key.",
+    hit = "A key is found by the word beside it or by its issued form alone; placeholders in tests and detector patterns pass.",
+    miss = "A GitHub or cloud key without the word token beside it is committed because no rule knew its form.",
+    reviewBy = "2027-06-23"
+)
 class SourceSecretScannerTest {
     @Test
     fun real_credentials_fail_with_redacted_classified_findings() {
