@@ -1,0 +1,34 @@
+# SpecGraph Foundry's Python code had no workflow at all: a commit on 2026-10-20 damaged
+# 13 of its files (12 stopped parsing) and every other check stayed green. This parses every
+# tracked Python file in the repository and runs the Foundry's own test suite.
+name: foundry tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foundry-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  foundry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: every tracked python file parses
+        run: git ls-files -z '*.py' | xargs -0 python3 -W error::SyntaxWarning -m py_compile
+      - name: install foundry
+        working-directory: apps/specgraph-foundry
+        run: python3 -m pip install -q -e . pytest
+      - name: foundry tests
+        working-directory: apps/specgraph-foundry
+        run: python3 -m pytest -q tests
