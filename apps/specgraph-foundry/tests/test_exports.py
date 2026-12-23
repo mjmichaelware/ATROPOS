@@ -605,7 +605,7 @@ class ExportTest(unittest.TestCase):
                 binding_type="RUNTIME",
                 config={
                     "repository": (
-                        "MichaelAPWare/ATROPOS"
+                        "mjmichaelware/ATROPOS"
                     ),
                     "mode": "local",
                 },

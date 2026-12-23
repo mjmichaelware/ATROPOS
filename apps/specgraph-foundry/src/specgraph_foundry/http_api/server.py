@@ -77,25 +77,6 @@ def parse_allowed_origins() -> set[str]:
     }
 
 
-
-
-# Vercel mints a brand-new per-deployment URL
-# (specgraph-foundry-<hash>-MichaelAPWares-projects.vercel.app) on every
-# deploy, distinct from the stable production alias. An exact-match
-# allowlist would reject every deployment URl except the one alias that
-# was configured, forever, regardless of how many times a client retries
-# or clears cache - the browser is simply on a different origin the
-# server has never been told about. Auth on this API is bearer-token
-# only (no cookies are sent cross-origin), so allowing this project's own
-# deployment subdomains carries the same risk as allowing the alias
-# itself: an attacker would still need to have already obtained a valid
-# token, which this origin check does not grant.
-
-
-
-
-
-
 def serve(
     application: AuthenticatedApi,
     host: str,

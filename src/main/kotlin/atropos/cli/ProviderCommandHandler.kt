@@ -4,6 +4,7 @@ package atropos.cli
 import atropos.cli.ui.AnsiTerminalEngine
 import atropos.cli.ui.StatusProviderDescriptorRenderer
 import atropos.cli.ui.StatusProviderSummaryRenderer
+import atropos.cli.input.BracketedPasteIngestionPipeline
 import atropos.cli.input.TerminalModeManager
 import atropos.core.AtroposConfig
 import atropos.core.provider.ProviderActivationService
@@ -115,7 +116,8 @@ class ProviderCommandHandler(
                         else -> value.append(code.toChar())
                     }
                 }
-                value.toString().toCharArray()
+                // A pasted key arrives between two marks the terminal adds; they are not part of it.
+                BracketedPasteIngestionPipeline.sanitizeInput(value.toString()).toCharArray()
             } finally {
                 System.err.println()
                 terminal.close()

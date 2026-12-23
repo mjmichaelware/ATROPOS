@@ -320,6 +320,8 @@ object CommandCatalog {
         CommandEntry("/memory", "memory status"),
         CommandEntry("/paid", "paid emergency gate"),
         CommandEntry("/paid status", "paid emergency status"),
+        CommandEntry("/network", "whether GitHub, Sentry, updates and remote tools may use the network"),
+        CommandEntry("/network off", "switch the connected services off"),
         CommandEntry("/pwd", "show shell cwd"),
         CommandEntry("/cd", "change shell cwd"),
         CommandEntry("/ls", "list files through shell bridge"),

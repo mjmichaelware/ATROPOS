@@ -12,6 +12,16 @@ test -f "$JAR"
 mkdir -p "$OUT"
 
 VERSION="${ATROPOS_VERSION:-0.1.0}"
+# Homebrew and Scoop fetch the jar themselves, so they need the address it is
+# published at and its checksum, not a path on the machine that built it.
+REPOSITORY="${GITHUB_REPOSITORY:-mjmichaelware/ATROPOS}"
+HOMEPAGE="https://github.com/$REPOSITORY"
+JAR_URL="$HOMEPAGE/releases/download/${ATROPOS_RELEASE_TAG:-latest}/ATROPOS.jar"
+if command -v sha256sum >/dev/null 2>&1; then
+    JAR_SHA256="$(sha256sum "$JAR" | cut -d' ' -f1)"
+else
+    JAR_SHA256="$(shasum -a 256 "$JAR" | cut -d' ' -f1)"
+fi
 ARCH="${ATROPOS_DEB_ARCH:-all}"
 NAME="atropos"
 DEB_ROOT="$OUT/deb/${NAME}_${VERSION}_${ARCH}"
@@ -24,6 +34,7 @@ Version: $VERSION
 Section: utils
 Priority: optional
 Architecture: $ARCH
+Depends: default-jre-headless (>= 2:1.17) | java17-runtime-headless
 Maintainer: ATROPOS maintainers
 Description: ATROPOS deterministic software engineering engine
 EOF
@@ -45,14 +56,18 @@ fi
 cat > "$OUT/atropos.rb" <<EOF
 class Atropos < Formula
   desc "Deterministic software engineering engine"
-  homepage "https://github.com/MichaelAPWare/ATROPOS"
+  homepage "$HOMEPAGE"
+  url "$JAR_URL"
   version "$VERSION"
-  url "file://$JAR"
+  sha256 "$JAR_SHA256"
+  license "AGPL-3.0-only"
+  depends_on "openjdk"
+
   def install
     libexec.install "ATROPOS.jar"
     (bin/"atropos").write <<~SH
       #!/bin/sh
-      exec java -jar #{libexec}/ATROPOS.jar "\\$@"
+      exec "#{Formula["openjdk"].opt_bin}/java" -jar "#{libexec}/ATROPOS.jar" "\$@"
     SH
   end
 end
@@ -62,11 +77,12 @@ cat > "$OUT/atropos-scoop.json" <<EOF
 {
   "version": "$VERSION",
   "description": "Deterministic software engineering engine",
-  "homepage": "https://github.com/MichaelAPWare/ATROPOS",
+  "homepage": "$HOMEPAGE",
   "license": "AGPL-3.0-only",
-  "url": "file://$JAR",
+  "url": "$JAR_URL",
+  "hash": "$JAR_SHA256",
   "bin": [["ATROPOS.jar", "atropos"]],
-  "checkver": { "url": "https://github.com/MichaelAPWare/ATROPOS/releases" }
+  "suggest": { "Java 17 or newer": "java/openjdk" }
 }
 EOF
 

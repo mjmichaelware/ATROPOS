@@ -182,6 +182,7 @@
               "src/main/kotlin/atropos/bootstrap/**",
               "src/main/kotlin/atropos/core/StandaloneJarReleaseEngine.kt",
               "src/main/kotlin/atropos/core/SelfUpdate.kt",
+              "src/main/kotlin/atropos/core/ReleaseDownload.kt",
               "src/main/kotlin/atropos/core/SelfUpdateText.kt"
             ],
             "children": []

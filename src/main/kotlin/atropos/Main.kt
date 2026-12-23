@@ -50,6 +50,10 @@ fun main(args: Array<String>) {
         exitProcess(atropos.core.auditor.range.RangeAudit.cli(args.drop(1)))
     }
 
+    if (args.firstOrNull() == "network") {
+        exitProcess(atropos.cli.NetworkCommandHandler.inTerminal(args.drop(1)))
+    }
+
     // ALPHA-OMEGA BOOTSTRAP: Immutable credential injection BEFORE anything else
     val credentialVault = CredentialBootstrap.initialize()
     atropos.core.provider.FallbackChainRegistry.loadFromEnvironmentAndVault()
@@ -80,6 +84,9 @@ fun main(args: Array<String>) {
         println(atropos.core.BuildStamp.line())
         return
     }
+
+    // Connected services stay off unless the owner of this installation switched them on.
+    atropos.core.security.NetworkPermission().enforce()
 
     // Answered before the config boots, like --version.
     //

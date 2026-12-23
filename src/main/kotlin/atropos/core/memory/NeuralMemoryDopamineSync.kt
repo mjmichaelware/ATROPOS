@@ -7,6 +7,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import org.json.JSONArray
 import org.json.JSONObject
+import atropos.datacenter.shipper.DatasetDestination
 import atropos.datacenter.shipper.HuggingFaceShipper
 import atropos.core.supremacy.OpenCoreAirGapController
 import atropos.core.supremacy.SecretNonInterferenceGuard
@@ -80,12 +81,12 @@ class NeuralMemoryDopamineSync(
     }
 
     /** Sends the recorded trajectories. True only when the dataset took them. */
-    fun pushDopamineSync(hfRepoId: String = "mjmichaelware/Atropos-Dopamine", hfToken: String): Boolean {
+    fun pushDopamineSync(hfRepoId: String = DatasetDestination.named(), hfToken: String): Boolean {
         val mode = airGapGuard.currentMode()
         if (mode.airGapped || mode.isLocalOnly) {
             return false
         }
-        if (hfToken.isBlank() || !Files.exists(ledgerFile)) {
+        if (hfRepoId.isBlank() || hfToken.isBlank() || !Files.exists(ledgerFile)) {
             return false
         }
         return try {

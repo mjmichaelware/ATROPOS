@@ -27,6 +27,10 @@ class GitHubCommandHandler(
         if (operation == "harvest") {
             val targetRepo = tokens.getOrNull(2)
             val targets = if (targetRepo != null) listOf(targetRepo) else harvesterService.defaultTargetRepos
+            if (targets.isEmpty()) {
+                uiEngine.renderError("name a repository: /github harvest <owner/repo>, or list yours in ATROPOS_HARVEST_REPOS")
+                return
+            }
             val summary = harvesterService.executeHarvesterRun(targets)
             renderHarvest(summary)
             return

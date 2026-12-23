@@ -13,7 +13,7 @@ import org.json.JSONObject
  * history in the same commit. Soft-Fail Network Law: a failure is an answer, never an exception.
  */
 class HuggingFaceShipper(
-    private val repoId: String = System.getenv("ATROPOS_HF_DATASET_REPO") ?: "mjmichaelware/Atropos-Dopamine",
+    private val repoId: String = DatasetDestination.named(),
     private val apiKey: String = System.getenv("HUGGINGFACE_API_KEY")
         ?: System.getenv("HF_TOKEN") ?: System.getenv("HUGGINGFACE_HUB_TOKEN") ?: "",
     private val hub: String = "https://huggingface.co",
@@ -31,9 +31,9 @@ class HuggingFaceShipper(
         )
     }
 
-    /** True once Hugging Face has accepted [lines], one JSON record each. Nothing is sent without a key. */
+    /** True once Hugging Face has accepted [lines], one JSON record each. Nothing is sent without a key and a named dataset. */
     fun ship(path: String, lines: String, summary: String): Boolean {
-        if (apiKey.isBlank()) return false
+        if (apiKey.isBlank() || repoId.isBlank()) return false
         return try {
             val history = currentHistory() ?: return false
             val updated = listOf(history.trimEnd(), lines.trim()).filter { it.isNotEmpty() }.joinToString("\n", postfix = "\n")

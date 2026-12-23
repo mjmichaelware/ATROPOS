@@ -55,14 +55,14 @@ class NeuralMemoryDopamineSyncTest {
         fun record(issue: String) =
             sync.recordTrajectory(EpisodicMemoryRecord(issue, "own", 5L, "sha", 1.0, listOf(TrajectoryStep(1, 10, "read it", 0, 1.0))))
 
-        assertFalse(sync.pushDopamineSync(hfToken = "token"), "nothing was recorded yet")
+        assertFalse(sync.pushDopamineSync("owner/data", hfToken = "token"), "nothing was recorded yet")
         record("one")
         record("two")
-        assertFalse(sync.pushDopamineSync(hfToken = " "), "there is no token")
+        assertFalse(sync.pushDopamineSync("owner/data", hfToken = " "), "there is no token")
         assertTrue(sent.isEmpty())
-        assertTrue(sync.pushDopamineSync(hfToken = "token"))
+        assertTrue(sync.pushDopamineSync("owner/data", hfToken = "token"))
         assertEquals(listOf<Any?>("one", "two"), sent.map { it["issueId"] })
         accepts = false
-        assertFalse(sync.pushDopamineSync(hfToken = "token"), "the dataset refused it")
+        assertFalse(sync.pushDopamineSync("owner/data", hfToken = "token"), "the dataset refused it")
     }
 }

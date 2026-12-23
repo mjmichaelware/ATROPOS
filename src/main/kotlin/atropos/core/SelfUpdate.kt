@@ -3,16 +3,11 @@ package atropos.core
 
 import atropos.core.security.SecretSinkKind
 import atropos.core.security.SecretSinkMatrix
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
-import java.time.Duration
 
 /**
  * Replacing the jar you are running, from the release the build published.
@@ -35,7 +30,8 @@ import java.time.Duration
  * which is the one failure this must not be able to cause.
  */
 class SelfUpdate(
-    private val repository: String = DEFAULT_REPOSITORY,
+    /** Where updates come from: the repository that built this copy, whoever owns it by then. */
+    private val repository: String = BuildStamp.repository ?: DEFAULT_REPOSITORY,
     private val channel: String = DEFAULT_CHANNEL,
     private val download: (String) -> ByteArray = ::fetch,
     private val installedJar: () -> Path? = ::runningJar
@@ -70,8 +66,11 @@ class SelfUpdate(
 
         val expected = runCatching { String(download("$base/ATROPOS.jar.sha256")).trim() }
             .getOrElse {
+                if (!SecretSinkMatrix.isEgressPermitted(SecretSinkKind.EGRESS_URL)) {
+                    return Outcome.Refused("updates may not use the network yet", SecretSinkMatrix.HOW_TO_CONNECT)
+                }
                 return Outcome.Refused(
-                    "no published checksum for the $channel build",
+                    "no published checksum for the $channel build of $repository: ${it.message}",
                     "the release is incomplete; try again once its build finishes"
                 )
             }
@@ -118,7 +117,7 @@ class SelfUpdate(
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     companion object {
-        const val DEFAULT_REPOSITORY = "MichaelAPWare/ATROPOS"
+        const val DEFAULT_REPOSITORY = "mjmichaelware/ATROPOS"
 
         /** The moving tag the release workflow rebuilds on every push to main. */
         const val DEFAULT_CHANNEL = "latest"
@@ -136,28 +135,8 @@ private fun runningJar(): Path? {
 }
 
 private fun fetch(url: String): ByteArray {
-    require(URI.create(url).scheme.equals("https", ignoreCase = true)) {
-        "self-update requires an HTTPS URL"
-    }
     check(SecretSinkMatrix.isEgressPermitted(SecretSinkKind.EGRESS_URL)) {
-        "self-update network egress is not permitted by SecretSinkMatrix"
+        "self-update network egress is not permitted by SecretSinkMatrix; ${SecretSinkMatrix.HOW_TO_CONNECT}"
     }
-    val response = HttpClient.newBuilder()
-        .followRedirects(HttpClient.Redirect.NEVER)
-        .connectTimeout(Duration.ofSeconds(30))
-        .build()
-        .send(
-            HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(5)).GET().build(),
-            HttpResponse.BodyHandlers.ofInputStream()
-        )
-    require(response.statusCode() == 200) { "HTTP ${response.statusCode()} for $url" }
-    return response.body().use { input ->
-        input.readNBytes(MAX_DOWNLOAD_BYTES + 1).also {
-            require(it.size <= MAX_DOWNLOAD_BYTES) {
-                "self-update download exceeded $MAX_DOWNLOAD_BYTES bytes"
-            }
-        }
-    }
+    return ReleaseDownload().fetch(url)
 }
-
-private const val MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.datacenter.storage
 
+import atropos.datacenter.shipper.DatasetDestination
 import atropos.datacenter.shipper.HuggingFaceShipper
 import java.net.URI
 import java.net.http.HttpClient
@@ -39,7 +40,7 @@ data class TelemetrySyncVerificationReport(
 )
 
 class NeurodevelopmentalTelemetryStreamer(
-    private val hfDatasetRepo: String = System.getenv("ATROPOS_HF_DATASET_REPO") ?: "mjmichaelware/Atropos-Dopamine",
+    private val hfDatasetRepo: String = DatasetDestination.named(),
     private val supabaseUrl: String = System.getenv("SUPABASE_URL") ?: "",
     private val supabaseKey: String = System.getenv("SUPABASE_SERVICE_ROLE_KEY") ?: System.getenv("SUPABASE_ANON_KEY") ?: "",
     private val httpClient: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build(),

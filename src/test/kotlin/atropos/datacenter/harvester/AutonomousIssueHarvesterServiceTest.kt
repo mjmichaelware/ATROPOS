@@ -50,7 +50,7 @@ class AutonomousIssueHarvesterServiceTest {
         val source = FakeIssueSource(issues = testIssues)
         val service = AutonomousIssueHarvesterService(
             sources = listOf(source),
-            consentGate = RepositoryConsentGate(),
+            consentGate = RepositoryConsentGate(setOf("mjmichaelware/ATROPOS")),
             triagePipeline = AutonomousIssueTriagePipeline(),
             streamer = offline
         )
@@ -119,7 +119,7 @@ class AutonomousIssueHarvesterServiceTest {
         val source = FakeIssueSource(issues = testIssues)
         val service = AutonomousIssueHarvesterService(
             sources = listOf(source),
-            consentGate = RepositoryConsentGate(),
+            consentGate = RepositoryConsentGate(setOf("mjmichaelware/ATROPOS")),
             triagePipeline = AutonomousIssueTriagePipeline(),
             streamer = offline
         )
@@ -137,7 +137,7 @@ class AutonomousIssueHarvesterServiceTest {
     fun `maintainer resolution rewards merge and gives zero on close`() {
         val service = AutonomousIssueHarvesterService(
             sources = listOf(FakeIssueSource()),
-            consentGate = RepositoryConsentGate(),
+            consentGate = RepositoryConsentGate(setOf("mjmichaelware/ATROPOS")),
             triagePipeline = AutonomousIssueTriagePipeline(),
             streamer = offline
         )
@@ -153,7 +153,7 @@ class AutonomousIssueHarvesterServiceTest {
     fun `continuous background harvest daemon starts and stops cleanly`() {
         val service = AutonomousIssueHarvesterService(
             sources = listOf(FakeIssueSource()),
-            consentGate = RepositoryConsentGate(),
+            consentGate = RepositoryConsentGate(setOf("mjmichaelware/ATROPOS")),
             triagePipeline = AutonomousIssueTriagePipeline(),
             streamer = offline
         )

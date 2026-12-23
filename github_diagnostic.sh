@@ -19,14 +19,14 @@ git branch -a
 echo "=== 9. GH SEARCH REPOS ATROPOS ==="
 gh search repos ATROPOS --json fullName,owner,url
 echo "=== 10. GH REPO VIEW MJMICHAELWARE/ATROPOS ==="
-gh repo view MichaelAPWare/ATROPOS
+gh repo view mjmichaelware/ATROPOS
 echo "=== 11. GH REPO VIEW MICHAELAPWARE/ATROPOS ==="
-gh repo view MichaelAPWare/ATROPOS
+gh repo view mjmichaelware/ATROPOS
 echo "=== 12. GH RELEASE LIST MJMICHAELWARE/ATROPOS ==="
-gh release list -R MichaelAPWare/ATROPOS
+gh release list -R mjmichaelware/ATROPOS
 echo "=== 13. GH RELEASE LIST MICHAELAPWARE/ATROPOS ==="
-gh release list -R MichaelAPWare/ATROPOS
+gh release list -R mjmichaelware/ATROPOS
 echo "=== 14. GH RUN LIST MJMICHAELWARE/ATROPOS ==="
-gh run list -R MichaelAPWare/ATROPOS --limit 10
+gh run list -R mjmichaelware/ATROPOS --limit 10
 echo "=== 15. GH RUN LIST MICHAELAPWARE/ATROPOS ==="
-gh run list -R MichaelAPWare/ATROPOS --limit 10
+gh run list -R mjmichaelware/ATROPOS --limit 10

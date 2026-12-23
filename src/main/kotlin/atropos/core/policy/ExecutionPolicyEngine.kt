@@ -2,8 +2,11 @@ package atropos.core.policy
 
 import atropos.core.AtroposRepoRootLocator
 import atropos.core.AtroposConfig
+import atropos.core.integration.IntegrationRegistry
 import atropos.core.paid.EmergencyPaidGate
 import atropos.core.security.RedactionFilter
+import atropos.core.security.SecretSinkKind
+import atropos.core.security.SecretSinkMatrix
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -38,7 +41,9 @@ data class ExecutionPolicyRequest(
     val providerId: String? = null,
     val networkTarget: String? = null,
     val paidProvider: Boolean = false,
-    val metadata: Map<String, String> = emptyMap()
+    val metadata: Map<String, String> = emptyMap(),
+    /** Who asks. Null when the caller did not say, which never counts as the owner. */
+    val actor: ActionActor? = null
 )
 
 data class ExecutionPolicyDecision(
@@ -123,7 +128,8 @@ open class ExecutionPolicyEngine(
     private val redactionFilter: RedactionFilter = RedactionFilter(),
     private val localOnly: Boolean = AtroposConfig.load().runtime.localOnly,
     private val paidGate: EmergencyPaidGate = EmergencyPaidGate(),
-    private val agentMode: () -> String = AgentMode::current
+    private val agentMode: () -> String = AgentMode::current,
+    private val networkOn: () -> Boolean = { SecretSinkMatrix.isEgressPermitted(SecretSinkKind.EGRESS_URL) }
 ) {
     open fun evaluate(request: ExecutionPolicyRequest): ExecutionPolicyDecision {
         val decision = decide(request)
@@ -235,6 +241,12 @@ open class ExecutionPolicyEngine(
             PolicyActionClass.NETWORK -> {
                 if (request.networkTarget.isNullOrBlank()) return deny("network action requires target")
                 if (localOnly) return deny("local-only mode blocks network actions")
+                val service = request.metadata["integration"]
+                if (networkOn() && request.actor == ActionActor.HumanOwner &&
+                    IntegrationRegistry.owns(service, request.networkTarget)
+                ) {
+                    return allow("the owner switched the connected services on; $service was asked", timeoutMillis = 60_000L)
+                }
                 return approve("network action requires explicit integration ownership")
             }
 

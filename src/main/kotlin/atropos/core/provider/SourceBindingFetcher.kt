@@ -157,7 +157,7 @@ class SourceBindingFetcher(
         }
         if (!SecretSinkMatrix.isEgressPermitted(SecretSinkKind.EGRESS_URL)) {
             TerminalText.emitTelemetry("SOURCE_BINDING_FAILURE kind=http_bundle reason=egress_refused_by_SecretSinkMatrix")
-            return SourceFetchResult.Failed("http source binding refused by SecretSinkMatrix")
+            return SourceFetchResult.Failed("http source binding refused by SecretSinkMatrix; ${SecretSinkMatrix.HOW_TO_CONNECT}")
         }
         val expected = binding.expectedSha256
             ?: return SourceFetchResult.Unsupported("http_bundle requires expectedSha256")

@@ -1386,7 +1386,7 @@ write(
                 ),
                 config={
                     "repository": (
-                        "MichaelAPWare/ATROPOS"
+                        "mjmichaelware/ATROPOS"
                     ),
                     "transport": (
                         "VERIFIED_HANDOFF_BUNDLE"

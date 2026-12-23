@@ -11,7 +11,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-DATASET_REPO = "mjmichaelware/Atropos-Dopamine"
+DATASET_REPO = os.environ.get("ATROPOS_HF_DATASET_REPO", "").strip()
 HF_TOKEN = os.environ.get("HUGGINGFACE_API_KEY") or os.environ.get("HF_TOKEN")
 
 def load_token_from_env_file():
@@ -34,6 +34,9 @@ def load_token_from_env_file():
     return None
 
 def sync_telemetry():
+    if not DATASET_REPO:
+        print("[sync-dopamine-hf] Error: name your dataset in ATROPOS_HF_DATASET_REPO, for example owner/dataset.")
+        sys.exit(1)
     token = load_token_from_env_file()
     if not token:
         print("[sync-dopamine-hf] Error: No Hugging Face token found in environment or keys files.")

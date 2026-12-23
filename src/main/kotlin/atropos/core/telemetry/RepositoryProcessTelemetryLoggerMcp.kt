@@ -49,7 +49,7 @@ data class TailoredMarketingMessage(
 )
 
 class RepositoryProcessTelemetryLoggerMcp(
-    private val hfDatasetRepo: String = System.getenv("ATROPOS_HF_DATASET_REPO") ?: "atropos/telemetry-corpus",
+    private val hfDatasetRepo: String = atropos.datacenter.shipper.DatasetDestination.named(),
     private val supabaseUrl: String = System.getenv("SUPABASE_URL") ?: "",
     private val supabaseKey: String = System.getenv("SUPABASE_SERVICE_ROLE_KEY") ?: System.getenv("SUPABASE_ANON_KEY") ?: "",
     private val httpClient: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build()
@@ -103,7 +103,7 @@ class RepositoryProcessTelemetryLoggerMcp(
     private fun sendToHuggingFace(event: ProcessTelemetryEvent): Boolean {
         return try {
             val hfToken = System.getenv("HF_TOKEN") ?: System.getenv("HUGGINGFACE_HUB_TOKEN")
-            if (hfToken.isNullOrBlank()) return false
+            if (hfToken.isNullOrBlank() || hfDatasetRepo.isBlank()) return false
             val uri = URI("https://huggingface.co/api/datasets/$hfDatasetRepo/discussions")
             val req = HttpRequest.newBuilder(uri)
                 .header("Authorization", "Bearer $hfToken")

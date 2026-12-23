@@ -348,7 +348,7 @@ class McpHostManager(
             "MCP remote url must use http or https: ${server.name}"
         }
         check(SecretSinkMatrix.isEgressPermitted(SecretSinkKind.EGRESS_URL)) {
-            "MCP remote request refused: SecretSinkMatrix does not permit network egress"
+            "MCP remote request refused: SecretSinkMatrix does not permit network egress; ${SecretSinkMatrix.HOW_TO_CONNECT}"
         }
         val admission = territoryBridge.judge(
             InboundToolRequest(InboundSource.MCP, OWNER, "inspect", listOf("."))

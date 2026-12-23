@@ -90,7 +90,7 @@ class GitHubApiClient(
         val territory = request.declaredTerritory.map(::validateTerritoryPath)
         require(territory.isNotEmpty()) { "GitHub API request requires declared territory" }
         if (!SecretSinkMatrix.isEgressPermitted(SecretSinkKind.EGRESS_URL)) {
-            error("GitHub API refused: SecretSinkMatrix does not permit network credential egress")
+            error("GitHub API refused: SecretSinkMatrix does not permit network credential egress; ${SecretSinkMatrix.HOW_TO_CONNECT}")
         }
 
         val proposal = ActionProposal(

@@ -50,7 +50,7 @@ data class HarvesterRunSummary(
  * Coordinates 24/7 background GitHub and GitLab issue harvesting over consent-gated targets only
  * (explicit allowlist or opt-in tag; see RepositoryConsentGate), ephemeral worktree triage
  * analysis, conditional RLHF maintainer acceptance reward tracking, and continuous streaming to the Hugging Face
- * data center repository (mjmichaelware/Atropos-Dopamine) and Supabase backup.
+ * dataset the owner named (DatasetDestination) and Supabase backup.
  */
 class AutonomousIssueHarvesterService(
     private val sources: List<PlatformIssueSource> = listOf(GitHubIssueSource(), GitLabIssueSource()),
@@ -66,8 +66,8 @@ class AutonomousIssueHarvesterService(
     private var scheduledTask: ScheduledFuture<*>? = null
     private val isRunning = AtomicBoolean(false)
 
-    /** Default targets: the owner's own allowlisted repository. Strangers require explicit opt-in. */
-    val defaultTargetRepos = listOf("mjmichaelware/ATROPOS")
+    /** Default targets: what the owner of this installation named. Strangers require explicit opt-in. */
+    val defaultTargetRepos = RepositoryConsentGate.namedByOwner().toList()
 
     /**
      * Executes a single end-to-end pull, triage, and data center sync cycle.

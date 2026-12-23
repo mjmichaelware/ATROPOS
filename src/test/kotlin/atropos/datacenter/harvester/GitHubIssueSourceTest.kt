@@ -20,7 +20,7 @@ class GitHubIssueSourceTest {
 
     @Test
     fun `RepositoryConsentGate authorizes explicit repo mjmichaelware ATROPOS`() {
-        val gate = RepositoryConsentGate()
+        val gate = RepositoryConsentGate(setOf("mjmichaelware/ATROPOS"))
         val consent = gate.checkConsent("GitHub", "mjmichaelware/ATROPOS")
         assertTrue(consent.isAuthorized)
         assertTrue(consent.reason.contains("allowlist"))

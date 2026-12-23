@@ -37,6 +37,12 @@ object BuildStamp {
     val version: String get() = properties["version"] ?: UNKNOWN
     val commit: String get() = properties["commit"] ?: UNKNOWN
 
+    /** The repository whose build published this jar, or null when it was built elsewhere. */
+    val repository: String? get() = repositoryIn(properties)
+
+    internal fun repositoryIn(stamp: Map<String, String>): String? =
+        stamp["repository"]?.takeIf { REPOSITORY.matches(it) }
+
     fun releaseProvenance(jarPath: java.nio.file.Path? = null): StandaloneProvenanceDescriptor {
         return jarPath?.let { StandaloneJarReleaseEngine.inspectReleaseArtifact(it) }
             ?: StandaloneProvenanceDescriptor(version, commit, artifactSha256, true, StandaloneJarReleaseEngine.CANONICAL_ENTRYPOINT)
@@ -66,5 +72,6 @@ object BuildStamp {
     fun line(): String = "ATROPOS $version ($commit) sha256=$artifactSha256"
 
     const val UNKNOWN = "unknown"
+    private val REPOSITORY = Regex("[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
     private const val RESOURCE = "atropos-build.properties"
 }

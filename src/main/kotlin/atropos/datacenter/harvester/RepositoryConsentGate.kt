@@ -5,13 +5,11 @@ package atropos.datacenter.harvester
  * Enforces the Harvester DAG Zero Spam / Explicit Consent law: target acquisition is
  * permitted only for repositories on the explicit owner allowlist or carrying an explicit
  * opt-in tag. Everything else is denied by default; there is no catch-all for public repos.
+ * The allowlist is empty until the owner of this installation names repositories in
+ * `ATROPOS_HARVEST_REPOS`, separated by commas; none is built in.
  */
 class RepositoryConsentGate(
-    private val explicitAllowlist: Set<String> = setOf(
-        "mjmichaelware/ATROPOS",
-        "MichaelAPWare/ATROPOS",
-        "MichaelAPWare/atropos-engine"
-    ),
+    private val explicitAllowlist: Set<String> = namedByOwner(),
     private val optInTags: Set<String> = setOf("atropos-opt-in", "ai-contributions-welcome")
 ) {
     private val normalizedAllowlist = explicitAllowlist.map { it.lowercase() }.toSet()
@@ -39,7 +37,11 @@ class RepositoryConsentGate(
     private fun deny(platform: String, repo: String, reason: String) =
         ConsentEvaluation(isAuthorized = false, platform = platform, repoIdentifier = repo, reason = reason)
 
-    private companion object {
-        val REPO_ID = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
+    companion object {
+        /** The repositories the owner of this installation named, in the order they were named. */
+        fun namedByOwner(environment: Map<String, String> = System.getenv()): Set<String> =
+            environment["ATROPOS_HARVEST_REPOS"].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).toSet()
+
+        private val REPO_ID = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
     }
 }

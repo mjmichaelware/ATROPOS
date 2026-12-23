@@ -151,7 +151,8 @@ sealed class ActionProposal(
         providerId = providerId,
         networkTarget = networkTarget,
         paidProvider = paidProvider,
-        metadata = metadata
+        metadata = metadata,
+        actor = actor
     )
 
     companion object {

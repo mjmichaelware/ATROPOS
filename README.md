@@ -36,11 +36,11 @@
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/MichaelAPWare/ATROPOS/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/mjmichaelware/ATROPOS/main/install.sh | sh
 ```
 
 ```sh
-npm install -g @MichaelAPWare/atropos
+npm install -g @mjmichaelware/atropos
 ```
 
 ```sh

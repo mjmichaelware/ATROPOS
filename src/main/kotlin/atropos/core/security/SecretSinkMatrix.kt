@@ -21,6 +21,9 @@ enum class IntegrationTier {
 }
 
 object SecretSinkMatrix {
+    /** What a refusal of [SecretSinkKind.EGRESS_URL] tells the person who reads it. */
+    const val HOW_TO_CONNECT = "the owner can switch connected services on with: atropos network on"
+
     private val allowedSinks = mutableSetOf<SecretSinkKind>()
     private val allowedTiers = mutableSetOf<IntegrationTier>()
 

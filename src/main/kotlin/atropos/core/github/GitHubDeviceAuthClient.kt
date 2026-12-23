@@ -122,7 +122,7 @@ class GitHubDeviceAuthClient(
     private fun requireNetworkAccess() {
         check(!localOnly) { "GitHub OAuth disabled by local-only mode" }
         check(SecretSinkMatrix.isEgressPermitted(SecretSinkKind.EGRESS_URL)) {
-            "GitHub OAuth refused: SecretSinkMatrix does not permit network egress"
+            "GitHub OAuth refused: SecretSinkMatrix does not permit network egress; ${SecretSinkMatrix.HOW_TO_CONNECT}"
         }
     }
 

@@ -81,7 +81,7 @@ class SentryApiClient(
             "Sentry request territory must be relative and traversal-free"
         }
         check(SecretSinkMatrix.isEgressPermitted(SecretSinkKind.EGRESS_URL)) {
-            "Sentry API refused: SecretSinkMatrix does not permit network credential egress"
+            "Sentry API refused: SecretSinkMatrix does not permit network credential egress; ${SecretSinkMatrix.HOW_TO_CONNECT}"
         }
         val uri = URI.create(baseUrl.trimEnd('/') + normalizedPath)
         val proposal = ActionProposal(

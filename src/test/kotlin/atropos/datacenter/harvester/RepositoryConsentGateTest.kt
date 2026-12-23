@@ -3,6 +3,7 @@ package atropos.datacenter.harvester
 
 import atropos.core.verification.charter.Charter
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 
@@ -16,7 +17,18 @@ import kotlin.test.assertFalse
     reviewBy = "2027-06-23"
 )
 class RepositoryConsentGateTest {
-    private val gate = RepositoryConsentGate()
+    private val gate = RepositoryConsentGate(setOf("mjmichaelware/ATROPOS", "MichaelAPWare/atropos-engine"))
+
+    @Test
+    fun `nobody is allowed until the owner names a repository`() {
+        assertEquals(emptySet(), RepositoryConsentGate.namedByOwner(emptyMap()))
+        val named = RepositoryConsentGate.namedByOwner(mapOf("ATROPOS_HARVEST_REPOS" to " me/shop, ,me/site "))
+        assertEquals(setOf("me/shop", "me/site"), named)
+        for (repository in listOf("me/shop", "mjmichaelware/ATROPOS")) {
+            assertFalse(RepositoryConsentGate(emptySet()).checkConsent("GitHub", repository).isAuthorized, repository)
+            assertEquals(repository in named, RepositoryConsentGate(named).checkConsent("GitHub", repository).isAuthorized, repository)
+        }
+    }
 
     @Test
     fun `allowlisted owner repositories are authorized case-insensitively`() {

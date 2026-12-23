@@ -90,9 +90,16 @@ val buildStamp by tasks.registering {
             val text = process.inputStream.bufferedReader().readText().trim()
             if (process.waitFor() == 0 && text.isNotBlank()) text else "unknown"
         }.getOrDefault("unknown")
+        // Updates come from the repository that built the jar, so it has to know which one that was.
+        val repository = System.getenv("GITHUB_REPOSITORY")?.takeIf { it.isNotBlank() } ?: runCatching {
+            val process = ProcessBuilder("git", "remote", "get-url", "origin").directory(File(rootDirPath)).start()
+            val origin = process.inputStream.bufferedReader().readText().trim()
+            process.waitFor()
+            Regex("""github\.com[:/]([^/\s]+/[^/\s]+)""").find(origin)?.groupValues?.get(1)?.removeSuffix(".git")
+        }.getOrNull().orEmpty()
         val file = outputFile.get().asFile
         file.parentFile.mkdirs()
-        file.writeText("version=$versionStr\ncommit=$head\n")
+        file.writeText("version=$versionStr\ncommit=$head\nrepository=$repository\n")
     }
 }
 

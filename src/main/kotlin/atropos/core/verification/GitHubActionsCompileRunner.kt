@@ -342,7 +342,7 @@ private fun sendOverHttps(request: GitHubActionsCompileRunner.Request): GitHubAc
         "GitHub Actions compile transport disabled by local-only mode"
     }
     check(SecretSinkMatrix.isEgressPermitted(SecretSinkKind.EGRESS_URL)) {
-        "GitHub Actions network egress is not permitted by SecretSinkMatrix"
+        "GitHub Actions network egress is not permitted by SecretSinkMatrix; ${SecretSinkMatrix.HOW_TO_CONNECT}"
     }
     val builder = HttpRequest.newBuilder(URI.create(request.url))
         .header("Accept", "application/vnd.github+json")

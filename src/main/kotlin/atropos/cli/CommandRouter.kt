@@ -131,6 +131,7 @@ class CommandRouter(
     private val mcpCommand = McpCommandHandler(uiEngine, mcpHostManager)
     private val shellCommand = ShellCommandHandler(uiEngine, shellRunner)
     private val paidCommand = PaidCommandHandler(uiEngine)
+    private val networkCommand = NetworkCommandHandler(uiEngine)
     private val memoryCommand = MemoryCommandHandler(uiEngine)
     private val ciCommand = CiCommandHandler(uiEngine)
     private val assetCommand = AssetCommandHandler(uiEngine)
@@ -365,6 +366,8 @@ class CommandRouter(
             }
 
             "/paid" -> paidCommand.execute(tokens)
+
+            "/network" -> networkCommand.execute(tokens)
 
             "/memory" -> memoryCommand.execute(tokens)
 

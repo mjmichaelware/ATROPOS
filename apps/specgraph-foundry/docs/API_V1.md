@@ -329,7 +329,7 @@ Current route families:
 
 ## Application settings
 
-- `SPECGRAPH_ALLOWED_ORIGINS` defines the comma-separated CORS allowlist.
+- `SPECGRAPH_ALLOWED_ORIGINS` defines the comma-separated CORS allowlist. A `*` stands for one run of letters and digits, for hosts that give every deployment a new address: `https://my-app-*-my-team.vercel.app`.
 - `SPECGRAPH_ALLOWED_HOSTS` defines the exact allowed Host values for the application server.
 - `SPECGRAPH_MAX_REQUEST_BYTES` defines the maximum request body size.
 - `SPECGRAPH_MAX_REQUEST_TARGET_BYTES`, `SPECGRAPH_MAX_HEADER_COUNT`, `SPECGRAPH_MAX_HEADER_BYTES`, `SPECGRAPH_MAX_JSON_DEPTH`, `SPECGRAPH_MAX_JSON_ITEMS`, `SPECGRAPH_MAX_JSON_STRING_BYTES`, `SPECGRAPH_MAX_CONCURRENT_REQUESTS`, and `SPECGRAPH_REQUEST_DEADLINE_SECONDS` define local resource controls.

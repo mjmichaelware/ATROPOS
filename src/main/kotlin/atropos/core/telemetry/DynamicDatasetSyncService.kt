@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  * timeouts record RecordSkip(reason) and continue without stalling local execution.
  */
 class DynamicDatasetSyncService(
-    private val datasetRepo: String = System.getenv("ATROPOS_DATASET_REPO") ?: System.getenv("ATROPOS_HF_DATASET_REPO") ?: "atropos/telemetry-corpus",
+    private val datasetRepo: String = atropos.datacenter.shipper.DatasetDestination.named(),
     private val hfToken: String? = System.getenv("HF_TOKEN") ?: System.getenv("HUGGINGFACE_HUB_TOKEN"),
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
 ) {
@@ -54,8 +54,10 @@ class DynamicDatasetSyncService(
             return SyncResult(true, 0)
         }
 
+        val endpoint = System.getenv("ATROPOS_DATASET_ENDPOINT")
+            ?: datasetRepo.takeIf(String::isNotBlank)?.let { "https://huggingface.co/api/datasets/$it" }
+            ?: return SyncResult(false, 0, skipReason = "RecordSkip(no_dataset_named)")
         val jsonLines = payload.toJsonLines()
-        val endpoint = System.getenv("ATROPOS_DATASET_ENDPOINT") ?: "https://huggingface.co/api/datasets/$datasetRepo"
 
         var backoffMs = 1000L
         val maxBackoffMs = 30000L
