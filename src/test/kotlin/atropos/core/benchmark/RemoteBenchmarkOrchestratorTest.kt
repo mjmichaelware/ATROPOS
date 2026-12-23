@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.benchmark
 
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,6 +9,14 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import atropos.core.github.GitHubActionsCheckDispatcher
 
+@Charter(
+    id = "CH-remote-benchmark-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a benchmark score is reported, then it is counted from the result files of that batch and from nothing else.",
+    hit = "Two results out of three read as two finished; a receipt exists only when every instance has a result.",
+    miss = "A score appears for a batch that never started, or an instance without a result counts as passed.",
+    reviewBy = "2027-06-23"
+)
 class RemoteBenchmarkOrchestratorTest {
 
     @Test

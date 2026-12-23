@@ -15,6 +15,7 @@ import atropos.core.policy.BoundedProcessRunner
 class SweBenchCloudEvaluator(
     private val runner: BoundedProcessRunner = BoundedProcessRunner()
 ) {
+    /** Returns what sb-cli exited with, or 127 when it never ran. The key goes in the environment, never on the command line. */
     fun submitPredictions(predictionsJsonl: File, runId: String, token: String): Int {
         require(predictionsJsonl.exists()) { "Predictions JSONL file missing: ${predictionsJsonl.absolutePath}" }
         require(token.isNotBlank()) { "Cloud evaluation token must not be blank" }
@@ -27,17 +28,26 @@ class SweBenchCloudEvaluator(
             "--predictions_path",
             predictionsJsonl.absolutePath,
             "--run_id",
-            runId,
-            "--token",
-            token
+            runId
         )
 
         val workingDir = predictionsJsonl.parentFile?.toPath() ?: Path.of(".")
-        val result = runner.run(command, workingDir)
-        return result.exitCode ?: 0
+        val result = runner.run(
+            command = command,
+            directory = workingDir,
+            timeoutMillis = 600_000L,
+            maxOutputBytes = 1_048_576,
+            maxOutputLines = 10_000,
+            environment = mapOf("SWEBENCH_API_KEY" to token)
+        )
+        return result.exitCode ?: NEVER_RAN
     }
 
     fun prepareRunnerDisk(targetScript: Path = Path.of("scripts/clean-runner-disk.sh")): Path {
         return RunnerDiskOptimizer.writeScriptTo(targetScript)
+    }
+
+    private companion object {
+        const val NEVER_RAN = 127
     }
 }

@@ -16,9 +16,34 @@ data class CheckRunParams(
     val markdownDetails: String
 )
 
-class GitHubActionsCheckDispatcher(private val tokenProvider: () -> String) {
+class GitHubActionsCheckDispatcher(
+    private val apiBase: String = "https://api.github.com",
+    private val tokenProvider: () -> String
+) {
+    /**
+     * Sends a repository_dispatch event. GitHub answers 204 and gives no run id; anything else is a
+     * failure. A workflow of that repository has to listen for [eventType] for a run to start.
+     */
+    fun sendRepositoryDispatch(owner: String, repo: String, eventType: String, clientPayload: JSONObject) {
+        val conn = URI("$apiBase/repos/$owner/$repo/dispatches").toURL().openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        conn.setRequestProperty("Authorization", "Bearer ${tokenProvider()}")
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.doOutput = true
+        val body = JSONObject().put("event_type", eventType).put("client_payload", clientPayload)
+        conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+        val status = conn.responseCode
+        check(status == 204) {
+            "GitHub did not accept the dispatch ($status): ${conn.errorStream?.bufferedReader()?.readText().orEmpty().take(300)}"
+        }
+    }
+
     fun createCheckRun(params: CheckRunParams): Long {
-        val url = URI("https://api.github.com/repos/${params.owner}/${params.repo}/check-runs").toURL()
+        val url = URI("$apiBase/repos/${params.owner}/${params.repo}/check-runs").toURL()
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.setRequestProperty("Authorization", "Bearer ${tokenProvider()}")

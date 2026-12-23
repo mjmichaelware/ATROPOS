@@ -1,11 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.provider
 
+import atropos.core.verification.charter.Charter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-critique-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a patch is approved, then a connected reviewer other than its author approved it.",
+    hit = "A reviewer's yes approves; counting lines can only refuse.",
+    miss = "A patch is approved because it is short, because nobody answered, or by the provider that wrote it.",
+    reviewBy = "2027-06-23"
+)
 class CrossProviderCritiqueEngineTest {
 
     @Test

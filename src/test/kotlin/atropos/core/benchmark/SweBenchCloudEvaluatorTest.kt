@@ -3,12 +3,21 @@ package atropos.core.benchmark
 
 import atropos.core.policy.BoundedProcessResult
 import atropos.core.policy.BoundedProcessRunner
-import org.junit.Test
+import atropos.core.verification.charter.Charter
+import kotlin.test.Test
 import java.io.File
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-swe-submit-01",
+    guards = ["SD12-AF-02"],
+    statement = "If predictions are reported as submitted, then sb-cli ran and ended well, and the key was never part of the command line.",
+    hit = "The exit code of sb-cli is returned and the key travels in the environment.",
+    miss = "A tool that is not installed reads as a success, or the key can be read from the process list.",
+    reviewBy = "2027-06-23"
+)
 class SweBenchCloudEvaluatorTest {
 
     @Test

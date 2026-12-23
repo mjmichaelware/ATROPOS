@@ -157,15 +157,13 @@ class CallerCompletenessGate(private val repoRoot: Path) {
         }
 
         // 2. Check that each required class is referenced outside its own definition file
+        // A name in this list, a comment, a string or an import is not a use. Counting those let every
+        // class pass, because this file names them all.
+        val words = fileContents.filterKeys { it.fileName.toString() != "CallerCompletenessGate.kt" }
+            .mapValues { (_, content) -> KotlinCodeWords.of(content) }
         for (className in requiredClasses) {
-            val referencingFiles = fileContents.filter { (file, content) ->
-                val isDefFile = file.nameWithoutExtension == className
-                !isDefFile && (content.contains(className))
-            }
-
-            if (referencingFiles.isEmpty()) {
-                unwired.add(className)
-            }
+            val used = words.any { (file, names) -> file.nameWithoutExtension != className && className in names.used }
+            if (!used) unwired.add(className)
         }
 
         val passed = unwired.isEmpty() && violations.isEmpty()

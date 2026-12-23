@@ -18,11 +18,24 @@ data class CritiqueVerdict(
     val reviewerProviderId: String
 )
 
+data class ReviewAnswer(val approved: Boolean, val notes: String)
+
+/** Asks a provider to judge a patch. Null means it gave no usable answer, which is not an approval. */
+fun interface PatchReviewer {
+    fun review(packet: CritiquePacket, reviewerProviderId: String): ReviewAnswer?
+}
+
+/**
+ * Has a patch judged by a provider other than the one that wrote it.
+ *
+ * Counting lines can show that a patch is mostly comments or far too large, so it may refuse one.
+ * It cannot show that a patch is right, so it never approves: that takes a [PatchReviewer].
+ */
 class CrossProviderCritiqueEngine(
-    val budgetEngine: ContextBudgetEngine = ContextBudgetEngine(tokenCeiling = 8_000),
-    val dispatcher: ParallelProviderWorkerDispatcher = ParallelProviderWorkerDispatcher()
+    private val reviewer: PatchReviewer? = null,
+    private val budgetEngine: ContextBudgetEngine = ContextBudgetEngine(tokenCeiling = 8_000)
 ) {
-    fun prepareDensePacket(context: Map<String, String>, proposedDiff: String): CritiquePacket {
+    fun prepareDensePacket(issueId: String, context: Map<String, String>, proposedDiff: String): CritiquePacket {
         val allocated = budgetEngine.filterAndAllocate(
             taskPrompt = proposedDiff.take(2000),
             candidates = context
@@ -40,14 +53,14 @@ class CrossProviderCritiqueEngine(
             .joinToString("\n")
 
         return CritiquePacket(
-            issueId = "auto-critique-${System.currentTimeMillis()}",
+            issueId = issueId,
             originalSnippet = firstHunk,
             proposedDiff = proposedDiff,
             compressedContext = compressed.take(32_000)
         )
     }
 
-    fun dispatchAudit(packet: CritiquePacket, auditorProviderId: String): CritiqueVerdict {
+    fun dispatchAudit(packet: CritiquePacket, auditorProviderId: String, authorProviderId: String): CritiqueVerdict {
         val diffLines = packet.proposedDiff.lines()
         val addedLines = diffLines.filter { it.startsWith("+") && !it.startsWith("+++") }
         val removedLines = diffLines.filter { it.startsWith("-") && !it.startsWith("---") }
@@ -69,13 +82,20 @@ class CrossProviderCritiqueEngine(
         val cosmeticRisk = if (cosmeticOverEdit) 0.4 else 0.0
         val baseRisk = 0.1
         val riskScore = (baseRisk + volumeRisk + cosmeticRisk).coerceIn(0.0, 1.0)
-        val approved = !cosmeticOverEdit && riskScore <= 0.70
-
-        val notes = buildString {
-            append("Auditor $auditorProviderId evaluation: ")
-            if (cosmeticOverEdit) append("REJECTED due to excessive cosmetic/comment delta ($cosmeticCount/$totalChanges lines). ")
-            if (riskScore > 0.70) append("REJECTED due to elevated regression risk score ($riskScore > 0.70). ")
-            if (approved) append("APPROVED minimal targeted patch with risk score $riskScore.")
+        val refusal = when {
+            totalChanges == 0 -> "the patch changes nothing"
+            cosmeticOverEdit -> "excessive cosmetic/comment delta ($cosmeticCount/$totalChanges lines)"
+            riskScore > 0.70 -> "elevated regression risk score ($riskScore > 0.70)"
+            auditorProviderId == authorProviderId -> "$auditorProviderId wrote this patch and may not judge it"
+            reviewer == null -> "no reviewer is connected"
+            else -> null
+        }
+        val answer = if (refusal == null) reviewer?.review(packet, auditorProviderId) else null
+        val approved = answer?.approved == true
+        val notes = when {
+            refusal != null -> "REJECTED: $refusal"
+            answer == null -> "REJECTED: $auditorProviderId gave no usable answer"
+            else -> "${if (approved) "APPROVED" else "REJECTED"} by $auditorProviderId: ${answer.notes}"
         }
 
         return CritiqueVerdict(
@@ -87,17 +107,12 @@ class CrossProviderCritiqueEngine(
         )
     }
 
-    fun filterStrictMinimalPatch(rawDiff: String): String {
-        val result = mutableListOf<String>()
-        val lines = rawDiff.lines()
-        var i = 0
-        while (i < lines.size) {
-            val line = lines[i]
-            // Strip trailing whitespace
-            val stripped = line.trimEnd()
-            result.add(stripped)
-            i++
+    /**
+     * Drops trailing blanks from the lines a patch adds. Context and removed lines must match the
+     * file byte for byte, and a line of the file that is only a blank is still a line, so those stay.
+     */
+    fun filterStrictMinimalPatch(rawDiff: String): String =
+        rawDiff.split("\n").joinToString("\n") { line ->
+            if (line.startsWith("+") && !line.startsWith("+++")) line.trimEnd(' ', '\t') else line
         }
-        return result.joinToString("\n")
-    }
 }
