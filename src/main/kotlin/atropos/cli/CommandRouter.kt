@@ -193,13 +193,13 @@ class CommandRouter(
         return handleSingleInput(pasted.single())
     }
 
-    private fun handleSingleInput(input: String): RouterOutcome {
+    private fun handleSingleInput(input: String, confirmed: Boolean = false): RouterOutcome {
         if (input.isBlank()) return RouterOutcome.CONTINUE
         promptSupport.pendingRiskyNaturalLanguage?.let { pending ->
             when (input.trim().lowercase()) {
                 "y", "yes", "confirm", "confirmed" -> {
                     promptSupport.pendingRiskyNaturalLanguage = null
-                    return handleInput(pending)
+                    return handleSingleInput(pending, confirmed = true)
                 }
                 "n", "no", "cancel" -> {
                     promptSupport.pendingRiskyNaturalLanguage = null
@@ -210,15 +210,6 @@ class CommandRouter(
                     uiEngine.renderNotice("verification required: reply yes to continue or no to cancel")
                     return RouterOutcome.CONTINUE
                 }
-            }
-        }
-
-        val trimmedForMention = input.trimStart()
-        if (input.contains('@') && !trimmedForMention.startsWith("@")) {
-            val expansion = nlEntryPipeline.expandMentions(input)
-            if (expansion.changed) {
-                expansion.notice()?.let(uiEngine::renderNotice)
-                if (expansion.text != input) return handleSingleInput(expansion.text)
             }
         }
 
@@ -247,29 +238,41 @@ class CommandRouter(
                 RouterOutcome.CONTINUE
             }
             is LexResult.Success -> failureBoundary.guard(result.tokens.firstOrNull() ?: "command") {
-                route(input, atropos.core.intent.CommandConsolidator.consolidate(result.tokens))
+                route(input, atropos.core.intent.CommandConsolidator.consolidate(result.tokens), confirmed)
             }
         }
     }
 
-    private fun route(original: String, tokens: List<String>): RouterOutcome {
-        if (tokens.isEmpty()) return RouterOutcome.CONTINUE
-        val macroResolved = atropos.cli.input.NumberSignMacroEngine().resolveMacro(tokens.first()) ?: tokens.first()
+    private fun route(typed: String, typedTokens: List<String>, confirmed: Boolean): RouterOutcome {
+        if (typedTokens.isEmpty()) return RouterOutcome.CONTINUE
+        val macroResolved = atropos.cli.input.NumberSignMacroEngine().resolveMacro(typedTokens.first()) ?: typedTokens.first()
         // A name the menu offers means itself. Only other words are looked up as synonyms.
         val offered = atropos.cli.input.CommandCatalog.registry().findCommand(macroResolved) != null
         val synonymResolved = if (offered) null else atropos.cli.taxonomy.CommandSynonymTrie().resolve(macroResolved)
         val normalizedTokens = if (synonymResolved != null) {
-            synonymResolved.split(" ") + tokens.drop(1)
+            synonymResolved.split(" ") + typedTokens.drop(1)
         } else {
-            listOf(macroResolved) + tokens.drop(1)
+            listOf(macroResolved) + typedTokens.drop(1)
         }
 
         val alias = atropos.core.intent.AliasResolver.resolve(normalizedTokens.first())
-        val routedTokens = if (alias == null || normalizedTokens.first() == alias.keyword) {
+        val command = if (alias == null || normalizedTokens.first() == alias.keyword) {
             normalizedTokens
         } else {
             listOf(alias.keyword) + normalizedTokens.drop(1)
         }
+
+        // Mentions are read after the line was split into words, so nothing inside a document is
+        // taken for a quote, a pipe or another command.
+        val mentioned = MentionedDocuments.read(typed, command, nlEntryPipeline)
+        mentioned.notice?.let(uiEngine::renderNotice)
+        mentioned.refusal?.let {
+            uiEngine.renderError(it)
+            return RouterOutcome.CONTINUE
+        }
+        val routedTokens = command.map(mentioned::applyTo)
+        val tokens = typedTokens.map(mentioned::applyTo)
+        val original = mentioned.applyTo(typed)
 
         val first = routedTokens.first().lowercase()
         frequencyStore.recordUsage(first)
@@ -292,7 +295,7 @@ class CommandRouter(
             return RouterOutcome.CONTINUE
         }
 
-        secondaryDispatcher.dispatch(first, routedTokens, original)?.let { return it }
+        secondaryDispatcher.dispatch(first, routedTokens, original, typed)?.let { return it }
 
         return when (first) {
             "/exit", "/quit", "exit" -> RouterOutcome.EXIT
@@ -424,8 +427,9 @@ class CommandRouter(
                         uiEngine.renderNotice("local modifier intercepted: ${trimmed.first()}")
                         return RouterOutcome.CONTINUE
                     }
-                    naturalLanguageRiskGuard.classify(trimmed)?.let { risk ->
-                        promptSupport.pendingRiskyNaturalLanguage = trimmed
+                    // Without the confirmation, "yes" would lead back to the same question.
+                    if (!confirmed) naturalLanguageRiskGuard.classify(trimmed)?.let { risk ->
+                        promptSupport.pendingRiskyNaturalLanguage = typed
                         promptSupport.renderRiskConfirmation(risk.name.lowercase(), trimmed)
                         return RouterOutcome.CONTINUE
                     }

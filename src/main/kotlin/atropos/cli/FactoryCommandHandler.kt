@@ -35,33 +35,19 @@ class FactoryCommandHandler(
                 "freeze=${context.acceptanceFreeze.sha256} open_work=${loop.snapshot.openWork} " +
                 "termination=${loop.terminationReason} waves=${loop.wavesExecuted}"
         } else {
-            val dagStore = atropos.core.dag.DagStore(repoRoot)
-            val dag = dagStore.readDag(context.handoff.dagId)
-            requireNotNull(dag) { "factory resume failed: DAG '${context.handoff.dagId}' not found in DagStore" }
-
-            val runRoot = repoRoot.resolve(".atropos/research/factory/$runId").normalize()
-            val prompt = if (java.nio.file.Files.exists(runRoot.resolve("user-prompt.md"))) {
-                runCatching { FactoryClarificationRequest.loadPrompt(runRoot) }.getOrNull()
-            } else null
-            val rawPrompt = prompt ?: runCatching {
-                java.nio.file.Files.readAllLines(runRoot.resolve("user-prompt.md"))
-                    .firstOrNull { it.startsWith("raw_text_redacted=") || it.startsWith("prompt_redacted=") }
-                    ?.substringAfter('=')
-            }.getOrNull() ?: "Resumed factory run $runId"
-
-            val waveRequest = router.planWave(rawPrompt)
-            val orchestrator = atropos.core.orchestration.AutonomousWaveOrchestrator.createDefault(repoRoot)
-            val waveResult = orchestrator.resume(waveRequest, context.handoff.dagId, context.acceptanceFreeze)
-
-            if (!waveResult.success) {
-                handlePipelineHalt(runId, rawPrompt, waveResult.message, null, context.handoff.dagId)
+            val run = "run=$runId dag=${context.handoff.dagId} prompt=${context.promptFingerprint}"
+            try {
+                val plan = router.resumeWave(context)
+                "resume executed: $run completed=${plan.plannedAtomIds.size} " +
+                    "commit=${plan.generatedProject?.commitId ?: "none"} project=${plan.generatedProject?.path ?: "none"} status=SUCCESS"
+            } catch (failure: Exception) {
+                val reason = redactionFilter.redact(failure.message ?: failure.javaClass.simpleName)
+                handlePipelineHalt(runId, "saved at ${context.promptArtifact}", reason, failure, context.handoff.dagId)
+                "resume executed: $run status=HALTED"
             }
-
-            "resume executed: run=$runId dag=${context.handoff.dagId} prompt=${context.promptFingerprint} " +
-                "completed=${waveResult.completedAtoms.size} failed=${waveResult.failedAtoms.size} " +
-                "blocked=${waveResult.blockedAtoms.size} status=${if (waveResult.success) "SUCCESS" else "HALTED"}"
         }
     }
+
     fun execute(tokens: List<String>): RouterOutcome {
         when (tokens.getOrNull(1)?.lowercase()) {
             null, "status" -> uiEngine.renderBlock(renderer.renderStatusList(uiEngine.viewportWidth))

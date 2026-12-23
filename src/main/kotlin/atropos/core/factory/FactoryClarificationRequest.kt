@@ -151,9 +151,10 @@ data class FactoryClarificationRequest(
             require(path.parent == normalizedRoot && Files.isRegularFile(path) && !Files.isSymbolicLink(path)) {
                 "factory prompt artifact is unavailable"
             }
-            val fields = Files.readAllLines(path, StandardCharsets.UTF_8)
-            val prompt = fields.firstOrNull { it.startsWith("raw_text_redacted=") }
-                ?.substringAfter('=')?.trim().orEmpty()
+            // The request is the last field and may be a whole document, so it runs to the end of the file.
+            val document = Files.readString(path, StandardCharsets.UTF_8)
+            val fields = document.substringBefore("\nraw_text_redacted=").lines()
+            val prompt = document.substringAfter("\nraw_text_redacted=", "").trim()
             val rawHash = fields.firstOrNull { it.startsWith("raw_text_sha256=") }
                 ?.substringAfter('=')?.trim().orEmpty()
             val redactedHash = fields.firstOrNull { it.startsWith("redacted_text_sha256=") }

@@ -88,7 +88,8 @@ class CommandSecondaryDispatcher(
         else -> "saved $key = ${config.get(key)}, but nothing in ATROPOS uses this setting yet"
     }
 
-    fun dispatch(verb: String, tokens: List<String>, original: String): RouterOutcome? = when (verb) {
+    /** @param typed the line as it was typed; [original] has the mentioned documents in it. */
+    fun dispatch(verb: String, tokens: List<String>, original: String, typed: String): RouterOutcome? = when (verb) {
         "/pipeline" -> {
             uiEngine.renderBlock(pipelineHelpRenderer.render(uiEngine.viewportWidth))
             RouterOutcome.CONTINUE
@@ -287,7 +288,7 @@ class CommandSecondaryDispatcher(
         "/architect", "/compact", "/batch", "/simplify" -> unbuilt(verb)
 
         "/goal" -> {
-            val goalText = original.trim().substringAfter(' ', "").trim()
+            val goalText = typed.trim().substringAfter(' ', "").trim()
             if (goalText.isBlank()) {
                 uiEngine.renderNotice("usage: /goal <target description>")
                 RouterOutcome.CONTINUE

@@ -107,14 +107,27 @@ class AppFactoryRouter(
     fun runLocal(prompt: String): FactoryPlan {
         val request = planWave(prompt)
         mutationGate.requireAllowed(repoRoot, request.targetDirectory)
-        val result = orchestrator.execute(request)
+        return deliver(request, orchestrator.execute(request))
+    }
+
+    /** Carries a stopped run on from its last step, and checks and commits the project like a first run. */
+    fun resumeWave(context: FactoryResumeContext): FactoryPlan {
+        val request = planWave(FactoryClarificationRequest.loadPrompt(context.promptArtifact.parent))
+        check(request.requestId == context.handoff.runId) {
+            "the saved request belongs to run ${request.requestId}, not to ${context.handoff.runId}"
+        }
+        mutationGate.requireAllowed(repoRoot, request.targetDirectory)
+        return deliver(request, orchestrator.resume(request, context.handoff.dagId, context.acceptanceFreeze))
+    }
+
+    private fun deliver(request: WaveExecutionRequest, result: atropos.core.orchestration.WaveExecutionResult): FactoryPlan {
         check(result.success) {
             "Wave execution failed: ${result.message}. " +
                 "Completed: ${result.completedAtoms.joinToString(", ")}. " +
                 "Failed: ${result.failedAtoms.joinToString(", ")}. " +
                 "Blocked: ${result.blockedAtoms.joinToString(", ")}"
         }
-        return plan(prompt).copy(
+        return plan(request.prompt).copy(
             id = request.requestId,
             generatedProject = delivery.deliver(request, result),
             planningDagId = result.dagId,

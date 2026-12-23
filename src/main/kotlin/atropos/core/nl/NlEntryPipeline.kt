@@ -42,6 +42,8 @@ class NlEntryPipeline(
     private val resolver: LocalNlResolver = LocalNlResolver(),
     private val mentions: MentionResolver = MentionResolver(territoryRoots),
     private val attachmentReader: AttachmentReader = AttachmentReader(),
+    /** For a document that is built from. Only the ingest ceiling of [MentionResolver] limits it. */
+    private val documentReader: AttachmentReader = AttachmentReader(maxPromptChars = Int.MAX_VALUE),
     /**
      * Recognises a bare `@name` as a granted territory.
      *
@@ -60,36 +62,25 @@ class NlEntryPipeline(
     }
 ) {
     /**
-     * Resolves the mentions in [raw] and substitutes what they name.
+     * Reads the files [raw] mentions, for callers whose request *is* the document: `/factory run
+     * implement @spec.md`. [MentionExpansion.applyTo] puts the text in place without
+     * [IngestedAttachment.promptBlock]'s fences, which would end up in the extracted requirements.
      *
-     * For callers that are not asking a question — a `/factory run` whose
-     * prompt *is* the document, rather than a request about it. Those go
-     * through the command router, which never reached [accept], so
-     * `/factory run implement @spec.md` took the literal path string as its
-     * prompt and named the generated app after a directory.
+     * Shares [MentionResolver] with [accept]. A second resolution path would be a second answer to
+     * "may this file be read".
      *
-     * The text is substituted raw, without [IngestedAttachment.promptBlock]'s
-     * fences. Fences exist to keep a document from being read as the operator's
-     * request when both are sent to a model; here the document *is* the
-     * request, and the fence markers would end up in extracted requirements.
-     *
-     * Shares [MentionResolver] and [AttachmentReader] with [accept]. A second
-     * resolution path would be a second answer to "may this file be read".
+     * @param whole true when something is built from the document. A part that is cut off would be
+     *   missing from the result without anybody noticing. A question keeps the reader's limit.
      */
-    fun expandMentions(raw: String): MentionExpansion {
+    fun expandMentions(raw: String, whole: Boolean): MentionExpansion {
         val attachments = mutableListOf<IngestedAttachment>()
         val refused = mutableListOf<String>()
-        var expanded = raw
-
+        val contents = mutableMapOf<String, String>()
+        val reader = if (whole) documentReader else attachmentReader
         AtMentionScanner.scan(raw).forEach { mention ->
-            when (val ingested = ingest(mention, attachments, refused)) {
-                null -> Unit
-                else -> if (ingested.text != null) {
-                    expanded = expanded.replace("@$mention", ingested.text)
-                }
-            }
+            ingest(mention, attachments, refused, reader)?.text?.let { contents[mention] = it }
         }
-        return MentionExpansion(expanded, attachments, refused)
+        return MentionExpansion(contents, attachments, refused)
     }
 
     /**
@@ -100,7 +91,8 @@ class NlEntryPipeline(
     private fun ingest(
         mention: String,
         attachments: MutableList<IngestedAttachment>,
-        refused: MutableList<String>
+        refused: MutableList<String>,
+        reader: AttachmentReader = attachmentReader
     ): IngestedAttachment? {
         val candidate = territoryRoots.firstNotNullOfOrNull { root ->
             runCatching { root.resolve(mention.removePrefix("@")).normalize() }.getOrNull()
@@ -111,7 +103,7 @@ class NlEntryPipeline(
 
         return when (val resolution = mentions.resolve(mention, size)) {
             is MentionResolution.Resolved -> {
-                val ingested = attachmentReader.read(resolution)
+                val ingested = reader.read(resolution)
                 if (ingested == null) {
                     // Resolved but unreadable: permitted by every boundary and
                     // still not delivered. Reported as a refusal because that
@@ -182,18 +174,23 @@ class NlEntryPipeline(
 }
 
 /**
- * The text of a command with its mentions substituted, and what they were.
+ * What the mentions of a command stand for.
  *
+ * @param contents the text of each file that has one, by the name it was mentioned with.
  * @param refused never silently empty when a mention was refused: a command
  *   that ran against a document the engine could not read must not look like
  *   one that ran against the document.
  */
 data class MentionExpansion(
-    val text: String,
+    val contents: Map<String, String>,
     val attachments: List<IngestedAttachment>,
     val refused: List<String>
 ) {
-    val changed: Boolean get() = attachments.isNotEmpty() || refused.isNotEmpty()
+    /** Files that were asked for and whose text is not there, each with the reason. */
+    val unread: List<String>
+        get() = refused + attachments.filter { it.text.isNullOrBlank() }.map { "@${it.name} — no text could be read from it" }
+
+    fun applyTo(text: String): String = AtMentionScanner.replace(text, contents::get)
 
     /** What to tell the operator, or null when no mention was involved. */
     fun notice(): String? = buildList {

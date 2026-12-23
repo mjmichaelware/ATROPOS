@@ -24,13 +24,26 @@ object AtMentionScanner {
 
     fun scan(text: String): List<String> =
         MENTION.findAll(text)
-            .map { it.groupValues[1] }
+            .map(::path)
             .filter { candidate -> candidate.substringAfterLast('.', "").isNotEmpty() }
             // An email is `name@host.tld`: the `@` has a word character
             // immediately before it. A mention starts a token.
             .filter { candidate -> candidate.isNotBlank() }
             .distinct()
             .toList()
+
+    /**
+     * [text] with each mention replaced by what [content] gives for it, or left as typed when that is
+     * null. One pass over [text]: a mention inside the content is part of a document, not a request.
+     */
+    fun replace(text: String, content: (String) -> String?): String =
+        MENTION.replace(text) { match ->
+            val named = path(match)
+            content(named)?.plus(match.groupValues[1].drop(named.length)) ?: match.value
+        }
+
+    /** "build @spec.md." ends a sentence; the full stop is not part of the file's name. */
+    private fun path(match: MatchResult): String = match.groupValues[1].trimEnd('.', '!', '?', ':', ')')
 
     /** The prompt with mentions removed, so the remaining text is the request. */
     fun strip(text: String): String =
