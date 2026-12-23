@@ -24,6 +24,7 @@ class WaveNodeSynthesizer(
     private val model: WaveModel = ProviderWaveModel()
 ) {
     private val author = WaveFileAuthor(model)
+    private val planner = WaveFilePlanner(model)
 
     fun synthesize(request: WaveExecutionRequest): DagDefinition = DagDefinition(
         id = "dag-${request.requestId}",
@@ -69,30 +70,52 @@ class WaveNodeSynthesizer(
     }
 
     /**
-     * The program, its tests, and the check. A language without a layout gets the check alone,
-     * which says so and fails: a file in a guessed place would only cost quota.
+     * The files the request is broken down into, and the check. A request of a single sentence is one
+     * program and its tests. A language without a layout gets the check alone, which says so and
+     * fails: a file in a guessed place would only cost quota.
      */
     private fun buildNodesFromSpec(request: WaveExecutionRequest): List<DagNode> {
         val language = ProjectLanguage.layoutFor(ProjectLanguage.detect(request.projectSpec.prompt))
         val files = ProjectEntryFiles.of(language, AppProjectGenerator.safeName(request.projectSpec.intent.name))
-        val main = files?.let {
-            node(request, "main", "The program itself (${language.displayName})", DagNodeAction.CREATE_FILE, it.main, emptyList())
+        val plan = files?.let { planFiles(request, language, it) } ?: WaveFilePlan()
+        val names = plan.files.withIndex().associate { (index, file) ->
+            file.path to when (file.path) {
+                files?.main -> "main"
+                files?.test -> "test"
+                else -> "file${index + 1}"
+            }
         }
-        val test = files?.let {
-            node(request, "test", "Tests of what was asked for (${language.displayName})", DagNodeAction.CREATE_FILE, it.test, listOfNotNull(main?.id))
+        val written = plan.files.map { file ->
+            val needs = file.needs.map { nodeId(names.getValue(it), request) }
+            node(request, names.getValue(file.path), file.purpose, DagNodeAction.CREATE_FILE, file.path, needs)
         }
-        val verify = node(
-            request, "verify", "Run the project's own check (${language.displayName})", DagNodeAction.VERIFY, "sh $CHECK", listOfNotNull(test?.id)
+        return written + node(
+            request, "verify", "Run the project's own check (${language.displayName})", DagNodeAction.VERIFY, "sh $CHECK", written.map { it.id }
         )
-        return listOfNotNull(main, test, verify)
     }
+
+    private fun planFiles(request: WaveExecutionRequest, language: ProjectLanguage, entry: ProjectEntryFiles): WaveFilePlan {
+        val passages = RequestPassages.of(request.prompt)
+        if (passages.size > 1) {
+            return planner.plan(request, passages, language, entry).also { it.save(request.targetDirectory) }
+        }
+        val all = passages.map { it.number }.toSet()
+        return WaveFilePlan(
+            listOf(
+                PlannedFile(entry.main, "The program itself (${language.displayName})", emptyList(), all),
+                PlannedFile(entry.test, "Tests of what was asked for (${language.displayName})", listOf(entry.main), all)
+            )
+        )
+    }
+
+    private fun nodeId(name: String, request: WaveExecutionRequest) = "node-$name-${request.requestId}"
 
     private fun node(
         request: WaveExecutionRequest, name: String, label: String, action: DagNodeAction, payload: String, dependencies: List<String>
     ): DagNode {
         val written = if (action == DagNodeAction.CREATE_FILE) listOf(payload) else emptyList()
         return DagNode(
-            id = "node-$name-${request.requestId}",
+            id = nodeId(name, request),
             dagId = "dag-${request.requestId}",
             label = label,
             dependencies = dependencies,

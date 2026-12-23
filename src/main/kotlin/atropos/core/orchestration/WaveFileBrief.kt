@@ -26,7 +26,7 @@ object WaveFileBrief {
             appendLine("name: ${intent.name} (package or module name where one is needed: $packageName)")
             appendLine("kind: ${intent.kind}")
             if (intent.features.isNotEmpty()) appendLine("features: ${intent.features.joinToString(", ")}")
-            section("What was asked for", RedactionFilter().redact(request.prompt))
+            asked(path, request)
             existing(path, worktree)
             section(
                 "How the finished project is checked (verify.sh)",
@@ -39,6 +39,23 @@ object WaveFileBrief {
             appendLine("- A test must fail when the program does not do what was asked.")
             appendLine("- Answer with the contents of $path and nothing else.")
         }
+    }
+
+    /**
+     * A planned file gets its own passages and the names of its neighbours. The whole request comes
+     * with it as long as it is short; a long document would bury the few lines that matter here.
+     */
+    private fun StringBuilder.asked(path: String, request: WaveExecutionRequest) {
+        val redaction = RedactionFilter()
+        val plan = WaveFilePlan.load(request.targetDirectory)
+        val planned = plan?.files?.firstOrNull { it.path == path }
+        if (planned == null || request.prompt.length <= WaveFilePlanner.PART_CHARS) {
+            section("What was asked for", redaction.redact(request.prompt))
+        }
+        if (planned == null) return
+        val passages = RequestPassages.of(request.prompt).filter { it.number in planned.passages }
+        section("The passages this file answers", passages.joinToString("\n") { redaction.redact(it.toString()) })
+        section("The other files of the program", plan.files.filter { it != planned }.joinToString("\n") { "${it.path}: ${it.purpose}" })
     }
 
     private fun StringBuilder.existing(path: String, worktree: Path) {
