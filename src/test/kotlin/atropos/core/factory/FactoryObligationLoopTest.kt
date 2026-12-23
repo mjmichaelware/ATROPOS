@@ -4,6 +4,7 @@ import atropos.core.dag.DagNode
 import atropos.core.dag.DagNodeAction
 import atropos.core.dag.DagNodeState
 import atropos.core.dag.DagStore
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
@@ -11,6 +12,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-factory-loop-01",
+    guards = ["SD12-AF-07"],
+    statement = "If a factory run goes through its steps, then it goes on while something gets done and stops as soon as nothing does.",
+    hit = "Steps run in the order they depend on each other, and a round that finishes nothing ends the run with its reason.",
+    miss = "The same round is run again and again with nothing to show for it, and the step counts as done or the run as busy.",
+    reviewBy = "2027-06-23"
+)
 class FactoryObligationLoopTest {
     @Test
     fun outer_loop_refuses_wave_that_executes_no_atoms() {
