@@ -17,6 +17,7 @@ import atropos.core.factory.FactoryProgressGuard
 import atropos.core.factory.FactoryRepairRouter
 import atropos.core.factory.TargetPlatform
 import atropos.core.memory.LocalMemoryStore
+import atropos.core.neurosymbolic.ChaosDigitalTwinRunner
 import atropos.core.ops.VercelDeploymentDriver
 import atropos.core.planning.PartitionCluster
 import atropos.core.policy.BoundedAgencyGate
@@ -26,6 +27,7 @@ import atropos.core.provider.ProviderOnboardingService
 import atropos.core.territory.TerritoryGrantService
 import atropos.core.territory.TerritoryService
 import atropos.core.territory.TerritoryStore
+import atropos.core.thinking.Thinking
 import atropos.core.verification.VerifiedCompletionGate
 import atropos.core.worktree.IsolatedWorktreeService
 import atropos.core.AtroposRepoRootLocator
@@ -335,14 +337,13 @@ class AutonomousWaveOrchestrator(
             evidencePath = result.evidencePaths.firstOrNull()
         )
 
-        if (result.success) {
-            atropos.core.neurosymbolic.ChaosDigitalTwinRunner(10).runChaosSimulation(request.targetDirectory)
-        }
+        val chaos = if (result.success) ChaosDigitalTwinRunner().runChaosSimulation(request.targetDirectory).render() else "not tried: the run failed"
+        Thinking.step("chaos", chaos)
 
         memoryStore.rememberDetailed(
             kind = atropos.core.memory.MemoryKind.NOTE,
             title = "wave execution finished: $requestId",
-            body = "success=${result.success} completed=${result.completedAtoms.size} failed=${result.failedAtoms.size} blocked=${result.blockedAtoms.size} duration=${Instant.now().toEpochMilli() - startTime.toEpochMilli()}ms",
+            body = "success=${result.success} completed=${result.completedAtoms.size} failed=${result.failedAtoms.size} blocked=${result.blockedAtoms.size} duration=${Instant.now().toEpochMilli() - startTime.toEpochMilli()}ms chaos=$chaos",
             tags = listOf("wave", if (result.success) "success" else "failure", "orchestrator"),
             subjectType = "wave_execution",
             subjectId = requestId
@@ -360,7 +361,7 @@ class AutonomousWaveOrchestrator(
         freeze: FactoryAcceptanceFreeze
     ): WaveExecutionResult {
         val requestId = request.requestId
-        atropos.core.thinking.Thinking.step(
+        Thinking.step(
             "resume",
             "AutonomousWaveOrchestrator resuming run '$requestId' on DAG '$dagId' with freeze_sha256=${freeze.sha256}"
         )
