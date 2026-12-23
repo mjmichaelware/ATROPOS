@@ -1,11 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.provider
 
+import atropos.core.verification.charter.Charter
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-answer-room-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a provider says how many tokens are left, then answers are kept below that, for as long as it is true and only when the provider said it.",
+    hit = "A stated balance or limit lowers the room, and a limit that renews every minute is forgotten after a minute.",
+    miss = "A number inside a model's own answer lowers the room, or an old limit keeps cutting answers short.",
+    reviewBy = "2027-06-23"
+)
 class ProviderTokenBudgeterTest {
 
     @BeforeTest

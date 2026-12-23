@@ -1,12 +1,21 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.provider
 
+import atropos.core.verification.charter.Charter
 import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-provider-request-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a question goes to a provider, then it is written the way that provider reads it, with the room that was asked for.",
+    hit = "Each provider gets its own fields, its own headers and the asked number of tokens.",
+    miss = "A provider gets a request in another one's shape, or a different amount of room than was asked for.",
+    reviewBy = "2027-06-23"
+)
 class UniversalRequestAdapterTest {
 
     @Test
