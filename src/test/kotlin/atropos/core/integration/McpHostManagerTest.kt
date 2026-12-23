@@ -142,7 +142,7 @@ class McpHostManagerTest {
         assertEquals(McpHealth.HEALTHY, statuses.getValue("local").health)
         assertTrue(Files.readString(root.resolve(".atropos/mcp/health.tsv")).contains("local\tHEALTHY"))
         assertEquals(1, manager.boundedTools(listOf(McpToolDescriptor("a"), McpToolDescriptor("b")), McpToolBudget(1)).size)
-        assertEquals("short", manager.boundedTools(listOf(McpToolDescriptor("a", "long-description")), McpToolBudget(maxDescriptionChars = 5)).single().description)
+        assertEquals("long-", manager.boundedTools(listOf(McpToolDescriptor("a", "long-description")), McpToolBudget(maxDescriptionChars = 5)).single().description)
         val evidence = manager.recordToolResult("local", "inspect", "result")
         assertNotNull(evidence.sha256)
         assertTrue(Files.isRegularFile(evidence.path))

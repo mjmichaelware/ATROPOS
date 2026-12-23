@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.integration
 
+import atropos.core.security.SecretSinkKind
+import atropos.core.security.SecretSinkMatrix
 import atropos.core.verification.charter.Charter
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -152,6 +154,7 @@ class McpServerConversationTest {
             exchange.responseBody.use { if (sent.isNotEmpty()) it.write(sent) }
         }
         http.start()
+        SecretSinkMatrix.setPermitted(SecretSinkKind.EGRESS_URL, true)
         try {
             Files.writeString(
                 root.resolve("mcp.json"),
@@ -161,6 +164,7 @@ class McpServerConversationTest {
             assertContains(result.text, "and another")
             assertEquals(listOf(null, "visit-1", "visit-1", null, "visit-4", "visit-4", "visit-4"), sessions)
         } finally {
+            SecretSinkMatrix.resetDefaults()
             http.stop(0)
         }
     }

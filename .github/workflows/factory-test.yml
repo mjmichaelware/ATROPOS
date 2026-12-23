@@ -15,10 +15,3 @@ jobs:
         run: bash scripts/github-actions-clean-runner.sh
       - name: Build Factory
         run: ./gradlew clean jar
-      # The program itself, so that a branch can be run and not only compiled.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: atropos-jar
-          path: build/libs/ATROPOS.jar
-          if-no-files-found: error
-          retention-days: 3

@@ -89,8 +89,8 @@ internal object McpConfigParser {
         if (listed != null) {
             require(listed.startsWith("[")) { "mcp.json servers must be an array" }
             return objectValues(extractBalanced(listed, 0, '[', ']')).map { objectText ->
-                val name = stringMember(objectText, "name")?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: error("mcp.json server name is required")
+                val name = stringMember(objectText, "name")?.trim().orEmpty()
+                require(name.isNotEmpty()) { "mcp.json server name is required" }
                 name to objectText
             }
         }
