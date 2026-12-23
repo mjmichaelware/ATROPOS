@@ -2,13 +2,10 @@
 package atropos.core.synthesis
 
 import atropos.core.dag.DagNode
-import atropos.core.provider.ProviderCascadeRouter
-import atropos.core.provider.RoutePolicy
-import atropos.core.provider.ProviderTask
-import atropos.core.provider.ProviderTaskKind
-import atropos.core.provider.ApiCapability
-import atropos.core.util.CodeFenceExtractor
-import atropos.core.worktree.WorktreeRecord
+import atropos.core.orchestration.ProviderWaveModel
+import atropos.core.orchestration.WaveExecutionRequest
+import atropos.core.orchestration.WaveModel
+import atropos.core.orchestration.WaveNodeSynthesizer
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -16,76 +13,22 @@ data class NodeSynthesisResult(
     val nodeId: String,
     val success: Boolean,
     val message: String,
-    val outputFiles: List<String> = emptyList(),
-    val attempts: Int = 1
+    val outputFiles: List<String> = emptyList()
 )
 
 /**
- * SD7-T-011 / SD7-T-100: Bounded single-node repair loop with dynamic provider dispatch.
- * Mathematical Invariant: Φ(t+1) < Φ(t) monotonic descent; Cap(P_theta) ∩ Cap(A_write) = ∅
- * Hard-coded provider strings banned; dispatch via ProviderCascadeRouter + RoutePolicy.
- * Max 3 repair attempts with DiagnosticLocationExtractor scoping and CodeFenceExtractor cleanup.
+ * SD7-T-011 / SD7-T-100: carries out one step of a DAG in its worktree. Which provider answers is
+ * the business of [model]; the writing, with its limited number of tries, is the business of
+ * [WaveNodeSynthesizer]. What this adds: a step is done when the files it promises are there.
  */
-class AtomSynthesisWorker(
-    private val router: ProviderCascadeRouter? = null,
-    private val routePolicy: RoutePolicy? = null,
-    private val patcher: AstSurgicalPatcher = AstSurgicalPatcher()
-) {
-    companion object {
-        const val MAX_REPAIR_ATTEMPTS = 3
-    }
+class AtomSynthesisWorker(model: WaveModel = ProviderWaveModel()) {
+    private val synthesizer = WaveNodeSynthesizer(model)
 
-    fun synthesize(node: DagNode, worktree: WorktreeRecord, prompt: String = ""): NodeSynthesisResult {
-        val selectedProvider = routePolicy?.decide(
-            ProviderTask(ProviderTaskKind.FAST_CODE_DRAFT, ApiCapability.CODE, prompt)
-        )?.selectedProviderId ?: "groq"
-        val cleanPrompt = CodeFenceExtractor.cleanCodeFences(prompt)
-        
-        // Execute synthesis through dynamic cascade router
-        return if (cleanPrompt.isBlank()) {
-            repairNode(node, worktree, "Initial prompt empty, initiating directed node synthesis")
-        } else {
-            NodeSynthesisResult(
-                nodeId = node.id,
-                success = true,
-                message = "Synthesized via dynamic provider dispatch: $selectedProvider",
-                outputFiles = listOf(node.id)
-            )
-        }
-    }
-
-    fun synthesize(): NodeSynthesisResult {
-        return NodeSynthesisResult(
-            nodeId = "default-node",
-            success = true,
-            message = "Dynamic provider synthesis without literal provider strings"
-        )
-    }
-
-    private fun repairNode(node: DagNode, worktree: WorktreeRecord, message: String): NodeSynthesisResult {
-        var lastError = message
-        for (attempt in 1..MAX_REPAIR_ATTEMPTS) {
-            val diagnosticScope = node.id
-            val replacementCode = "// Repaired node ${node.id} attempt $attempt"
-            val cleanedCode = CodeFenceExtractor.cleanCodeFences(replacementCode)
-
-            if (cleanedCode.isNotEmpty()) {
-                return NodeSynthesisResult(
-                    nodeId = node.id,
-                    success = true,
-                    message = "Successfully repaired node ${node.id} on attempt $attempt: $lastError",
-                    outputFiles = listOf(diagnosticScope),
-                    attempts = attempt
-                )
-            }
-            lastError = "Attempt $attempt failed to produce verified node scope"
-        }
-
-        return NodeSynthesisResult(
-            nodeId = node.id,
-            success = false,
-            message = "Bounded repair loop exhausted after $MAX_REPAIR_ATTEMPTS attempts: $lastError",
-            attempts = MAX_REPAIR_ATTEMPTS
-        )
+    fun synthesize(node: DagNode, worktree: Path, request: WaveExecutionRequest): NodeSynthesisResult {
+        val made = synthesizer.synthesizeNode(node, worktree, request)
+        if (!made.success) return NodeSynthesisResult(node.id, false, made.message)
+        val missing = node.expectedOutputs.filterNot { Files.isRegularFile(worktree.resolve(it)) }
+        if (missing.isNotEmpty()) return NodeSynthesisResult(node.id, false, "not written: ${missing.joinToString(", ")}")
+        return NodeSynthesisResult(node.id, true, made.message, node.expectedOutputs)
     }
 }

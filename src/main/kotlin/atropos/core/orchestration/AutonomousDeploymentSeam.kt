@@ -170,7 +170,5 @@ class AutonomousDeploymentSeam(
         return driver.uploadFileContract(sampleBytes)
     }
 
-    fun wireOrphanSubsystems(repoRoot: Path, orchestrator: AutonomousWaveOrchestrator): WiredSubsystems {
-        return SystemicOrphanDoctor(repoRoot).wireAll(orchestrator)
-    }
+    fun wireOrphanSubsystems(repoRoot: Path): WiredSubsystems = SystemicOrphanDoctor(repoRoot).wireAll()
 }
