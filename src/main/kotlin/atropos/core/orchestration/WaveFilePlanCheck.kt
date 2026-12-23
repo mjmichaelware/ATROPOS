@@ -24,7 +24,7 @@ object WaveFilePlanCheck {
             add("a FILE line has five parts; the fourth is 'needs:' and the paths, the last is 'for:' and the passage numbers, as in 'for: 1-3, 5'")
         }
         if (plan.unreadable.any { it.startsWith("NONE") }) add("a NONE line has three parts; the second is only passage numbers, as in '4, 6-7'")
-        plan.nothingToBuild.filterValues { it.trimEnd('.').equals(WaveFilePlan.REASON, ignoreCase = true) }.keys.takeIf { it.isNotEmpty() }?.let {
+        plan.nothingToBuild.filterValues { !isReason(it) }.keys.takeIf { it.isNotEmpty() }?.let {
             add("passages ${it.sorted().joinToString(", ")} are set aside without a reason; plan the files they ask for, or say what they are instead")
         }
         plan.files.forEach { file ->
@@ -40,6 +40,12 @@ object WaveFilePlanCheck {
         if (entry != null) listOf(entry.main, entry.test).filterNot(paths::contains).forEach { add("'$it' is missing; the check starts there") }
         if (isEmpty()) cycle(plan)?.let(::add)
     }
+
+    /** The [passages] that neither a file nor a real reason answers. */
+    fun open(plan: WaveFilePlan, passages: Set<Int>): Set<Int> =
+        passages - plan.files.flatMap { it.passages }.toSet() - plan.nothingToBuild.filterValues(::isReason).keys
+
+    private fun isReason(text: String): Boolean = text.isNotBlank() && !text.trimEnd('.').equals(WaveFilePlan.REASON, ignoreCase = true)
 
     fun isProjectPath(path: String): Boolean {
         val parts = path.split('/')

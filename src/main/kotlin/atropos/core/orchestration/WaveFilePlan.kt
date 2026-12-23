@@ -53,13 +53,20 @@ data class WaveFilePlan(
         /** What stands in the pattern of a NONE line. Whoever answers with it has given no reason. */
         const val REASON = "why they ask for nothing to be built"
 
+        /** The two forms as an author is shown them. Repeated as a heading, they are no part of a plan. */
+        val FORMS = listOf(
+            "FILE | path | purpose, precise enough to write the file from | needs: paths that must be written first | for: passage numbers",
+            "NONE | passage numbers | $REASON"
+        )
+
         /** Null when the project was not planned file by file. */
         fun load(project: Path): WaveFilePlan? =
             project.resolve(STORED_AT).takeIf { Files.isRegularFile(it) }?.let { parse(Files.readString(it)) }
 
         fun parse(text: String): WaveFilePlan {
             var plan = WaveFilePlan()
-            text.lines().map { it.trim().trimStart('-', '*', ' ').trim('`') }.filter { it.startsWith("FILE") || it.startsWith("NONE") }.forEach { line ->
+            text.lines().map { it.trim().trimStart('-', '*', ' ').trim('`') }
+                .filter { (it.startsWith("FILE") || it.startsWith("NONE")) && it !in FORMS }.forEach { line ->
                 plan += readLine(line.split('|').map(String::trim)) ?: WaveFilePlan(unreadable = listOf(line))
             }
             return plan
@@ -67,8 +74,8 @@ data class WaveFilePlan(
 
         private fun readLine(cells: List<String>): WaveFilePlan? = when {
             cells[0] == "FILE" -> file(cells)
-            cells.size == 3 && cells[0] == "NONE" && cells[2].isNotEmpty() -> passages(cells[1])?.let { passages ->
-                WaveFilePlan(nothingToBuild = passages.associateWith { cells[2] })
+            cells.size in 2..3 && cells[0] == "NONE" -> passages(cells[1])?.let { passages ->
+                WaveFilePlan(nothingToBuild = passages.associateWith { cells.getOrElse(2) { "" } })
             }
             else -> null
         }

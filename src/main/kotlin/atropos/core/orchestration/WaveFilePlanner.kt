@@ -11,9 +11,12 @@ import atropos.core.thinking.Thinking
 /**
  * Breaks a request down into the files that answer it. A model proposes, [WaveFilePlanCheck]
  * decides, and what was wrong goes back to the model. A document too long for one question is
- * planned part by part, each part seeing the files planned so far.
+ * planned part by part, each part seeing the files planned so far. A plan that is good except for
+ * passages it twice left open is kept, and [WavePassagePlacer] finds the files for those.
  */
 class WaveFilePlanner(private val model: WaveModel) {
+    private val placer = WavePassagePlacer(model)
+
     fun plan(request: WaveExecutionRequest, passages: List<Passage>, language: ProjectLanguage, entry: ProjectEntryFiles): WaveFilePlan {
         val parts = parts(passages)
         return parts.foldIndexed(WaveFilePlan()) { index, planned, part ->
@@ -28,7 +31,7 @@ class WaveFilePlanner(private val model: WaveModel) {
     ): WaveFilePlan {
         var objections = emptyList<String>()
         var previous = ""
-        repeat(TRIES) {
+        repeat(TRIES) { attempt ->
             val question = question(planned, part, request, language, entry, last) + correction(previous, objections)
             val answer = when (val asked = model.ask(question, "Planning the files of ${request.projectSpec.intent.name}")) {
                 is WaveAnswer.Unavailable -> error("the request was not planned: ${asked.reason}")
@@ -38,7 +41,10 @@ class WaveFilePlanner(private val model: WaveModel) {
             val expected = part.map { it.number }.toSet()
             objections = WaveFilePlanCheck.problems(candidate, expected, entry.takeIf { last })
             if (objections.isEmpty()) return candidate
-            Thinking.detail("plan", "plan sent back: ${objections.joinToString("; ")}")
+            if (attempt > 0) placer.place(candidate, part)?.let { placed ->
+                if (WaveFilePlanCheck.problems(placed, expected, entry.takeIf { last }).isEmpty()) return placed
+            }
+            Thinking.detail("plan", "plan sent back: ${objections.joinToString("; ")}\n${answer.take(MAX_SHOWN_CHARS)}")
             previous = answer
         }
         error("the request was not planned; after $TRIES tries: ${objections.joinToString("; ")}")
@@ -53,8 +59,7 @@ class WaveFilePlanner(private val model: WaveModel) {
         appendLine("Plan the files of a program in ${language.displayName}. Each file is written later by someone who sees its purpose and the passages you name for it.")
         appendLine()
         appendLine("Answer only with lines of these two forms:")
-        appendLine("FILE | path | purpose, precise enough to write the file from | needs: paths that must be written first | for: passage numbers")
-        appendLine("NONE | passage numbers | ${WaveFilePlan.REASON}")
+        WaveFilePlan.FORMS.forEach(::appendLine)
         appendLine()
         appendLine("Rules:")
         appendLine("- Every passage below is named in at least one line. Read its meaning, not its words: a wish told as a story counts.")
@@ -102,5 +107,6 @@ class WaveFilePlanner(private val model: WaveModel) {
 
         /** How much of a request one question carries, so that a small free model can still answer it. */
         const val PART_CHARS = 12_000
+        private const val MAX_SHOWN_CHARS = 2_000
     }
 }

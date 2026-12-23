@@ -59,6 +59,30 @@ class WaveFilePlannerTest {
     }
 
     @Test
+    fun `a sentence left open twice is asked about on its own`() {
+        val silent = good.replace("NONE | 3 | tells about the person", "NONE | [3]")
+        nodes(silent, silent, "[3] | none | tells about the person")
+        assertEquals(3, asked.size)
+        assertContains(asked[1], "passages 3 are set aside without a reason")
+        assertContains(asked[2], "[3] I grew up near a river.")
+        assertFalse("Let me search them" in asked[2], "asked about more than the open passage")
+        assertEquals(WaveFilePlan.parse(good), WaveFilePlan.load(project))
+
+        asked.clear()
+        nodes(silent, silent, "3 | `notes.py`, main.py | keep where it was written")
+        assertEquals(listOf(true, true, false), WaveFilePlan.load(project)?.files?.map { 3 in it.passages })
+    }
+
+    @Test
+    fun `a sentence nobody finds a file for is read by every author`() {
+        nodes(good.replace("tells about the person", WaveFilePlan.REASON))
+        assertEquals(3, asked.size)
+        val plan = WaveFilePlan.load(project)
+        assertTrue(plan!!.files.all { 3 in it.passages })
+        assertEquals(emptyMap(), plan.nothingToBuild)
+    }
+
+    @Test
     fun `a plan that cannot be carried out is refused with the reason`() {
         mapOf(
             good.replace("needs: none", "needs: main.py") to "circle",
@@ -67,8 +91,7 @@ class WaveFilePlannerTest {
             good.replace("notes.py", "verify.sh") to "not a file inside the project",
             good.replace("main.py | the", "app.py | the").replace("needs: main.py", "needs: app.py") to "'main.py' is missing",
             good.replace("for: 1, 2", "for: some") to "does not follow the format",
-            good.replace(" | needs: notes.py | for: 1, 2", "") to "a FILE line has five parts",
-            good.replace("tells about the person", WaveFilePlan.REASON) to "passages 3 are set aside without a reason"
+            good.replace(" | needs: notes.py | for: 1, 2", "") to "a FILE line has five parts"
         ).forEach { (answer, reason) ->
             asked.clear()
             assertContains(assertFailsWith<IllegalStateException>(answer) { nodes(answer) }.message.orEmpty(), reason)
@@ -79,6 +102,7 @@ class WaveFilePlannerTest {
 
     @Test
     fun `a plan in a slightly different hand is the same plan`() {
+        assertEquals(WaveFilePlan.parse(good), WaveFilePlan.parse(WaveFilePlan.FORMS.joinToString("\n") + "\n$good"))
         val other = """
             - FILE | `notes.py` | stores and finds notes | for: [1-2]
             - FILE | main.py | the command line | needs: [notes.py] | [1, 2]
