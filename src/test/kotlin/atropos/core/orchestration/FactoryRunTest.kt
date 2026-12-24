@@ -13,6 +13,7 @@ import atropos.core.factory.FactoryClarificationRequired
 import atropos.core.factory.FactoryDelivery
 import atropos.core.factory.GeneratedTree
 import atropos.core.provider.ProviderCascadeRouter
+import atropos.core.provider.ProviderCircuitBreaker
 import atropos.core.specgraph.DocumentReader
 import atropos.core.specgraph.FoundrySteps
 import atropos.core.verification.charter.Charter
@@ -20,6 +21,7 @@ import atropos.core.worktree.BoundedGitWorktreeCommandRunner
 import atropos.core.worktree.GitWorktreeOperation
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -37,6 +39,10 @@ import kotlin.test.assertTrue
     reviewBy = "2027-06-23"
 )
 class FactoryRunTest {
+    /** A provider that failed in another test of this program is passed over in this one as well. */
+    @BeforeTest
+    fun everybodyIsWell() = ProviderCircuitBreaker.reset()
+
     private val root: Path = Files.createTempDirectory("factory-run-")
     private val project: Path = root.resolve(".atropos/generated-projects/tool-r1")
     private val request = waveRequest("a command line tool in Python that adds two numbers", project)

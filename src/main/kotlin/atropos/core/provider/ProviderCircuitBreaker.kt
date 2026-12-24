@@ -20,19 +20,24 @@ object ProviderCircuitBreaker {
     private const val MAX_STRIKES_BEFORE_EXHAUSTION = 3
     private const val DEFAULT_RATE_LIMIT_QUARANTINE_SEC = 60L
 
+    /** Every pause ends. A run of weeks would otherwise lose one provider after the other for good. */
+    private const val FAILED_PAUSE_MILLIS = 15 * 60_000L
+
+    /** A key can be replaced and an account filled up while the program runs. */
+    private const val REFUSED_PAUSE_MILLIS = 6 * 60 * 60_000L
+
     private val providerStates = ConcurrentHashMap<String, ProviderHealthState>()
     private val quarantineReasons = ConcurrentHashMap<String, String>()
     private val quarantineExpiry = ConcurrentHashMap<String, Long>()
     private val strikeCounts = ConcurrentHashMap<String, AtomicInteger>()
 
-    fun isQuarantined(providerId: String): Boolean {
+    fun isQuarantined(providerId: String, now: Long = System.currentTimeMillis()): Boolean {
         val clean = providerId.trim().lowercase(Locale.US)
         val state = providerStates[clean] ?: ProviderHealthState.HEALTHY
         if (state == ProviderHealthState.HEALTHY) return false
 
         val expiry = quarantineExpiry[clean]
         if (expiry != null && expiry > 0L) {
-            val now = System.currentTimeMillis()
             if (now >= expiry) {
                 // Timed quarantine has expired: transition back to healthy
                 providerStates[clean] = ProviderHealthState.HEALTHY
@@ -51,7 +56,7 @@ object ProviderCircuitBreaker {
         val clean = providerId.trim().lowercase(Locale.US)
         providerStates[clean] = ProviderHealthState.QUARANTINED
         quarantineReasons[clean] = reason
-        quarantineExpiry.remove(clean)
+        quarantineExpiry[clean] = System.currentTimeMillis() + REFUSED_PAUSE_MILLIS
     }
 
     fun quarantineUntil(providerId: String, durationSeconds: Long, reason: String) {
@@ -74,6 +79,7 @@ object ProviderCircuitBreaker {
                 if (strikes >= MAX_STRIKES_BEFORE_EXHAUSTION) {
                     providerStates[clean] = ProviderHealthState.EXHAUSTED
                     quarantineReasons[clean] = "Exhausted after $strikes consecutive failure strikes ($reason)"
+                    quarantineExpiry[clean] = System.currentTimeMillis() + FAILED_PAUSE_MILLIS
                 }
             }
         }

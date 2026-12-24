@@ -6,7 +6,9 @@ import atropos.core.AIProvider
 import atropos.core.ProviderFactory
 import atropos.core.factory.ProjectLanguage
 import atropos.core.provider.ProviderCascadeRouter
+import atropos.core.provider.ProviderCircuitBreaker
 import java.nio.file.Path
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -22,6 +24,10 @@ import kotlin.test.assertTrue
     reviewBy = "2027-06-23"
 )
 class AutonomousAstHealingLoopTest {
+
+    /** A provider that failed in another test of this program is passed over in this one as well. */
+    @BeforeTest
+    fun everybodyIsWell() = ProviderCircuitBreaker.reset()
 
     @Test
     fun `every error in a compiler log is found with its place`() {
