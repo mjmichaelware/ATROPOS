@@ -21,6 +21,7 @@ class Program:
         self.folder = folder
         (folder / "rules.txt").write_text(page(*CHOIR), encoding="utf-8")
         self.rounds = 0
+        self.taken = set()
 
     def call(self, what, *more):
         paths = {name: str(self.folder / f"{name}.json") for name in ("questions", "out")}
@@ -32,6 +33,7 @@ class Program:
 
     def answer(self, people):
         asked = json.loads((self.folder / "questions.json").read_text(encoding="utf-8"))
+        self.taken |= {(q["seat"], *q["not_by"]) for q in asked}
         replies = {q["key"]: {"author": people[q["seat"]].name, "text": people[q["seat"]].ask(q["prompt"])} for q in asked}
         (self.folder / "replies.json").write_text(json.dumps(replies), encoding="utf-8")
         return ["--replies", str(self.folder / "replies.json")]
@@ -58,6 +60,7 @@ def test_read_to_the_end_one_process_at_a_time(program):
     result = program.run("read", PEOPLE)
     assert [atom["then"] for atom in result["atoms"]] == [meaning[2] for meaning in CHOIR.values()]
     assert result["complete"] and result["independent"]
+    assert program.taken == {("reader",), ("reader", "bob"), ("witness", "ann")}
 
 
 def test_then_what_was_built_is_held_against_it(program, tmp_path):

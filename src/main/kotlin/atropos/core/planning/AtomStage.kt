@@ -6,11 +6,7 @@ package atropos.core.planning
  * dimension belongs to.
  *
  * SpecGraph's planner synthesizes exactly this shape — `CONTRACT ->
- * IMPLEMENTATION -> VERIFICATION` per atom, joined by `MUST_PRECEDE` edges. The
- * internal planner produced no edges at all: [InternalAtomExtractor] never
- * populates `InternalAtom.dependencies`, so every node came out with an empty
- * dependency list and the whole plan was a flat set of simultaneously-ready
- * nodes.
+ * IMPLEMENTATION -> VERIFICATION` per atom, joined by `MUST_PRECEDE` edges.
  *
  * A measured factory run produced 12 nodes, 0 edges, all 12 `READY` — including
  * a `tests_acceptance` node that could run before the `functional_contract` node

@@ -7,6 +7,7 @@ import atropos.core.factory.SpecGraphAtomizer
 import atropos.core.ingest.AttachmentReader
 import atropos.core.ingest.IngestTerritory
 import atropos.core.ingest.MentionResolution
+import atropos.core.specgraph.DocumentNotRead
 import atropos.core.thinking.Narrate
 import java.nio.file.Files
 import java.nio.file.Path
@@ -20,14 +21,12 @@ import java.nio.file.Path
  * its test. The document reached the run as `record.task.take(80)` -- a label
  * on the DAG. It was never read.
  *
- * That is the whole of "ATROPOS cannot build itself from a document". Not a
- * missing extractor: the extractor works and produces 390 atoms from the
- * operator's document. Nothing asked it.
- *
- * This asks it. Resolution is deliberately narrow -- a path that exists, inside
- * territory, with an extension something can read -- and every way of failing
- * returns null so the caller falls back to the cradle DAG rather than starting
- * a run against a document it only half understood.
+ * Finding the document is deliberately narrow -- a path that exists, inside
+ * territory, with an extension something can read. A goal that names none gets
+ * null here and the cradle DAG from the caller. A document that is there and
+ * could not be read whole, or that nobody could understand, ends in
+ * [DocumentNotRead]: a run on anything else would finish and look like it had
+ * done what the document asks.
  */
 class SelfHostDocumentPlan(
     private val repoRoot: Path,
@@ -36,21 +35,19 @@ class SelfHostDocumentPlan(
      *
      * A seam rather than the class itself so a test can state the atoms and
      * assert the graph without a python interpreter, a SpecGraph checkout, or
-     * the ninety seconds a real atomization of a large document takes.
+     * a model.
      */
-    private val atomize: (Path, String, String, String, String) -> CanonicalAtomization =
-        { root, projectId, source, fingerprint, spans ->
-            SpecGraphAtomizer().atomizeToRecords(root, projectId, source, fingerprint, spans)
-        },
+    private val atomize: (Path, String, String) -> CanonicalAtomization =
+        { root, source, fingerprint -> SpecGraphAtomizer().atomizeToRecords(root, source, fingerprint) },
     /**
      * The reader, with a far higher ceiling than the prompt path uses.
      *
      * [AttachmentReader]'s default clips at 200,000 characters because that is
      * how much of a file belongs in one model request without crowding out the
-     * operator's own words. Nothing here goes to a model: the text goes to the
-     * atomizer, and clipping it silently drops the atoms below the cut from a
-     * plan that would then finish and be wrong. The ingest ceiling still bounds
-     * what may enter at all.
+     * operator's own words. The Foundry divides this text into questions of its
+     * own, and clipping it here would drop the atoms below the cut from a plan
+     * that would then finish and be wrong. The ingest ceiling still bounds what
+     * may enter at all.
      */
     private val attachmentReader: AttachmentReader = AttachmentReader(maxPromptChars = MAXIMUM_DOCUMENT_CHARACTERS),
     private val maximumAtoms: Int = DEFAULT_MAXIMUM_ATOMS,
@@ -72,11 +69,11 @@ class SelfHostDocumentPlan(
         val evidenceLine: String
     )
 
-    /**
-     * The atoms of the document [task] names, or null when it names none this
-     * run can read.
-     */
-    fun atomize(goalId: String, task: String): Atomized? {
+    /** A document as it stands now. [source] is null when the prompt carried it inline. */
+    data class Document(val label: String, val source: Path?, val text: String)
+
+    /** The document [task] names or carries, or null when it is an instruction without one. */
+    fun document(task: String): Document? {
         val source = locate(task)
         val label = source?.fileName?.toString() ?: "the goal prompt"
 
@@ -92,38 +89,29 @@ class SelfHostDocumentPlan(
         // failure this class was written to remove, one layer further out.
         // Unit tests could not catch it because they were the ones supplying
         // the path.
-        val text = source?.let(::readFile) ?: task.takeIf { looksLikeADocument(it) }
-        if (text.isNullOrBlank()) {
-            Narrate.ingest.skipped(
-                label,
-                if (source == null) "the goal states an instruction, not a document"
-                else "nothing readable came out of it — self-host falls back to the cradle graph"
-            )
+        val text = if (source != null) readFile(source) else task.takeIf { looksLikeADocument(it) } ?: return null
+        return Document(label, source, text)
+    }
+
+    /** The atoms of the document [task] names, or null when it names none. */
+    fun atomize(goalId: String, task: String): Atomized? {
+        val document = document(task)
+        if (document == null) {
+            Narrate.ingest.skipped("the goal prompt", "the goal states an instruction, not a document")
             return null
         }
+        val (label, source, text) = document
         Narrate.ingest.stage("self-host goal $goalId atomizing $label")
         Narrate.ingest.counted("characters read", text.length)
 
-        val atomization = atomize(
-            repoRoot,
-            goalId,
-            text,
-            fingerprint(text),
-            "document:$label"
-        )
-        if (!atomization.usable) {
-            Narrate.atomize.skipped(
-                "atomization of $label",
-                atomization.evidenceLine
-            )
-            return null
-        }
+        val atomization = atomize(repoRoot, text, fingerprint(text))
+        if (!atomization.usable) throw DocumentNotRead("$label: ${atomization.evidenceLine}")
 
         val atoms = atomization.atoms.take(maximumAtoms)
         if (atoms.size < atomization.atoms.size) {
             Narrate.atomize.trouble(
                 "${atomization.atoms.size} atoms is over the per-run ceiling of $maximumAtoms",
-                "planning the first $maximumAtoms; the rest need a second run"
+                "planning the first $maximumAtoms; the check at the end finds the rest missing and plans it"
             )
         }
         Narrate.atomize.headlineCount("atoms to plan", atoms.size, of = atomization.atoms.size)
@@ -140,25 +128,20 @@ class SelfHostDocumentPlan(
      * intent, and guessing wrong in the quiet direction means silently
      * planning the cradle graph again.
      *
-     * A wrong guess in the other direction costs an atomization that finds
-     * nothing, which falls back and says so.
+     * A wrong guess in the other direction costs a reading of a long
+     * instruction, whose demands are then the steps.
      */
     private fun looksLikeADocument(task: String): Boolean =
         task.length >= MINIMUM_DOCUMENT_CHARACTERS
 
-    private fun readFile(source: Path): String? {
+    private fun readFile(source: Path): String {
         val attachment = attachmentReader.read(
             MentionResolution.Resolved(source, source.fileName.toString().substringAfterLast('.', ""))
-        ) ?: return null
-        if (attachment.truncated) {
-            // Said, not swallowed. A plan built from the first fifth of a
-            // specification is a plan that will finish and be wrong.
-            Narrate.ingest.trouble(
-                "${source.fileName} was truncated at ${attachment.text?.length} characters",
-                "atoms below that point are not in this graph"
-            )
-        }
-        return attachment.text
+        ) ?: throw DocumentNotRead("${source.fileName} could not be opened")
+        // A plan built from the first fifth of a specification is a plan that will finish and be wrong.
+        if (attachment.truncated) throw DocumentNotRead("${source.fileName} is too long to be read whole")
+        return attachment.text?.takeIf { it.isNotBlank() }
+            ?: throw DocumentNotRead("no words could be taken out of ${source.fileName}")
     }
 
     private fun fingerprint(text: String): String =
@@ -201,20 +184,20 @@ class SelfHostDocumentPlan(
             .firstOrNull { Files.isRegularFile(it) }
     }
 
-    private companion object {
+    companion object {
         /**
-         * A ceiling on one run's graph.
+         * A ceiling on the graph of one round.
          *
          * Not a judgement about the document: a node is a directory entry, a
          * meta file and a share of an advance budget, and several thousand of
-         * them on a phone is a run that cannot finish. Over the ceiling the
-         * operator is told the number and told a second run is needed, which is
-         * true and actionable, rather than being handed a graph that stalls.
+         * them on a phone is a run that cannot finish. What is over the ceiling
+         * comes in the next round, because the goal is held against the whole
+         * document before it counts as done.
          */
         const val DEFAULT_MAXIMUM_ATOMS = 600
 
         /** Well above any specification, well below the 8 MiB ingest ceiling. */
-        const val MAXIMUM_DOCUMENT_CHARACTERS = 4_000_000
+        private const val MAXIMUM_DOCUMENT_CHARACTERS = 4_000_000
 
         /**
          * Below this, a prompt is an instruction and not a document.
@@ -223,9 +206,9 @@ class SelfHostDocumentPlan(
          * anyone types into a goal, far shorter than any specification worth
          * atomizing.
          */
-        const val MINIMUM_DOCUMENT_CHARACTERS = 2_000
+        private const val MINIMUM_DOCUMENT_CHARACTERS = 2_000
 
         /** `@path/to/file.ext` or the bare path, with a readable extension. */
-        val CANDIDATE_PATTERN = Regex("""@?[\w./\-]+\.(?:md|txt|docx|pdf)\b""", RegexOption.IGNORE_CASE)
+        private val CANDIDATE_PATTERN = Regex("""@?[\w./\-]+\.(?:md|txt|docx|pdf)\b""", RegexOption.IGNORE_CASE)
     }
 }

@@ -1,18 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.planning
 
+import atropos.core.dag.OrderWithoutCircles
+
 /**
- * Derives the edges the internal planner was not producing.
+ * Adds the edges a text does not state.
  *
- * [InternalAtomExtractor.extract] sets `dependencies` only from phrases like
- * "depends on X" appearing literally in the source text. A generated
- * requirements document contains no such phrases, so every atom came out with an
- * empty dependency list and the synthesized DAG had no edges whatsoever.
- *
- * Edges come from [AtomStage]: within a section, implementation waits on the
- * contract and verification waits on the implementation. That is the same shape
- * SpecGraph's planner emits, arrived at from the dimensions this side already
- * has, so a plan built by either route orders the same way.
+ * A reader finds what a text says or means about order. Beyond that, edges come
+ * from [AtomStage]: within a section, implementation waits on the contract and
+ * verification waits on the implementation.
  *
  * Scoped to the section deliberately. Two sections of a document describe
  * different requirements and have no inherent order; joining them would
@@ -24,21 +20,23 @@ object InternalAtomDependencyModel {
     /**
      * [atoms] with their stage dependencies filled in.
      *
-     * Textual dependencies already present are kept and merged rather than
-     * replaced — those came from the source stating an order explicitly, which
-     * outranks anything inferred from structure.
+     * Dependencies already present came from the text and outrank anything
+     * inferred from structure, so an inferred edge that would close a circle
+     * with them is left out.
      *
      * Only ids present in [atoms] are emitted. A dependency on an atom that was
      * never created would block its dependant forever, which is worse than the
      * missing edge it was meant to add.
      */
     fun withStageDependencies(atoms: List<InternalAtom>): List<InternalAtom> {
-        val known = atoms.map { it.id }.toSet()
+        val place = atoms.withIndex().associate { (position, atom) -> atom.id to position }
+        val order = OrderWithoutCircles(atoms.size)
+        atoms.forEachIndexed { position, atom -> atom.dependencies.mapNotNull(place::get).forEach { order.add(position, it) } }
         val bySectionAndStage: Map<Pair<String, AtomStage>, List<String>> = atoms
             .groupBy { it.sectionId to AtomStage.of(it.dimension) }
             .mapValues { (_, group) -> group.map { it.id } }
 
-        return atoms.map { atom ->
+        atoms.forEachIndexed { position, atom ->
             val predecessorStage = AtomStage.predecessorOf(AtomStage.of(atom.dimension))
             val inherited = predecessorStage
                 ?.let { bySectionAndStage[atom.sectionId to it] }
@@ -55,12 +53,9 @@ object InternalAtomDependencyModel {
                     .orEmpty()
             }
 
-            val merged = (atom.dependencies + resolved)
-                .filter { it != atom.id && it in known }
-                .distinct()
-
-            if (merged == atom.dependencies) atom else atom.copy(dependencies = merged)
+            resolved.mapNotNull(place::get).forEach { order.add(position, it) }
         }
+        return atoms.mapIndexed { position, atom -> atom.copy(dependencies = order.before(position).map { atoms[it].id }) }
     }
 
     /**

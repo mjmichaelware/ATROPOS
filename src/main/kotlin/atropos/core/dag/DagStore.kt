@@ -28,6 +28,12 @@ class DagStore(private val root: Path = AtroposRepoRootLocator.resolve()) {
         writeLines(nodesPath, existing.map { DagAuthorityLineCodec.nodeToLine(it) })
     }
 
+    /** Writes the whole graph at once. */
+    fun replaceNodes(nodes: List<DAGNode>) {
+        Files.createDirectories(authorityDagDir)
+        writeLines(nodesPath, nodes.map { DagAuthorityLineCodec.nodeToLine(it) })
+    }
+
     fun loadNodes(): List<DAGNode> {
         return readLines(nodesPath).mapNotNull { DagAuthorityLineCodec.lineToNode(it) }
     }
@@ -35,8 +41,11 @@ class DagStore(private val root: Path = AtroposRepoRootLocator.resolve()) {
     fun saveDocument(doc: SourceDocument) {
         Files.createDirectories(authorityDagDir)
         val existing = loadDocuments().toMutableList()
-        val idx = existing.indexOfFirst { it.id == doc.id }
-        if (idx >= 0) existing[idx] = doc else existing += doc
+        val idx = existing.indexOfFirst { it.id == doc.id || it.originalPath == doc.originalPath }
+        if (idx < 0) existing += doc else {
+            val before = existing[idx]
+            existing[idx] = if (before.sha256 == doc.sha256) doc.copy(version = before.version) else doc.copy(version = before.version + 1)
+        }
         writeLines(docPath, existing.map { DagAuthorityLineCodec.docToLine(it) })
     }
 

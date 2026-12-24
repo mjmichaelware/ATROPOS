@@ -1,6 +1,7 @@
 package atropos.core.agent
 
 import atropos.core.AtroposRepoRootLocator
+import atropos.core.dag.DagDefinition
 import atropos.core.dag.DagExecutionService
 import atropos.core.dag.DagNodeState
 import atropos.core.memory.LocalMemoryStore
@@ -26,9 +27,11 @@ class SelfHostGoalService(
     private val completionGate: VerifiedCompletionGate = VerifiedCompletionGate(repoRoot = repoRoot),
     private val restartCoordinator: RestartCoordinator = RestartCoordinator(repoRoot = repoRoot, goalRunStore = store),
     private val stateSnapshotRecorder: SelfHostStateSnapshotRecorder = SelfHostStateSnapshotRecorder(restartCoordinator),
-    private val clock: () -> Instant = { Instant.now() }
+    private val clock: () -> Instant = { Instant.now() },
+    private val documentPlan: SelfHostDocumentPlan = SelfHostDocumentPlan(repoRoot),
+    private val intentCheck: SelfHostIntentCheck = SelfHostIntentCheck(repoRoot, documentPlan)
 ) {
-    private val bootstrapDagFactory = SelfHostBootstrapDagFactory(repoRoot, dagService, clock)
+    private val bootstrapDagFactory = SelfHostBootstrapDagFactory(repoRoot, dagService, clock, documentPlan)
     private val goalStartService = SelfHostGoalStartService(repoRoot = repoRoot, store = store, bootstrapDagFactory = bootstrapDagFactory, memoryStore = memoryStore, stateSnapshotRecorder = stateSnapshotRecorder, clock = clock)
     private val goalQueries = SelfHostGoalQueryService(store, dagService, memoryStore)
     private val contextPreflight = SelfHostContextPreflight(repoRoot)
@@ -93,6 +96,30 @@ class SelfHostGoalService(
         return SelfHostResult(true, "goal completed: $condition", SelfHostGoal(snapshotted, null))
     }
 
+    /**
+     * All steps are done. Whether the goal is done depends on what its document asks for: what is
+     * still missing becomes the next steps, as long as the rounds bring the goal closer.
+     */
+    private fun finishGoal(record: GoalRunRecord, dag: DagDefinition): SelfHostResult =
+        when (val verdict = intentCheck.check(record.task, dag)) {
+            is SelfHostIntentVerdict.Met -> {
+                verdict.evidence?.let { addEvidence(record.id, it) }
+                completeGoal(record.id, GoalTerminalCondition.VERIFIED_COMPLETE, "all nodes complete")
+            }
+            is SelfHostIntentVerdict.Open -> {
+                addEvidence(record.id, verdict.evidence)
+                if (verdict.closer) {
+                    val next = bootstrapDagFactory.openDemands(record, verdict.label, verdict.demands, dag)
+                    setDag(record.id, next.id).copy(message = "${verdict.demands.size} demands of ${verdict.label} are still open; they are the next steps")
+                } else {
+                    val named = verdict.demands.take(MOST_NAMED).joinToString("; ") { it.statement }
+                    stopForExternalInput(record.id, "the last steps brought ${verdict.label} no closer; ${verdict.demands.size} demands are open: $named")
+                }
+            }
+            is SelfHostIntentVerdict.NotChecked ->
+                SelfHostResult(false, "all steps are done, but nobody held them against the document: ${verdict.reason}", SelfHostGoal(store.resolve(record.id) ?: record, dag))
+        }
+
     fun stopForExternalInput(goalId: String, reason: String): SelfHostResult =
         completeGoal(goalId, GoalTerminalCondition.EXTERNAL_INPUT_REQUIRED, reason)
 
@@ -135,7 +162,7 @@ class SelfHostGoalService(
             if (allTerminal) {
                 val failedCount = dag.nodes.count { it.state == DagNodeState.FAILED }
                 val blockedCount = dag.nodes.count { it.state == DagNodeState.BLOCKED }
-                val completed = if (failedCount > 0 || blockedCount > 0) {
+                val finished = if (failedCount > 0 || blockedCount > 0) {
                     completeGoal(goalId, GoalTerminalCondition.TERMINAL_FAILURE, "$failedCount failed, $blockedCount blocked nodes")
                 } else {
                     addEvidence(
@@ -144,10 +171,15 @@ class SelfHostGoalService(
                             dag.nodes.count { it.state == DagNodeState.COMPLETE } +
                             " not-applicable=" + dag.nodes.count { it.state == DagNodeState.NOT_APPLICABLE }
                     )
-                    completeGoal(goalId, GoalTerminalCondition.VERIFIED_COMPLETE, "all nodes complete")
+                    finishGoal(record, dag)
                 }
-                if (completed.ok) {
-                    return SelfHostResult(false, "no ready nodes in DAG $dagId", SelfHostGoal(completed.goal?.record ?: record, dag))
+                val after = finished.goal?.record ?: record
+                return when {
+                    !finished.ok -> SelfHostResult(false, finished.message, SelfHostGoal(after, dag))
+                    !after.isTerminal() -> selectNextDagNode(goalId)
+                    after.terminalCondition == GoalTerminalCondition.EXTERNAL_INPUT_REQUIRED ->
+                        SelfHostResult(false, after.failureReason ?: finished.message, SelfHostGoal(after, dag))
+                    else -> SelfHostResult(false, "no ready nodes in DAG $dagId", SelfHostGoal(after, dag))
                 }
             }
             return SelfHostResult(false, "no ready nodes in DAG $dagId", SelfHostGoal(record, dag))
@@ -207,9 +239,13 @@ class SelfHostGoalService(
                 val completed = completeGoal(goalId, GoalTerminalCondition.TERMINAL_FAILURE, "$failedCount failed, $blockedCount blocked nodes")
                 return SelfHostResult(false, completed.message, completed.goal)
             }
-            val completion = completeGoal(goalId, GoalTerminalCondition.VERIFIED_COMPLETE, "all nodes complete")
-            if (!completion.ok) return completion
-            return SelfHostResult(true, "advanced and completed: all nodes complete", SelfHostGoal(completion.goal?.record ?: latest ?: before, latestDag))
+            val finished = finishGoal(latest, latestDag)
+            val after = finished.goal?.record
+            // The step itself went well, whatever the check of the whole goal says.
+            if (after?.terminalCondition != GoalTerminalCondition.VERIFIED_COMPLETE) {
+                return SelfHostResult(evaluated.ok, "advanced: ${after?.failureReason ?: finished.message}", SelfHostGoal(after ?: latest, latestDag))
+            }
+            return SelfHostResult(true, "advanced and completed: all nodes complete", SelfHostGoal(after, latestDag))
         }
         store.resolve(goalId)?.let { appendSnapshotEvidence(it, "advance") }
         return evaluated

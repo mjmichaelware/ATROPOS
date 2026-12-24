@@ -40,25 +40,6 @@ enum class AtomDimension {
     )
 }
 
-data class IngestedSection(
-    val id: String,
-    val heading: String,
-    val startLine: Int,
-    val endLine: Int,
-    val content: String,
-    val coordinates: String
-)
-
-data class IngestedDocument(
-    val documentId: String,
-    val projectId: String,
-    val sourcePath: String,
-    val sha256: String,
-    val content: String,
-    val sections: List<IngestedSection>,
-    val ingestedAt: Instant = Instant.now()
-)
-
 data class InternalAtom(
     val id: String = "atom-" + UUID.randomUUID().toString().take(12),
     val projectId: String = "",

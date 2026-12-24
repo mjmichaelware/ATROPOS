@@ -6,13 +6,13 @@
 The other program asks its models, writes the replies down and calls again:
 
     exit 0   the result is in --out
-    exit 3   somebody has to answer first: --questions holds [{"key", "seat", "prompt"}, ...]
+    exit 3   somebody has to answer first: --questions holds [{"key", "seat", "prompt", "not_by"}, ...]
     exit 4   part of it got no usable answer; standard error says which, and calling again asks again
     exit 2   called the wrong way
 
 --replies holds {key: {"author": who, "text": what they said}}. Replies to the
-`reader` and the `witness` should come from two different models. If they
-cannot, the result says so.
+`reader` and the `witness` should come from two different models: `not_by`
+names whoever sat in the other seat so far. If they cannot, the result says so.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from pathlib import Path
 from ..errors import SpecGraphError
 from .completion import check
 from .pipeline import read_text
-from .questions import Answers, Needs, Question, gather
+from .questions import READER, WITNESS, Answers, Needs, Question, gather
 from .slot import ReadingIncomplete
 
 
@@ -39,7 +39,10 @@ def main(arguments: list[str] | None = None) -> int:
             _take(asked, answers)
         result = _run(asked, answers)
     except Needs as needs:
-        _write(asked.questions, [{"key": q.key, "seat": q.seat, "prompt": q.prompt} for q in needs.questions])
+        other = {READER: sorted(answers.authors.get(WITNESS, ())), WITNESS: sorted(answers.authors.get(READER, ()))}
+        _write(asked.questions, [
+            {"key": q.key, "seat": q.seat, "prompt": q.prompt, "not_by": other[q.seat]} for q in needs.questions
+        ])
         return 3
     except SpecGraphError as error:
         print(error, file=sys.stderr)

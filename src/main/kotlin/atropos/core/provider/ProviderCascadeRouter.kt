@@ -69,7 +69,9 @@ class ProviderCascadeRouter(
         acceptResponse: (String) -> Boolean = { it.isNotBlank() },
         allowPaidProvider: Boolean = paidGate.status().active != null,
         /** The owner chose [requestedProvider], so the ranking only decides who comes after it. */
-        askRequestedFirst: Boolean = false
+        askRequestedFirst: Boolean = false,
+        /** The question stands as it is. Reminders about code, meant for authors of code, would change it. */
+        asWritten: Boolean = false
     ): ProviderCascadeResult {
         val payloadTokens = ProviderContextWindow.estimateTokens("$prompt\n$context")
         val ranked = providerOrder(requestedProvider, providerOrderOverride, allowPaidProvider, payloadTokens)
@@ -122,7 +124,7 @@ class ProviderCascadeRouter(
                     ?: FallbackChainRegistry.getActiveKey(provider)
                     ?: UniversalRequestAdapter.resolveApiKey(provider)
 
-                val adaptedPrompt = atropos.core.phase20.Phase20StructuralMetaAdapter.SHARED.adaptPrompt(provider, prompt)
+                val adaptedPrompt = if (asWritten) prompt else atropos.core.phase20.Phase20StructuralMetaAdapter.SHARED.adaptPrompt(provider, prompt)
                 val dialectContext = ProviderPromptDialect.forProvider(provider).formatContext(context)
                 val compose = { room: Int? ->
                     UniversalRequestAdapter.translate(provider, adaptedPrompt, dialectContext, apiKey = activeKey, maxTokens = room)

@@ -1,11 +1,12 @@
 package atropos.core.agent
 
-import atropos.core.factory.CanonicalAtomRecord
 import atropos.core.thinking.Narrate
 import atropos.core.dag.DagDefinition
 import atropos.core.dag.DagExecutionService
 import atropos.core.dag.DagNode
 import atropos.core.dag.DagNodeAction
+import atropos.core.dag.OrderWithoutCircles
+import atropos.core.specgraph.FoundAtom
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -23,8 +24,8 @@ import java.time.Instant
  *   "ATROPOS, build yourself from this" meant "ATROPOS, write one marker file".
  * - **The cradle graph.** Three nodes that prove the run chain itself works --
  *   probe the tree, write a marker, write its test. It is the right answer for
- *   a goal that names no document, and the right fallback when a named document
- *   cannot be read or cannot be atomized.
+ *   a goal that names no document, and only for that one: a document nobody
+ *   could read stops the goal instead.
  *
  * Both are built through [DagExecutionService.createDag]. There is one DAG
  * system (AGENTS.md 0.7); this decides what goes in it.
@@ -58,14 +59,7 @@ class SelfHostBootstrapDagFactory(
      * question rather than a paraphrase of it.
      */
     private fun documentGraph(record: GoalRunRecord, phase: String): DagDefinition? {
-        val plan = runCatching { documentPlan.atomize(record.id, record.task) }
-            .onFailure { failure ->
-                Narrate.plan.trouble(
-                    "could not plan from the document",
-                    failure.message ?: failure::class.simpleName.orEmpty()
-                )
-            }
-            .getOrNull() ?: return null
+        val plan = documentPlan.atomize(record.id, record.task) ?: return null
 
         val now = clock()
         // One node id per atom, by position.
@@ -78,13 +72,10 @@ class SelfHostBootstrapDagFactory(
         val nodeIdAt = plan.atoms.indices.map { index ->
             "${record.id}-atom-${(index + 1).toString().padStart(ATOM_INDEX_CELLS, '0')}"
         }
-        // And a separate map for resolving what an atom's stated dependencies
-        // point at. First declaration wins, so a repeated id resolves to the
-        // atom that earned it rather than to whichever came last.
-        val nodeIdByAtom = mutableMapOf<String, String>()
-        plan.atoms.forEachIndexed { index, atom ->
-            nodeIdByAtom.putIfAbsent(atom.id, nodeIdAt[index])
-        }
+        // A cycle on a device is a run that never ends. Every need the document
+        // states is kept unless it would close one, whichever way round the
+        // document puts the two; a repeated id means the atom that had it first.
+        val before = OrderWithoutCircles.among(plan.atoms.map { it.id }, plan.atoms.map { it.dependencies })
 
         val nodes = plan.atoms.mapIndexed { index, atom ->
             val nodeId = nodeIdAt[index]
@@ -92,20 +83,7 @@ class SelfHostBootstrapDagFactory(
             DagNode(
                 id = nodeId,
                 label = atom.statement.take(DAG_LABEL_CELLS).ifBlank { "atom ${index + 1}" },
-                // Only backward edges are kept.
-                //
-                // Not a simplification: it is what makes the graph acyclic by
-                // construction. An atom's stated dependencies come from a
-                // compiler that already breaks cycles, but this graph is
-                // executed on a device where a cycle means a run that never
-                // terminates, and "trust the upstream" is not a guarantee.
-                // Ordering is the document's own, so a backward edge is the
-                // dependency as written and a forward one is either a repaired
-                // cycle or a reference the document makes ahead of itself.
-                dependencies = atom.dependencies
-                    .mapNotNull(nodeIdByAtom::get)
-                    .filter { it < nodeId }
-                    .distinct(),
+                dependencies = before[index].map(nodeIdAt::get),
                 territory = atom.territory.ifEmpty { DEFAULT_TERRITORY },
                 action = DagNodeAction.PROVIDER_CALL,
                 actionPayload = atom.statement,
@@ -119,7 +97,36 @@ class SelfHostBootstrapDagFactory(
         Narrate.plan.counted("edges between them", nodes.sumOf { it.dependencies.size })
 
         return dagService.createDag(
-            label = "self-host phase $phase from ${plan.label}: ${nodes.size} atoms",
+            label = "$FROM_DOCUMENT $phase from ${plan.label}: ${nodes.size} atoms",
+            projectId = "atropos-self-host",
+            nodes = nodes
+        )
+    }
+
+    /** The next round of a goal: one step for each demand of its document that is still open after [done]. */
+    fun openDemands(record: GoalRunRecord, label: String, open: List<FoundAtom>, done: DagDefinition): DagDefinition {
+        val now = clock()
+        val round = fingerprint(done.id).take(ROUND_CELLS)
+        val nodes = open.take(SelfHostDocumentPlan.DEFAULT_MAXIMUM_ATOMS).mapIndexed { index, demand ->
+            val nodeId = "${record.id}-open-$round-${(index + 1).toString().padStart(ATOM_INDEX_CELLS, '0')}"
+            DagNode(
+                id = nodeId,
+                label = demand.statement.take(DAG_LABEL_CELLS),
+                territory = DEFAULT_TERRITORY,
+                action = DagNodeAction.PROVIDER_CALL,
+                actionPayload = buildString {
+                    append(demand.statement)
+                    append("\n\nThis was held against the repository and is still ${demand.state}. ${demand.why}".trimEnd())
+                    demand.sights.distinct().forEach { append("\n${it.path}:${it.lines}  ${it.words}") }
+                },
+                createdAt = now,
+                updatedAt = now,
+                metaFile = repoRoot.resolve(".atropos/dag/$nodeId.meta")
+            )
+        }
+        Narrate.plan.headlineCount("demands of $label still open", nodes.size, of = open.size)
+        return dagService.createDag(
+            label = "$FROM_DOCUMENT ${record.activePhase.orEmpty()} from $label: ${open.size} demands still open",
             projectId = "atropos-self-host",
             nodes = nodes
         )
@@ -182,12 +189,18 @@ class SelfHostBootstrapDagFactory(
         )
     }
 
-    private companion object {
+    companion object {
+        private const val FROM_DOCUMENT = "self-host phase"
+
+        /** Whether the steps of [dag] were read out of a document. */
+        fun isFromDocument(dag: DagDefinition): Boolean = dag.label.startsWith(FROM_DOCUMENT)
+
         /** Zero-padded so node ids sort in document order as strings. */
-        const val ATOM_INDEX_CELLS = 4
+        private const val ATOM_INDEX_CELLS = 4
+        private const val ROUND_CELLS = 6
 
         /** A DAG label is a line in a list, not the atom's whole statement. */
-        const val DAG_LABEL_CELLS = 120
+        private const val DAG_LABEL_CELLS = 120
 
         /**
          * Where a node may write when its atom named no files.
@@ -196,7 +209,7 @@ class SelfHostBootstrapDagFactory(
          * is a bound and not a hint, so an atom that states no paths gets the
          * narrowest useful one rather than the repository.
          */
-        val DEFAULT_TERRITORY = listOf(
+        private val DEFAULT_TERRITORY = listOf(
             "src/main/kotlin/atropos",
             "src/test/kotlin/atropos"
         )

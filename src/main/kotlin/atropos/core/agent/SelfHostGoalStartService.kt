@@ -17,6 +17,7 @@ class SelfHostGoalStartService(
     private val baselineReader: SelfHostGitBaselineReader = SelfHostGitBaselineReader(repoRoot)
 ) {
     fun start(goalName: String, phase: String): SelfHostResult {
+        var begun: GoalRunRecord? = null
         return try {
             Files.createDirectories(store.runsRoot())
             val baseline = baselineReader.read(bootstrapDagFactory::fingerprint)
@@ -35,7 +36,7 @@ class SelfHostGoalStartService(
                 updatedAt = now,
                 metaFile = store.runsRoot().resolve("$goalId.meta")
             )
-            val stored = store.update(record)
+            val stored = store.update(record).also { begun = it }
             val bootstrapDag = bootstrapDagFactory.create(stored, phase)
             val withDag = store.update(
                 stored.copy(
@@ -57,6 +58,15 @@ class SelfHostGoalStartService(
             )
             SelfHostResult(true, "self-host goal started: $goalId", SelfHostGoal(snapshotted, bootstrapDag))
         } catch (e: Exception) {
+            // A goal without steps would be picked up again and again as one that is still running.
+            begun?.let {
+                store.update(
+                    it.copy(
+                        status = GoalRunStatus.FAILED, terminalCondition = GoalTerminalCondition.TERMINAL_FAILURE,
+                        failureReason = e.message, finishedAt = clock()
+                    )
+                )
+            }
             SelfHostResult(false, "failed to start self-host goal: ${e.message}")
         }
     }

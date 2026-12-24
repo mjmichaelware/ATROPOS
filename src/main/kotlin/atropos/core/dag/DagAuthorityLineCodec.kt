@@ -13,7 +13,9 @@ internal object DagAuthorityLineCodec {
             node.state.name,
             node.implementationFiles.joinToString("|"),
             node.testFiles.joinToString("|"),
-            node.hash
+            node.hash,
+            node.wording,
+            node.document
         )
         return parts.joinToString("\t") { it.replace('\t', ' ').replace('\n', ' ') }
     }
@@ -31,7 +33,9 @@ internal object DagAuthorityLineCodec {
                 state = DAGNodeState.valueOf(parts[5]),
                 implementationFiles = parts[6].split("|").filter { it.isNotBlank() },
                 testFiles = parts[7].split("|").filter { it.isNotBlank() },
-                hash = parts[8]
+                hash = parts[8],
+                wording = parts.getOrElse(9) { "" },
+                document = parts.getOrElse(10) { "" }
             )
         } catch (_: Exception) {
             null

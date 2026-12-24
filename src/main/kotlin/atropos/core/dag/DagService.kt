@@ -3,49 +3,65 @@ package atropos.core.dag
 import atropos.core.AtroposRepoRootLocator
 import java.security.MessageDigest
 import java.nio.charset.StandardCharsets
-import java.nio.file.Files
 import java.nio.file.Path
 
+/**
+ * The graph of what was asked for. Everything is read from the store each time, so that all who
+ * hold a service see the same graph.
+ */
 class DagService(
     private val store: DagStore = DagStore(),
     private val repoRoot: Path = AtroposRepoRootLocator.resolve()
 ) {
-    private val nodeMap = mutableMapOf<String, DAGNode>()
-
     fun addNode(node: DAGNode): DAGNode {
-        val hashed = node.copy(hash = hashNode(node))
-        nodeMap[hashed.id] = hashed
+        val hashed = hashed(node)
         store.saveNode(hashed)
         return hashed
     }
 
-    fun getNode(id: String): DAGNode? = nodeMap[id] ?: store.loadNodes().firstOrNull { it.id == id }
+    fun getNode(id: String): DAGNode? = getAllNodes().firstOrNull { it.id == id }
 
-    fun getAllNodes(): List<DAGNode> {
-        if (nodeMap.isEmpty()) {
-            store.loadNodes().forEach { nodeMap[it.id] = it }
-        }
-        return nodeMap.values.toList()
+    fun getAllNodes(): List<DAGNode> = store.loadNodes()
+
+    /** What [document] asks for now. A demand that was there before keeps its state. */
+    fun putDemands(document: String, demands: List<DAGNode>) {
+        val known = getAllNodes().associateBy { it.id }
+        replace(document, demands.map { it.copy(document = document, state = known[it.id]?.state ?: it.state) }, known)
     }
 
-    fun updateState(id: String, state: DAGNodeState) {
-        val node = getNode(id) ?: return
-        val updated = node.copy(state = state)
-        nodeMap[id] = updated
-        store.saveNode(updated)
+    /** What a check found: demand and state, by the words of the demand. The needs that are known stay. */
+    fun markDemands(document: String, found: Map<DAGNode, DAGNodeState>) {
+        val known = getAllNodes().associateBy { it.id }
+        replace(document, found.map { (node, state) -> (known[node.id] ?: node).copy(document = document, state = state) }, known)
+    }
+
+    /**
+     * Demands that [document] no longer makes leave the graph. So do entries without words: nobody
+     * read them out of a text, and nothing could ever show that they are done.
+     */
+    private fun replace(document: String, nodes: List<DAGNode>, known: Map<String, DAGNode>) {
+        val now = nodes.distinctBy { it.id }.map(::hashed)
+        val ids = now.map { it.id }.toSet()
+        store.replaceNodes(known.values.filter { it.wording.isNotEmpty() && it.document != document && it.id !in ids } + now)
+    }
+
+    /** How much of it is still to be done, or null while nobody has read what is asked for. */
+    fun hig(): HIGReport? = getAllNodes().takeIf { it.isNotEmpty() }?.let { nodes ->
+        HIGReport.compute(nodes.map { node ->
+            ExtractedRequirement(
+                canonicalWording = node.wording,
+                implementationState = if (node.state == DAGNodeState.COMPLETED) ImplementationState.IMPLEMENTED else ImplementationState.ABSENT
+            )
+        })
     }
 
     fun runnableNodes(): List<DAGNode> {
-        val all = getAllNodes()
-        return all.filter { node ->
-            node.isRunnable() && node.dependencies.all { depId ->
-                all.firstOrNull { it.id == depId }?.state == DAGNodeState.COMPLETED
-            }
-        }
+        val states = getAllNodes().associate { it.id to it.state }
+        return getAllNodes().filter { node -> node.isRunnable() && node.dependencies.all { states[it] == DAGNodeState.COMPLETED } }
     }
 
     fun detectCycles(): List<List<String>> {
-        val all = getAllNodes()
+        val all = getAllNodes().associateBy { it.id }
         val cycles = mutableListOf<List<String>>()
         val visited = mutableSetOf<String>()
         val inStack = mutableSetOf<String>()
@@ -62,18 +78,13 @@ class DagService(
             visited += nodeId
             inStack += nodeId
             path += nodeId
-            val node = all.firstOrNull { it.id == nodeId }
-            if (node != null) {
-                for (dep in node.dependencies) {
-                    dfs(dep, path)
-                }
-            }
+            all[nodeId]?.dependencies?.forEach { dfs(it, path) }
             path.removeAt(path.lastIndex)
             inStack.remove(nodeId)
         }
 
-        for (node in all) {
-            if (node.id !in visited) dfs(node.id, mutableListOf())
+        for (id in all.keys) {
+            if (id !in visited) dfs(id, mutableListOf())
         }
         return cycles.distinct()
     }
@@ -88,20 +99,9 @@ class DagService(
         )
     }
 
-    fun addRequirementToDAG(req: ExtractedRequirement): DAGNode {
-        val node = DAGNode(
-            requirementId = req.id,
-            parentIds = req.parentIds,
-            dependencies = req.dependencies,
-            implementationFiles = req.permittedFiles,
-            hash = ""
-        )
-        return addNode(node)
-    }
-
-    private fun hashNode(node: DAGNode): String {
+    private fun hashed(node: DAGNode): DAGNode {
         val input = node.requirementId + node.dependencies.joinToString(",") + node.state.name + node.implementationFiles.joinToString(",")
         val digest = MessageDigest.getInstance("SHA-256")
-        return digest.digest(input.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }.take(16)
+        return node.copy(hash = digest.digest(input.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }.take(16))
     }
 }

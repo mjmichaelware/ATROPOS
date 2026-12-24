@@ -70,7 +70,10 @@ data class DAGNode(
     val state: DAGNodeState = DAGNodeState.PENDING,
     val implementationFiles: List<String> = emptyList(),
     val testFiles: List<String> = emptyList(),
-    val hash: String = ""
+    val hash: String = "",
+    /** The demand in words, and the document that makes it. */
+    val wording: String = "",
+    val document: String = ""
 ) {
     fun isRunnable(): Boolean = state == DAGNodeState.PENDING || state == DAGNodeState.RUNNABLE
 }

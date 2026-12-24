@@ -5,32 +5,14 @@ import atropos.core.dag.DagDefinition
 import atropos.core.dag.DagStore
 import java.nio.file.Path
 
+/** Turns texts into a stored plan. [canonicalAtoms] understands them; nothing is planned from a text it could not read. */
 class InternalPlanningGraphService(
     private val repoRoot: Path = AtroposRepoRootLocator.resolve(),
-    private val ingestionService: InternalIngestionService = InternalIngestionService(),
-    private val atomExtractor: InternalAtomExtractor = InternalAtomExtractor(),
     private val authorityGraphBuilder: InternalAuthorityGraphBuilder = InternalAuthorityGraphBuilder(),
     private val executionDagSynthesizer: InternalExecutionDagSynthesizer = InternalExecutionDagSynthesizer(),
     private val store: DagStore = DagStore(repoRoot),
-    /**
-     * The authoritative atomizer, when one is configured.
-     *
-     * Consulted before [atomExtractor]. ATROPOS ran the canonical SpecGraph
-     * atomizer for years and used it as a checksum -- reading back a count and
-     * then planning from its own extractor instead. Every plan that reached
-     * execution was second-hand. This is the seam that makes the canonical
-     * atoms the ones that actually get executed.
-     */
-    private val canonicalAtoms: CanonicalAtomProvider = CanonicalAtomProvider.NONE
+    private val canonicalAtoms: CanonicalAtomProvider
 ) {
-    fun planFromDocuments(projectId: String, label: String, sources: List<Path>): DagDefinition {
-        val atoms = sources.flatMap { source ->
-            val document = ingestionService.ingest(projectId, source)
-            atomExtractor.extract(document)
-        }
-        return persistPlan(projectId, label, atoms)
-    }
-
     fun planFromTexts(
         projectId: String,
         label: String,
@@ -47,27 +29,13 @@ class InternalPlanningGraphService(
         require(promptSpans.isNotBlank() && promptSpans != "none") {
             "text planning requires classified prompt spans"
         }
-        val atoms = sources.toSortedMap().entries.flatMap { (sourcePath, content) ->
-            // Canonical first, internal only on fallback. Per source rather
-            // than per plan: one unreadable document must not discard the
-            // canonical atoms of the others.
-            val canonical = canonicalAtoms.atomsFor(
-                projectId = projectId,
-                sourcePath = sourcePath,
-                content = content,
-                promptFingerprint = promptFingerprint,
-                promptSpans = promptSpans
-            )
-            canonical?.atoms ?: run {
-                val document = ingestionService.ingestText(projectId, sourcePath, content)
-                val internal = atomExtractor.extract(document)
-                canonicalAtoms.fillDimensionsForFallback(
-                    atoms = internal,
-                    promptFingerprint = promptFingerprint,
-                    sourcePath = sourcePath
-                ) ?: internal
+        val atoms = sources.toSortedMap().entries
+            .flatMap { (sourcePath, content) ->
+                canonicalAtoms.atomsFor(projectId, sourcePath, content, promptFingerprint, promptSpans).atoms
             }
-        }.map { atom -> atom.copy(promptFingerprint = promptFingerprint, promptSpans = promptSpans) }
+            // Two sources may ask for the same thing. It is made once.
+            .distinctBy { it.id }
+            .map { atom -> atom.copy(promptFingerprint = promptFingerprint, promptSpans = promptSpans) }
         return persistPlan(projectId, label, atoms)
     }
 
