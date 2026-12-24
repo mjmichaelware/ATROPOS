@@ -1,0 +1,78 @@
+{
+  "name": "friend",
+  "focus": "cs",
+  "goals": [
+    {
+      "id": "cs",
+      "name": "Learning",
+      "status": "Active",
+      "since": "2026-01-01",
+      "icon": "GraduationCap",
+      "focus": "Choose one thing to learn",
+      "short": "Start with a question and write down what would count as an answer.",
+      "horizon": "Build the skills to work independently.",
+      "why": "Recognize what I can explain in my own words.",
+      "next": "Write a first question."
+    },
+    {
+      "id": "dev",
+      "name": "Development",
+      "status": "Active",
+      "since": "2026-01-01",
+      "icon": "CodeXml",
+      "focus": "Test a small change",
+      "short": "Check one repository, edit one file and run one check.",
+      "horizon": "Make a useful tool.",
+      "why": "Notice which parts of a process can be simplified.",
+      "next": "Choose a repository."
+    },
+    {
+      "id": "health",
+      "name": "Health",
+      "status": "Active",
+      "since": "2026-01-01",
+      "icon": "HeartPulse",
+      "focus": "Make room for rest",
+      "short": "Record a check-in when it helps.",
+      "horizon": "Find a sustainable rhythm.",
+      "why": "Notice how my energy changes."
+    },
+    {
+      "id": "money",
+      "name": "Finances",
+      "status": "Active",
+      "since": "2026-01-01",
+      "icon": "Wallet",
+      "focus": "Set a savings goal",
+      "short": "Record a deposit when it happens.",
+      "horizon": "Keep future options open.",
+      "why": "Understand my tradeoffs."
+    }
+  ],
+  "repos": [
+    {
+      "id": "main",
+      "name": "My project",
+      "path": "~/project",
+      "branch": "main",
+      "test": "git diff --check"
+    }
+  ],
+  "tasks": [],
+  "links": [
+    {
+      "id": "practice",
+      "from": "cs",
+      "to": "dev",
+      "status": "Proposed",
+      "body": "In study and in debugging, predict the result before checking it.",
+      "boundary": "A passing test covers one case. Explaining the principle takes another kind of evidence."
+    }
+  ],
+  "logs": [],
+  "notes": [],
+  "events": [],
+  "records": [],
+  "snapshots": [],
+  "session": null
+}

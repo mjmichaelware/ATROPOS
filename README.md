@@ -73,9 +73,16 @@ Nothing here was wasted. The thread is cut. Take whatever piece of it you can us
 | --- | --- |
 | [`src/`](src) | The engine and its terminal app, in Kotlin |
 | [`apps/specgraph-foundry/`](apps/specgraph-foundry) | The reader: turns a document into a list of what it asks for, then checks what was built against it. If you only look at one thing, look here. |
+| [`apps/meridian/`](apps/meridian) | Meridian, a personal workspace you can run on a phone |
 | [`apps/web/`](apps/web) | The web app |
 | [`app/`](app) | The Android app |
 | [`docs/PROGRESS_LEDGER.md`](docs/PROGRESS_LEDGER.md) | The diary: what changed, why, and what was known to be broken |
+
+### What carried over
+
+[Meridian](apps/meridian) takes up one question from ATROPOS. When you return to unfinished work, can you recover what mattered, what actually happened and the next step you would choose now? The same question applies to learning a language, practicing a piece of music or revisiting a decision. A parallel is useful when you can also say where it ends.
+
+The workspace runs independently of the retired engine. From this branch, run `cd apps/meridian && python .` in Termux. The [phone guide](apps/meridian/README.md) covers the source layout, private export and import, storage limits, optional local models and a path to self-hosting. The public copy starts with examples. Personal records and account access stay with their owner.
 
 Many documents in this repository call something complete. They were written along the way, often by the agents doing the work. Where they disagree with the code, believe the code.
 

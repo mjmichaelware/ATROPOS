@@ -1,0 +1,15 @@
+function tracking(){
+ const time=pg==='Time',health=pg==='Health',period=seg||(time?'7 days':'All'),n=period==='7 days'?7:period==='30 days'?30:0
+ const days=Array.from({length:n||7},(_,i)=>today(Date.now()-86400000*((n||7)-1-i)))
+ const entries=d.logs.filter(i=>i.page===pg&&(!n||days.includes(i.date))).sort((a,b)=>b.date.localeCompare(a.date))
+ const sum=x=>x.reduce((a,b)=>a+Number(b.value),0),by=k=>sum(entries.filter(i=>i.kind===k)),mins=z=>Math.floor(z/60)+'h '+Math.floor(z%60)+'m'
+ const counted=entries.filter(i=>i.kind!=='Viewing events'&&!(i.kind==='App timer'&&entries.some(j=>j.kind==='Daily app total'&&j.date===i.date&&j.name.toLowerCase()===i.name.toLowerCase())))
+ const totals=days.map(dt=>sum(counted.filter(i=>i.date===dt)))
+ const stats=time?[['Time logged',mins(sum(counted))],['YouTube',mins(sum(counted.filter(i=>i.name.toLowerCase()==='youtube')))],['Viewing events',by('Viewing events')]]:health?[['Check-ins',entries.length],['Days recorded',new Set(entries.map(i=>i.date)).size],['Last entry',date(entries[0]?.date)||'—']]:[['Income',money(by('Income'))],['Expenses',money(by('Expense'))],['Net saved',money(by('Deposit')-by('Withdrawal'))]]
+ return title(time?'Time & attention':health?'Embodiment · Health':'Stewardship · Finances',b('logs','Log entry','Plus','btn light'))+tabs(['7 days','30 days','All'],period)+`<div class="stats">${stats.map(([t,val])=>card('',`<small>${esc(t)}</small><h2>${esc(val)}</h2>`)).join('')}</div>`+
+ grid((time?card('Daily minutes',`<div class="chart">${totals.map((v,i)=>`<div title="${days[i]} · ${v} min"><i style="height:${Math.max(2,120*v/Math.max(1,...totals))}px"></i>${days.length<=7?'<small>'+days[i].slice(-2)+'</small>':''}</div>`).join('')}</div><small>${date(days[0])} – ${date(days.at(-1))} · Viewing events stay separate from minutes. Daily totals take precedence over app timers.</small>`,b('import','Import','FileUp')):'')+
+ card('Entries',entries.map(i=>item('logs:'+i.id,i.name+(i.value!==''?' · '+(pg==='Finances'?money(i.value):i.value+' '+i.unit):''),date(i.date,true)+' · '+i.kind,i.body)).join('')||empty('No entries in this period. Totals reflect only what you record.')),
+ time?card('App timer',`<p>Start before switching apps. Return here to stop the clock.</p><input id="appname" aria-label="App" value="YouTube">${b('appTimer',d.session?'View session':'Start timer','Play','btn')}`,'','tint'):
+ health?card('Personal history',`<p>Check-ins are kept separate from earlier care records. Open Memory to review the history when you choose.</p>${b('detail:health','Open intention')}${b('private','Personal history')}`,'','tint'):
+ card('Savings goals','<p>Record transfers separately from income and expenses. Edit the Finances intention to set a target.</p>'+b('detail:money','Open intention'),'','tint')+card('Funds',[...new Set(entries.filter(i=>['Deposit','Withdrawal'].includes(i.kind)).map(i=>i.name))].map(n=>`<p>${esc(n)} · ${money(entries.filter(i=>i.name===n).reduce((s,i)=>s+(i.kind==='Deposit'?1:i.kind==='Withdrawal'?-1:0)*i.value,0))}</p>`).join('')+'<small>Use the same name on deposits and withdrawals to group a fund.</small>'))
+}

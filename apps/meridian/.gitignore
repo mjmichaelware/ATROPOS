@@ -1,0 +1,14 @@
+/dist/
+/worker/
+/.openai/
+/data/
+.env
+.env.*
+*.db*
+*.sqlite*
+*.zip
+*.pyz
+Meridian-*.json
+__pycache__/
+*.pyc
+node_modules/

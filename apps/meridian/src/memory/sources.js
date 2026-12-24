@@ -1,0 +1,7 @@
+function library(){
+ const active=seg||'Source notes'
+ return title(names['Library'],b('records','Source','Plus','btn light'))+tabs(['Source notes','Personal history','File index'],active)+card('',active==='Source notes'?options('goal',goalopts('All intentions'),filter,'Filter by intention','kind')+d.records.filter(n=>!filter||n.goal===filter).map(n=>item('records:'+n.id,n.title,n.source,n.body,badge(goal(n.goal)))).join(''):
+ active==='Personal history'?h?`<div class="between">${b('closeHistory','Close history','X')}${b('history','Add record','Plus')}</div><p>These are dated accounts. They never determine your current health, goals or priorities.</p>${b('showHidden',showHidden?'Hide marked entries':'Show hidden entries')}${h.filter(n=>showHidden||!n.hidden).map(n=>item('history:'+n.id,(n.hidden?'Hidden · ':'')+n.title,n.date+' · '+n.source,n.body)).join('')}`:
+ `<div class="private">${ico('LockKeyhole',32)}<h2>Personal history</h2><p>Entries stay separate from Here & now, search results and progress summaries.</p>${b('reveal','Show records','Eye','btn')}</div>`:
+ `<h2>${num(sources.length)} indexed files</h2><p>${num(sources.reduce((n,x)=>n+Number(x.bytes||0),0))} bytes of original material. An index contains metadata. Original files remain separate.</p>${sources.map(s=>`<details><summary>${esc(s.title)} · ${s.pages?num(s.pages)+' pages':num(s.bytes)+' bytes'}</summary><p>${num(s.bytes)} bytes · ${num(s.ones)} one bits · ${num(s.zeroes)} zero bits</p><code>${esc(s.sha256)}</code></details>`).join('')}`)
+}
