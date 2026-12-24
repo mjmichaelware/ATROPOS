@@ -87,7 +87,6 @@ class FactoryLineageTest {
         assertContains(lineage.researchDocument, "bounded_fetch=")
         assertContains(lineage.researchDocument, "provider_suggestions=")
         assertContains(lineage.researchDocument, "specgraph=")
-        assertContains(lineage.researchDocument, "internal DAG fallback")
     }
 
     @Test

@@ -20,7 +20,7 @@ data class FactoryLineage(
     val contextHash: String? = null,
     val memoryPointers: List<String> = emptyList(),
     val atomResearch: List<String> = emptyList(),
-    val atomizerStatus: String = "SKIPPED_SOFT_FAIL:SpecGraph unavailable; internal DAG fallback required",
+    val atomizerStatus: String = "SKIPPED_SOFT_FAIL:not read: nobody was asked",
     val clarificationAnswersSha256: String? = null,
     val clarificationLineageSha256: String? = null,
     val acceptanceFreeze: FactoryAcceptanceFreeze? = null
@@ -137,12 +137,7 @@ data class FactoryLineage(
             appendLine("research_channels=$researchChannels")
             appendLine("memory_pointers=${memoryPointers.joinToString(",").ifBlank { "none" }}")
             contextHash?.let { appendLine("context_hash=$it") }
-            val atomizer = if (atomizerStatus.contains("internal DAG fallback", ignoreCase = true)) {
-                "internal-atropos-dag-fallback"
-            } else {
-                "specgraph"
-            }
-            appendLine("atomizer=$atomizer")
+            appendLine("atomizer=specgraph")
             appendLine("atomization_state=${atomizationState()}")
             appendLine("specgraph_status=$atomizerStatus")
             clarificationAnswersSha256?.let { appendLine("clarification_answers_sha256=$it") }

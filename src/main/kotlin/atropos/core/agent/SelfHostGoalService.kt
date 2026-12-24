@@ -116,6 +116,10 @@ class SelfHostGoalService(
                     stopForExternalInput(record.id, "the last steps brought ${verdict.label} no closer; ${verdict.demands.size} demands are open: $named")
                 }
             }
+            is SelfHostIntentVerdict.ForTheOwner -> {
+                addEvidence(record.id, verdict.evidence)
+                stopForExternalInput(record.id, "only you can decide: ${verdict.questions.take(MOST_NAMED).joinToString("; ")}")
+            }
             is SelfHostIntentVerdict.NotChecked ->
                 SelfHostResult(false, "all steps are done, but nobody held them against the document: ${verdict.reason}", SelfHostGoal(store.resolve(record.id) ?: record, dag))
         }
@@ -332,4 +336,9 @@ class SelfHostGoalService(
 
     private fun appendSnapshotEvidence(record: GoalRunRecord, reason: String): GoalRunRecord =
         store.update(record.copy(evidence = record.evidence + stateSnapshotRecorder.captureEvidence(reason, record.id)))
+
+    private companion object {
+        /** So many are named in the reason a goal stops with; the evidence counts all of them. */
+        const val MOST_NAMED = 5
+    }
 }

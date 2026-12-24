@@ -42,9 +42,6 @@ data class FactoryResearchReport(
         if (memoryPointers.isNotEmpty()) appendLine("memory_pointers=${memoryPointers.joinToString(",")}")
         if (fetchHashes.isNotEmpty()) appendLine("fetch_hashes=${fetchHashes.joinToString(",")}")
         appendLine("specgraph=$specGraphStatus")
-        if (specGraphStatus.startsWith("PASS:")) {
-            appendLine("internal DAG fallback=NOT_REQUIRED: SpecGraph atomization succeeded")
-        }
     }
 }
 
@@ -229,10 +226,8 @@ class FactoryResearchService(
         }
         val specGraphStatus = specGraphAtomizer.atomize(
             repoRoot = root,
-            projectId = projectId,
             source = atomizationSource,
-            promptFingerprint = promptFingerprint,
-            promptSpans = promptSpans
+            promptFingerprint = promptFingerprint
         )
         val beforeSuggestions = FactoryResearchReport(
             channelLog = log.toList(),

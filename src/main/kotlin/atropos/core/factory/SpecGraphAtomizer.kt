@@ -27,7 +27,7 @@ class SpecGraphAtomizer(
             return CanonicalAtomization(emptyList(), "", "", "$NOT_READ${refused.message.orEmpty().replace('\n', ' ')}")
         }
         val ids = reading.atoms.associate { it.number to it.id }
-        val atoms = reading.atoms.map { atom ->
+        val atoms = reading.workable.map { atom ->
             CanonicalAtomRecord(
                 id = atom.id,
                 dimension = ReadingKinds.dimension(atom.kinds).name,
@@ -43,7 +43,7 @@ class SpecGraphAtomizer(
         val evidence = if (atoms.isEmpty()) "$NOT_READ" + "the text asks for nothing (${reading.questions.size} questions open)" else
             "PASS:canonical_specgraph_atomizer atom_count=${atoms.size} source_sha256=${reading.sourceSha256} " +
                 "readers=${reading.readers.joinToString(",")} witnesses=${reading.witnesses.joinToString(",")} " +
-                "independent=${reading.independent} questions=${reading.questions.size} prompt_fingerprint=$promptFingerprint"
+                "independent=${reading.independent} questions=${reading.questions.size} disputed=${reading.disputed.size} prompt_fingerprint=$promptFingerprint"
         return CanonicalAtomization(atoms, reading.sourceSha256, documentId, evidence)
     }
 

@@ -1,27 +1,21 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.factory
 
+import atropos.core.AtroposRepoRootLocator
+import atropos.core.specgraph.FoundryLocation
 import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The canonical atomizer has to be present on a machine that only ever
- * downloaded a jar.
+ * The Foundry has to be there on a machine that only ever downloaded a jar.
  *
- * Installing ATROPOS gave you the Kotlin engine and nothing else, so
- * `SPECGRAPH_ROOT` was unset on every fresh machine, [SpecGraphAtomizer]
- * soft-failed, and a factory run planned with the weaker internal extractor.
- * It still produced a DAG, so nothing looked wrong — the document just
- * yielded a fraction of the atoms it contained, and the only trace was an
- * evidence line nobody reads until something has already gone sideways.
- *
- * These run against the source tree during a Gradle build, where the bundle
- * is not on the classpath. That is deliberate: the assertions are written so
- * they hold either way, and the packaged case is proven by the jar itself
- * carrying `specgraph/INDEX`.
+ * During a Gradle build the bundle is not on the classpath. The checks of the unpacked copy hold
+ * either way, and the packaged case is proven by the jar itself carrying `specgraph/INDEX`.
  */
 @Charter(
     id = "CH-bundled-foundry-01",
@@ -37,11 +31,9 @@ class BundledSpecGraphTest {
     fun a_bundle_that_resolves_is_laid_out_the_way_the_bootstrap_expects() {
         val root = BundledSpecGraph.root() ?: return
 
-        // The atomizer's Python does `sys.path.insert(0, root/"src")`, so this
-        // layout is a contract and not a preference.
         assertTrue(
-            Files.isRegularFile(root.resolve("src/specgraph_foundry/atoms.py")),
-            "the bundle unpacked but the atomizer is not where the bootstrap looks: $root"
+            Files.isRegularFile(root.resolve("src/specgraph_foundry/reader/__main__.py")),
+            "the bundle unpacked but the reader is not where it is started from: $root"
         )
     }
 
@@ -52,7 +44,7 @@ class BundledSpecGraphTest {
         val first = BundledSpecGraph.root()
         val second = BundledSpecGraph.root()
 
-        kotlin.test.assertEquals(first, second)
+        assertEquals(first, second)
     }
 
     @Test
@@ -69,24 +61,11 @@ class BundledSpecGraphTest {
     }
 
     @Test
-    fun the_atomizer_reports_honestly_when_nothing_can_be_found() {
-        // Absence stays a named, visible state. This is the §0.6 edge: the one
-        // thing that must never happen is a run that quietly plans with the
-        // fallback while looking like a canonical one.
-        val atomization = SpecGraphAtomizer(specGraphRootOverride = "/nonexistent/specgraph")
-            .atomizeToRecords(
-                repoRoot = Files.createTempDirectory("bundled-specgraph"),
-                projectId = "p",
-                source = "- The engine reads the document.",
-                promptFingerprint = "f",
-                promptSpans = "s"
-            )
-
-        assertTrue(!atomization.usable, "an absent atomizer reported itself usable")
-        assertNotNull(atomization.evidenceLine)
-        assertTrue(
-            atomization.evidenceLine.isNotBlank(),
-            "an absent atomizer produced no evidence line at all"
-        )
+    fun a_folder_that_was_named_and_is_wrong_is_not_replaced() {
+        val empty = Files.createTempDirectory("no-foundry")
+        assertNull(FoundryLocation.find("$empty"))
+        val here = AtroposRepoRootLocator.resolve().resolve("apps/specgraph-foundry")
+        assertEquals(here.toAbsolutePath().normalize(), FoundryLocation.find("$here"))
+        assertTrue(FoundryLocation.holdsReader(assertNotNull(FoundryLocation.find(null))))
     }
 }

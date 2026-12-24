@@ -16,6 +16,9 @@ sealed interface SelfHostIntentVerdict {
     /** [closer] is false when the last round of steps did not bring the goal nearer. */
     data class Open(val label: String, val demands: List<FoundAtom>, val closer: Boolean, val evidence: String) : SelfHostIntentVerdict
 
+    /** Everything that can be built is there. What is left contradicts itself or is unclear, and only the owner can settle it. */
+    data class ForTheOwner(val questions: List<String>, val evidence: String) : SelfHostIntentVerdict
+
     /** Nobody could compare the document with what was built. The goal stays open and can be tried again. */
     data class NotChecked(val reason: String) : SelfHostIntentVerdict
 }
@@ -52,6 +55,7 @@ class SelfHostIntentCheck(
         }
         val evidence = "intent_check document=${document.label} independent=${report.independent} ${report.summary}"
         return when {
+            report.open.isEmpty() && report.questions.isNotEmpty() -> SelfHostIntentVerdict.ForTheOwner(report.questions, evidence)
             report.found.isEmpty() -> SelfHostIntentVerdict.NotChecked("${document.label} asks for nothing that could be checked")
             report.open.isEmpty() -> SelfHostIntentVerdict.Met(evidence)
             else -> SelfHostIntentVerdict.Open(document.label, report.open, closer(steps, report.open), evidence)

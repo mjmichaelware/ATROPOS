@@ -5,12 +5,14 @@ import atropos.core.dag.DagExecutionService
 import atropos.core.factory.CanonicalAtomRecord
 import atropos.core.factory.CanonicalAtomization
 import atropos.core.ingest.IngestTerritory
+import atropos.core.specgraph.DocumentNotRead
 import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -57,7 +59,7 @@ class SelfHostDocumentPlanTest {
 
     /** An atomization that returns what the test says, without running python. */
     private fun atomizerReturning(atoms: List<CanonicalAtomRecord>):
-        (Path, String, String, String, String) -> CanonicalAtomization = { _, _, _, _, _ ->
+        (Path, String, String) -> CanonicalAtomization = { _, _, _ ->
         CanonicalAtomization(
             atoms = atoms,
             sourceSha256 = "sha",
@@ -176,10 +178,13 @@ class SelfHostDocumentPlanTest {
     }
 
     @Test
-    fun an_atomizer_that_found_nothing_falls_back_rather_than_planning_an_empty_graph() {
+    fun a_document_nobody_could_read_stops_the_start_with_the_reason() {
         writeDocument("docs/spec.md", "- something\n")
 
-        assertNull(planWith(emptyList()).atomize("shg-test", "implement @docs/spec.md"))
+        val refused = assertFailsWith<DocumentNotRead> { planWith(emptyList()).atomize("shg-test", "implement @docs/spec.md") }
+        assertTrue("spec.md" in refused.message.orEmpty() && "SKIPPED_SOFT_FAIL:none" in refused.message.orEmpty(), refused.message)
+        val inline = "implement the following.\n" + "- an obligation stated at length.\n".repeat(200)
+        assertFailsWith<DocumentNotRead> { planWith(emptyList()).atomize("shg-test", inline) }
     }
 
     @Test
@@ -207,10 +212,8 @@ class SelfHostDocumentPlanTest {
     }
 
     @Test
-    fun a_forward_dependency_is_dropped_so_the_graph_cannot_cycle() {
-        // This graph is executed on a phone, where a cycle is a run that never
-        // ends. Only backward edges survive, which makes acyclicity a property
-        // of construction rather than something to trust upstream for.
+    fun of_a_circle_only_the_closing_edge_is_dropped() {
+        // This graph is executed on a phone, where a cycle is a run that never ends.
         writeDocument("docs/spec.md", "- a\n- b\n")
         val atoms = listOf(
             atom("a1", "First.", dependsOn = listOf("a2")),
@@ -257,8 +260,7 @@ class SelfHostDocumentPlanTest {
     @Test
     fun a_goal_with_no_document_still_gets_the_cradle_graph() {
         // The bootstrap path is not removed. It is the right answer for a goal
-        // that names nothing, and the fallback when a named document cannot be
-        // read.
+        // that names nothing.
         val dag = SelfHostBootstrapDagFactory(
             repoRoot = repoRoot,
             dagService = DagExecutionService(repoRoot = repoRoot),

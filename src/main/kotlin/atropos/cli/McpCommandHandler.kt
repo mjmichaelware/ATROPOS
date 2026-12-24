@@ -78,7 +78,7 @@ class McpCommandHandler(
                 }
             ).ingest(source)
         }.onSuccess { result ->
-            uiEngine.renderNotice("MarkItDown ingested path=${result.markdownPath} sha256=${result.markdownSha256} evidence=${result.evidence.sha256} requirements=${result.requirements}")
+            uiEngine.renderNotice("MarkItDown ingested path=${result.markdownPath} sha256=${result.markdownSha256} evidence=${result.evidence.sha256} requirements=${result.requirements}" + result.notRead?.let { " ($it)" }.orEmpty())
         }.onFailure { failure -> uiEngine.renderError("MarkItDown ingest refused: ${redactionFilter.compact(failure.message ?: failure.javaClass.simpleName)}") }
     }
 }

@@ -95,7 +95,8 @@ def check(readings: Mapping[str, Reading], folder: Path, answers: Answers, witho
     """Hold what the named documents ask for against a folder. Raises `Needs` while questions are open."""
     built = files_in(folder, [*without, *([answers.folder] if answers.folder else [])])
     answers.authors.clear()
-    asked = [(name, atom) for name, reading in readings.items() for atom in reading.atoms]
+    asked = [(name, atom) for name, reading in readings.items()
+             for atom in reading.atoms if atom.number not in reading.disputed]
     result = Completion(not_read=built.not_read, questions=[
         {"document": name, **question} for name, reading in readings.items() for question in reading.questions
     ])

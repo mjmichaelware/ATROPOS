@@ -21,7 +21,9 @@ data class MarkItDownIngestResult(
     val markdownPath: Path,
     val markdownSha256: String,
     val evidence: McpEvidenceRef,
-    val requirements: Int
+    val requirements: Int,
+    /** Why nobody understood the document, when it was only stored. */
+    val notRead: String? = null
 )
 
 /** Composes the existing MCP host and DAG ingestion owners for MarkItDown. */
@@ -103,11 +105,11 @@ class MarkItDownIngestService(
         } finally {
             Files.deleteIfExists(temporary)
         }
-        val ingested = ingest.ingestText(markdown, "md", "markitdown-$hash")
-        check(ingested.success) { "MarkItDown markdown ingestion failed: ${ingested.errors.joinToString("; ")}" }
+        val ingested = ingest.ingestFile(target.toString())
+        check(ingested.document != null) { "MarkItDown markdown ingestion failed: ${ingested.errors.joinToString("; ")}" }
         atropos.core.thinking.Thinking.step("mcp", "MarkItDown processed $sourcePath (${ingested.requirements.size} requirements extracted)")
         atropos.core.thinking.Thinking.detail("mcp", "Generated target: $target (hash=$hash)")
-        return MarkItDownIngestResult(target, hash, result.evidence, ingested.requirements.size)
+        return MarkItDownIngestResult(target, hash, result.evidence, ingested.requirements.size, ingested.errors.firstOrNull())
     }
 
     private fun convertViaSubprocess(file: Path): String {

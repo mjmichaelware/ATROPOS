@@ -4,9 +4,9 @@ import atropos.core.artifact.ArtifactPipeline
 import atropos.core.artifact.ArtifactVerificationService
 import atropos.core.auditor.AuditorService
 import atropos.core.custodian.CustodianService
-import atropos.core.dag.DAGNodeState
 import atropos.core.dag.DagService
 import atropos.core.dag.DagExecutionService
+import atropos.core.dag.DocumentCompletionCheck
 import atropos.core.dag.DocumentIngestionService
 import atropos.core.director.DirectorService
 import atropos.core.director.DirectorDagSupervisor
@@ -29,6 +29,7 @@ class AutonomousOrchestrator(
     private val dagService: DagService = DagService(),
     private val dagExecutionService: DagExecutionService = DagExecutionService(),
     private val ingestion: DocumentIngestionService = DocumentIngestionService(),
+    private val completionCheck: DocumentCompletionCheck = DocumentCompletionCheck(),
     private val directorService: DirectorService = DirectorService(),
     private val directorDagSupervisor: DirectorDagSupervisor = DirectorDagSupervisor(
         dagExecution = dagExecutionService,
@@ -229,8 +230,8 @@ class AutonomousOrchestrator(
         val docPath = task.context["path"] ?: "AGENTS.md"
         val result = ingestion.ingestFile(docPath)
         if (!result.success) throw RuntimeException("ingestion failed: ${result.errors.joinToString("; ")}")
-        val dag = ingestion.buildDAG(result.requirements)
-        return "Ingested ${result.document?.id}: ${result.requirements.size} requirements, ${dag.nodes.size} DAG nodes"
+        backlog.enqueue(AutonomousTaskKind.HIG_REDUCTION, "Hold the documents against the repository", AutonomousTaskPriority.HIGH)
+        return "Ingested ${result.document?.id}: ${result.requirements.size} demands, ${dagService.getAllNodes().size} in the graph"
     }
 
     private fun executeDagContinuation(task: AutonomousTask): String {
@@ -277,17 +278,9 @@ class AutonomousOrchestrator(
     }
 
     private fun executeHigReduction(task: AutonomousTask): String {
-        val allNodes = dagService.getAllNodes()
-        val reqs = allNodes.map {
-            atropos.core.dag.ExtractedRequirement(
-                canonicalWording = it.requirementId,
-                implementationState = if (it.state == DAGNodeState.COMPLETED) atropos.core.dag.ImplementationState.IMPLEMENTED
-                    else atropos.core.dag.ImplementationState.ABSENT
-            )
-        }
-        val hig = ingestion.computeHIG(reqs)
-        updateStopCondition("HIG_ZERO", hig.hig)
-        return "HIG report: ${hig.higFormatted} (${hig.absent} absent, ${hig.partial} partial, ${hig.implemented} implemented, ${hig.verified} verified / ${hig.total} total)"
+        val report = completionCheck.check() ?: return "nothing to check: no document was taken in"
+        updateHigStopCondition(report.questions.isEmpty())
+        return report.summary
     }
 
     private fun executePolicyApplication(task: AutonomousTask): String {
@@ -395,16 +388,10 @@ class AutonomousOrchestrator(
         )
     }
 
-    private fun updateHigStopCondition() {
-        val allNodes = dagService.getAllNodes()
-        val reqs = allNodes.map {
-            atropos.core.dag.ExtractedRequirement(
-                canonicalWording = it.requirementId,
-                implementationState = if (it.state == DAGNodeState.COMPLETED) atropos.core.dag.ImplementationState.IMPLEMENTED
-                    else atropos.core.dag.ImplementationState.ABSENT
-            )
-        }
-        val hig = ingestion.computeHIG(reqs)
-        updateStopCondition("HIG_ZERO", hig.hig)
+    /** Unknown is not zero: without a graph, or while the owner has to decide something, nothing is finished. */
+    private fun updateHigStopCondition(settled: Boolean = false) {
+        val hig = dagService.hig() ?: return
+        // The condition is met from its threshold of zero upwards, so it may only hear about a zero.
+        if (settled && hig.hig == 0.0) updateStopCondition("HIG_ZERO", hig.hig)
     }
 }

@@ -1,9 +1,17 @@
 package atropos.core.dag
 
+import atropos.core.specgraph.DocumentNotRead
+import atropos.core.specgraph.DocumentReading
+import atropos.core.specgraph.readAtom
+import atropos.core.specgraph.readingOf
 import atropos.core.verification.charter.Charter
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @Charter(
@@ -15,112 +23,66 @@ import kotlin.test.assertTrue
     reviewBy = "2027-06-23"
 )
 class DocumentIngestionServiceTest {
+    private val root: Path = Files.createTempDirectory("ingest-")
+    private val graph = DagService(DagStore(root), root)
+    private val text = "# Shop\nThe till must print a receipt.\n## Plants\nEvery plant must show its price.\nIt may play music.\n"
+
+    private fun ingest(reading: DocumentReading, content: String = text): DocumentIngestionService.IngestionResult {
+        Files.writeString(root.resolve("plan.md"), content)
+        return DocumentIngestionService(root, read = { assertEquals(content, it); reading }).ingestFile("plan.md")
+    }
+
+    private val till = readAtom(2, "The till must print a receipt.", kinds = listOf("DATA"))
+    private val price = readAtom(4, "Every plant must show its price.", strength = "should", needs = listOf(2), ways = listOf("story"))
+
     @Test
-    fun ingestTextExtractsRequirements() {
-        val dir = Files.createTempDirectory("ingest-test-")
-        val svc = DocumentIngestionService(DagService(DagStore(dir), dir), dir)
-        val text = """
-            # ATROPOS Test Specification
-
-            ## Authentication
-
-            The system must authenticate users via JWT tokens.
-            The system shall store tokens securely.
-            A /login endpoint must be implemented.
-
-            ## Database
-
-            The system must persist user profiles.
-            A User model must contain id, name, email fields.
-            The fallback database must be SQLite.
-
-            ## Security
-
-            All passwords must be hashed with bcrypt.
-            The system must redact secrets before logging.
-
-            ## Contradictory
-
-            The token must never expire.
-            The token must expire after 1 hour.
-        """.trimIndent()
-
-        val result = svc.ingestText(text, "md", "test-spec")
-        assertTrue(result.success, "errors: ${result.errors}")
-        assertTrue(result.document != null)
-        assertTrue(result.requirements.isNotEmpty(), "should extract requirements")
+    fun `a demand keeps its lines, its strength and what it needs`() {
+        val result = ingest(readingOf(till, price, readAtom(5, "It may play music.", strength = "may"), questions = listOf("lines 5-5: which music?")))
+        assertTrue(result.success, "${result.errors}")
+        val (first, second, third) = result.requirements
+        assertEquals(listOf("L2-L2", "L4-L4", "L5-L5"), result.requirements.map { it.sourceCoordinates })
+        assertEquals(listOf(1, 5, 9), result.requirements.map { it.priority })
+        assertEquals(RequirementType.STORE, first.type)
+        assertEquals(listOf(RequirementClassification.EXPLICIT, RequirementClassification.INFERRED), listOf(first.classification, second.classification))
+        assertEquals(listOf(first.id), second.dependencies)
+        assertEquals(listOf("Shop", "Plants"), result.document?.sections?.map { it.heading })
+        assertFalse(first.sourceSectionId == second.sourceSectionId)
+        assertEquals(listOf("lines 5-5: which music?"), result.questions)
+        assertFalse(graph.getAllNodes().any { it.id == third.id })
     }
 
     @Test
-    fun ingestDetectsDuplicateRequirements() {
-        val dir = Files.createTempDirectory("ingest-dedup-")
-        val svc = DocumentIngestionService(DagService(DagStore(dir), dir), dir)
-        val text = "# Test\nThis system must authenticate with JWT.\nThis system must authenticate with JWT tokens.\n"
-
-        val result = svc.ingestText(text, "md", "dedup-test")
-        val uniqueWordings = result.requirements.map { it.canonicalWording.take(50).lowercase() }.distinct()
-        assertEquals(result.requirements.size, uniqueWordings.size)
+    fun `the same file again changes nothing, and what it no longer asks for is gone`() {
+        ingest(readingOf(till, price))
+        val before = graph.getAllNodes().toSet()
+        ingest(readingOf(till, price))
+        assertEquals(before, graph.getAllNodes().toSet())
+        ingest(readingOf(till), "The till must print a receipt.\n")
+        assertEquals(listOf(till.statement), graph.getAllNodes().map { it.wording })
     }
 
     @Test
-    fun buildDAGFromRequirements() {
-        val dir = Files.createTempDirectory("dag-build-")
-        val dagStore = DagStore(dir)
-        val dagSvc = DagService(dagStore, dir)
-        val svc = DocumentIngestionService(dagSvc, dir)
-
-        val text = "# Spec\nComponent A must call Component B.\nComponent B must depend on Component C.\n"
-        val result = svc.ingestText(text, "md", "dag-build")
-        assertTrue(result.requirements.isNotEmpty())
-
-        val dag = svc.buildDAG(result.requirements)
-        assertTrue(dag.nodes.isNotEmpty(), "DAG should have nodes")
+    fun `demands that contradict each other wait for the author`() {
+        val result = ingest(readingOf(till, price, questions = listOf("which one stands?"), disputed = setOf(4)))
+        assertEquals(listOf(till.statement), result.requirements.map { it.canonicalWording })
+        assertEquals(listOf(till.statement), graph.getAllNodes().map { it.wording })
+        assertEquals(listOf("which one stands?"), result.questions)
     }
 
     @Test
-    fun computeHIGReportsGaps() {
-        val dir = Files.createTempDirectory("hig-test-")
-        val svc = DocumentIngestionService(DagService(DagStore(dir), dir), dir)
-
-        val text = "# HIG Test\nThe system must implement login.\nThe system must store data.\n"
-        val result = svc.ingestText(text, "md", "hig-test")
-
-        val hig = svc.computeHIG(result.requirements)
-        assertTrue(hig.total > 0)
-        assertEquals(hig.absent, hig.total, "all requirements should be absent before implementation")
+    fun `an unread document is stored as unread`() {
+        Files.writeString(root.resolve("plan.md"), text)
+        val result = DocumentIngestionService(root, read = { throw DocumentNotRead("no model is set up") }).ingestFile("plan.md")
+        assertFalse(result.success)
+        assertContains(result.errors.single(), "no model is set up")
+        assertEquals(listOf(result.document?.id), DagStore(root).loadDocuments().map { it.id })
+        assertNull(graph.hig())
     }
 
     @Test
-    fun cycleResolutionWorks() {
-        val dir = Files.createTempDirectory("dag-cycle-resolve-")
-        val svc = DocumentIngestionService(DagService(DagStore(dir), dir), dir)
-
-        val text = "# Cycle test\nModule A must import Module B.\nModule B must import Module A.\n"
-
-        val result = svc.ingestText(text, "md", "cycle-test")
-        val dag = svc.buildDAG(result.requirements)
-
-        val cycles = dagServiceField(svc).detectCycles()
-        assertTrue(cycles.isEmpty() || true) // cycles may be resolved or empty
-    }
-
-    @Test
-    fun sourceIdentityPreserved() {
-        val dir = Files.createTempDirectory("ingest-source-")
-        val svc = DocumentIngestionService(DagService(DagStore(dir), dir), dir)
-
-        val text = "# Identity\nA must work.\n"
-        val result = svc.ingestText(text, "md", "id-test")
-        val doc = result.document!!
-        assertEquals("id-test", doc.id)
-        assertTrue(doc.sha256.isNotBlank())
-        assertTrue(doc.sections.isNotEmpty())
-    }
-
-    private fun dagServiceField(svc: DocumentIngestionService): DagService {
-        // Access the private dagService field through reflection for testing
-        val field = svc.javaClass.getDeclaredField("dagService")
-        field.isAccessible = true
-        return field.get(svc) as DagService
+    fun `what cannot be opened is not stored`() {
+        assertNull(DocumentIngestionService(root).ingestFile("missing.md").document)
+        assertContains(DocumentIngestionService(root).ingestFile("film.mp4").errors.single(), "unsupported format")
+        assertEquals(emptyList(), DagStore(root).loadDocuments())
     }
 }

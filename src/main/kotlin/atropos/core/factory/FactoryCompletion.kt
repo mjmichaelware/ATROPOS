@@ -97,7 +97,8 @@ class FactoryCompletion(
     }
 
     private fun named(report: CompletionReport): String =
-        if (report.open.isEmpty()) "" else ": " + report.open.joinToString("; ") { "${it.state}: ${it.statement}" }
+        (report.open.map { "${it.state}: ${it.statement}" } + report.questions.map { "for you to decide: $it" })
+            .joinToString("; ").let { if (it.isEmpty()) "" else ": $it" }
 
     companion object {
         /** What was asked for and where it stands, kept with the project. */

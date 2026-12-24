@@ -6,20 +6,7 @@ import atropos.core.orchestration.RequestPassages
 /**
  * Renders what a factory run was asked for as modal requirement sentences.
  *
- * The requirements document was written entirely as `key=value` lines. That is
- * readable, but SpecGraph's `AtomService.extract_document` keys on modal
- * requirement sentences — MUST, SHALL — and a document containing none yields
- * zero atoms. Measured directly against the atomizer:
- *
- * ```
- * ATROPOS-shaped requirements -> atoms: 0
- * modal-verb requirements     -> atoms: 2
- * ```
- *
- * So the canonical atomizer could never have planned a factory run: it was
- * handed a document it is structurally unable to read, returned nothing, and the
- * internal extractor silently planned instead. The `key=value` block is kept —
- * other readers parse it — and the modal statements are added alongside it.
+ * The `key=value` block of the requirements document is for programs. These sentences stand beside it for people.
  *
  * Every sentence of the request stands there in its own words. Taking single words out of it
  * instead gave requirements such as "The cli MUST support called.", which nobody asked for,

@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import asdict, dataclass, field, replace
 
+from .disputes import question_for, settle_disputes
 from .grouping import Group, groups_of
 from .judging import Claim, Conclusion
 from .passages import PASSAGE_CHARACTERS, Passage, Unit, cited, compact, passages_of, plain, units_of
@@ -56,6 +57,10 @@ class Reading:
     atoms: list[Atom] = field(default_factory=list)
     links: list[Link] = field(default_factory=list)
     questions: list[dict[str, str]] = field(default_factory=list)
+    disputed: list[int] = field(default_factory=list)
+    """Atoms that wait for the author, because another atom contradicts them."""
+    overruled: list[dict[str, str]] = field(default_factory=list)
+    """What the author asked for and then put something else above, with the lines that do so."""
     fallen: list[dict[str, str]] = field(default_factory=list)
     dropped: list[dict[str, str]] = field(default_factory=list)
     unread: list[int] = field(default_factory=list)
@@ -112,9 +117,25 @@ def read_text(text: str, answers: Answers, limit: int = PASSAGE_CHARACTERS) -> R
     (kinds, bench), (links, unlinked, spent) = gather([lambda: sort(numbered, answers), lambda: link(numbered, answers)])
     result.spent += bench.spent + spent
     result.unsorted = [n for n in numbered if n not in kinds]
-    result.links, result.unlinked = links, unlinked
+    result.unlinked = unlinked
+    decided = settle_disputes(links, numbered, passages, answers)
+    result.unjudged += decided.left
+    result.spent += decided.spent
+    result.links = [
+        found for found in links if found not in decided.dismissed and not {found.first, found.second} & set(decided.overruled)
+    ]
+    waiting = [found for found in decided.open if found in result.links]
+    result.disputed = sorted({number for found in waiting for number in (found.first, found.second)})
+    for found in waiting:
+        lines = _where(numbered[found.first].lines | numbered[found.second].lines, place)
+        _ask_once(result.questions, lines, question_for(found, numbered))
+    result.overruled = [{
+        "lines": _where(numbered[number].lines, place), "said": numbered[number].then,
+        "stands": numbered[stands].then, "by_lines": _where(by, place),
+    } for number, (stands, by) in sorted(decided.overruled.items())]
     result.atoms = [
-        _atom(n, claim, group, how, kinds.get(n, Sorted()), place, raw) for n, (claim, group, how) in enumerate(claims, 1)
+        _atom(n, claim, group, how, kinds.get(n, Sorted()), place, raw)
+        for n, (claim, group, how) in enumerate(claims, 1) if n not in decided.overruled
     ]
     result.readers = sorted(answers.authors.get(READER, ()))
     result.witnesses = sorted(answers.authors.get(WITNESS, ()))

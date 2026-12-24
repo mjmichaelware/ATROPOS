@@ -143,6 +143,25 @@ SECOND LIST
 @SECOND@"""
 
 
+_STANDS = """\
+Below is a text, and pairs of demands taken from it that seem impossible to meet together. The author may have written down which one goes first: by a rule about what goes before what, by taking something back, or by saying that something is out of date. Look for that. Do not decide by what seems better to you.
+
+""" + RULES + """
+Each line of the text is "number<TAB>words". It may be one part of a longer text.
+For every pair write exactly one line, fields separated by ¦ (broken bar):
+R ¦ pair ¦ number of the demand that stands ¦ number of the line that says so
+R ¦ pair ¦ NONE    no line of this text says which one stands
+R ¦ pair ¦ BOTH    they can be met together after all
+Every pair needs a line. Reply with those lines only.
+
+THE TEXT
+@TEXT@
+
+THE PAIRS
+@PAIRS@
+@AGAIN@"""
+
+
 def fill(template: str, **parts: str) -> str:
     """Put each part in its place in one pass, so that text holding a marker of its own is left alone."""
     pieces = template.split("@")
@@ -173,6 +192,10 @@ def sort(atoms: str, kinds: dict[str, str], checks: dict[str, str], refused: str
 
 def link(first: str, second: str) -> str:
     return fill(_LINK, FIRST=first, SECOND=second)
+
+
+def which_stands(text: str, pairs: str, refused: str = "") -> str:
+    return fill(_STANDS, TEXT=text, PAIRS=pairs, AGAIN=again(refused))
 
 
 def again(refused: str) -> str:

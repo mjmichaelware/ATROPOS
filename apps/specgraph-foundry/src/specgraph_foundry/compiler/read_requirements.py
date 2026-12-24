@@ -164,6 +164,10 @@ def refused(reading: Reading) -> List[Dict[str, str]]:
         {"lines": item["lines"], "text": item["said"], "role": "NOT_ASKED_FOR", "reason": item["why"]}
         for item in reading.dropped
     ] + [
+        {"lines": item["lines"], "text": item["said"], "role": "OVERRULED",
+         "reason": f"Lines {item['by_lines']} put this above it: {item['stands']}"}
+        for item in reading.overruled
+    ] + [
         {"lines": item["lines"], "text": item["claim"], "role": "REJECTED_IN_THE_TEXT", "reason": item["why"]}
         for item in reading.fallen
     ]

@@ -190,9 +190,10 @@ class DagStore(private val root: Path = AtroposRepoRootLocator.resolve()) {
         return DagLock(channel, lock)
     }
 
+    /** Unchanged: a line may end in empty columns, and a trimmed one would no longer be complete. */
     private fun readLines(path: Path): List<String> {
         if (!Files.isRegularFile(path)) return emptyList()
-        return Files.readAllLines(path, StandardCharsets.UTF_8).map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }
+        return Files.readAllLines(path, StandardCharsets.UTF_8).filter { it.isNotBlank() && !it.startsWith("#") }
     }
 
     private fun writeLines(path: Path, lines: List<String>) {

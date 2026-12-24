@@ -27,23 +27,22 @@ import kotlin.test.assertTrue
 )
 class InternalPlanShapeTest {
 
-    private val ingestion = InternalIngestionService()
-    private val extractor = InternalAtomExtractor()
-
-    private val requirements = """
-        # Application requirements
-        project_id=factory-1
-
-        ## Requirements
-
-        The cli named todo MUST be generated from the user request.
-        The cli MUST support tasks stored in a file.
-        The generated source MUST compile and its tests must verify behaviour.
-        The run MUST record evidence for an audit.
-    """.trimIndent()
-
-    private fun atoms(source: String = "requirements", text: String = requirements) =
-        extractor.extract(ingestion.ingestText("proj-1", source, text))
+    /** Atoms as a reader hands them over: a kind and a section each, and no order between them. */
+    private fun atoms(document: String = "requirements"): List<InternalAtom> = InternalAtomDependencyModel.withStageDependencies(
+        listOf(
+            Triple("sec-1", AtomDimension.IMPLEMENTATION, "Tasks are stored in a file."),
+            Triple("sec-1", AtomDimension.TESTS_ACCEPTANCE, "The stored tasks are read back and compared."),
+            Triple("sec-1", AtomDimension.FUNCTIONAL_CONTRACT, "The tool keeps tasks."),
+            Triple("sec-2", AtomDimension.ACCESSIBILITY_UX, "The screen fits a narrow width."),
+            Triple("sec-3", AtomDimension.FUNCTIONAL_CONTRACT, "The run leaves evidence."),
+            Triple("sec-3", AtomDimension.OBSERVABILITY_PROVENANCE, "The evidence names every file.")
+        ).mapIndexed { index, (section, dimension, statement) ->
+            InternalAtom(
+                id = "$document-$index", projectId = "proj-1", documentId = document, sectionId = section,
+                dimension = dimension, statement = statement, sourceCoordinates = "L$index-L$index"
+            )
+        }
+    )
 
     @Test
     fun `an extracted plan has edges rather than being a flat set`() {
@@ -125,13 +124,15 @@ class InternalPlanShapeTest {
      */
     @Test
     fun `a section with no contract atom still has a runnable root`() {
-        val extracted = atoms(text = "# Notes\n\nThe screen renders at narrow widths without colour.\n")
+        assertEquals(emptyList(), atoms().single { it.sectionId == "sec-2" }.dependencies)
+    }
 
-        assertTrue(extracted.isNotEmpty())
-        assertTrue(
-            extracted.any { it.dependencies.isEmpty() },
-            "no atom could start: " + InternalAtomDependencyModel.render(extracted)
-        )
+    @Test
+    fun `what the text says about order outranks the stages, and no circle comes of it`() {
+        val contract = InternalAtom(id = "contract", sectionId = "s", dimension = AtomDimension.FUNCTIONAL_CONTRACT, dependencies = listOf("work"))
+        val work = InternalAtom(id = "work", sectionId = "s", dimension = AtomDimension.IMPLEMENTATION)
+        val ordered = InternalAtomDependencyModel.withStageDependencies(listOf(contract, work))
+        assertEquals(listOf(listOf("work"), emptyList()), ordered.map { it.dependencies })
     }
 
     /**
@@ -160,8 +161,8 @@ class InternalPlanShapeTest {
      */
     @Test
     fun `node labels distinguish atoms from different documents`() {
-        val fromRequirements = atoms(source = "requirements")
-        val fromPrompt = atoms(source = "nl-prompt", text = "# Prompt\n\nStore tasks in a file.\n")
+        val fromRequirements = atoms("requirements")
+        val fromPrompt = atoms("nl-prompt")
         val graph = InternalAuthorityGraphBuilder().build("proj-1", fromRequirements + fromPrompt)
 
         val dag = InternalExecutionDagSynthesizer()

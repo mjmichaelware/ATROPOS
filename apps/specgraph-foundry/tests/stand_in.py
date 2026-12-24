@@ -25,7 +25,9 @@ Meaning = tuple[str, str, str]  # strength, when, then
 class StandIn:
     def __init__(self, means: Callable[[str], Meaning | None], name: str = "stand-in",
                  kinds: Callable[[str], str] | None = None,
-                 links: Callable[[str, str], str] = lambda a, b: ""):
+                 links: Callable[[str, str], str] = lambda a, b: "",
+                 stands: Callable[[dict[str, str], str, str], str] = lambda lines, a, b: "NONE"):
+        self.stands = stands
         self.means, self.name, self.kinds, self.links = means, name, kinds or kind_named_in, links
         self.asked: list[str] = []
 
@@ -44,6 +46,11 @@ class StandIn:
         if head.startswith("Below are two lists"):
             first, second = prompt.split("\nFIRST LIST\n", 1)[1].split("\nSECOND LIST\n", 1)
             return self.link(*(re.findall(r"^(\d+)\. (.*)$", part, re.M) for part in (first, second)))
+        if head.startswith("Below is a text, and pairs"):
+            text, pairs = prompt.split("\nTHE TEXT\n", 1)[1].split("\n\nTHE PAIRS\n", 1)
+            lines = dict(re.findall(r"^(\d+)\t(.*)$", text, re.M))
+            return "\n".join(f"R ¦ {pair} ¦ {self.stands(lines, a, b)}"
+                             for pair, a, b in re.findall(r"^(D\d+)\n(\d+\. .*)\n(\d+\. .*)$", pairs, re.M))
         if head.startswith("Below are parts of something"):
             return self.describe(files_in(prompt.split("\nTHE FILES\n", 1)[1]))
         if head.startswith("Below is a list of things"):
@@ -136,10 +143,22 @@ def kind_named_in(text: str) -> str:
     return next((word for word in re.findall(r"[A-Z_]{3,}", text) if word in KINDS), "FUNCTIONAL_BEHAVIOR")
 
 
+class SeesTheWords(StandIn):
+    """Counts something as made when a line of the files repeats the words that asked for it."""
+
+    def look(self, number: str, atom: str, files: dict[int, dict[int, str]]) -> str:
+        for n, lines in files.items():
+            for line, text in lines.items():
+                words = anchor(text.lstrip("# "))
+                if len(words.split()) > 2 and words in atom:
+                    return f"V ¦ {number} ¦ KEPT ¦ {n} ¦ {line} ¦ {words}"
+        return super().look(number, atom, files)
+
+
 def seats(*people: StandIn) -> Seats:
     """A reader and, when two are given, a different witness."""
     return Seats(*people)
 
 
 if __name__ == "__main__":
-    print(StandIn(takes_every_must).ask(sys.stdin.read()))
+    print(SeesTheWords(takes_every_must).ask(sys.stdin.read()))

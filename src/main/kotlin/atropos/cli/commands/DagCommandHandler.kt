@@ -3,8 +3,6 @@ package atropos.cli.commands
 
 import atropos.core.dag.DagService
 import atropos.core.dag.DocumentIngestionService
-import atropos.core.dag.ExtractedRequirement
-import atropos.core.dag.ImplementationState
 
 /**
  * `/dag` — Phase 16 requirement DAG status, ingestion, and HIG.
@@ -33,8 +31,10 @@ class DagCommandHandler(
     private fun ingest(args: List<String>): String {
         if (args.size < 2) return "usage: /dag ingest <file-path>"
         val result = ingestion.ingestFile(args[1])
-        if (!result.success) return "ingestion failed: ${result.errors.joinToString("; ")}"
-        return "ingested: ${result.document?.id} (${result.requirements.size} requirements extracted)"
+        val document = result.document ?: return "ingestion failed: ${result.errors.joinToString("; ")}"
+        if (!result.success) return "${document.id}: ${result.errors.joinToString("; ")}"
+        val questions = result.questions.joinToString("") { "\n  for you to decide: $it" }
+        return "ingested: ${document.id} (${result.requirements.size} demands understood)$questions"
     }
 
     private fun runnable(): String {
@@ -49,41 +49,15 @@ class DagCommandHandler(
         return cycles.joinToString("\n") { "  cycle: ${it.joinToString(" -> ")}" }
     }
 
-    /**
-     * Honest Implementation Grade over the current nodes.
-     *
-     * Only a node in the completed state counts as implemented; everything else
-     * — running, blocked, failed — reads as absent. Grading an in-flight node as
-     * partially done would let the number drift upward on activity rather than
-     * on completion, which is the one thing this metric exists to prevent.
-     */
+    /** How much is still open. Only a check that found a demand in the repository counts it as done. */
     private fun hig(): String {
-        val nodes = dagService.getAllNodes()
-        if (nodes.isEmpty()) return "no DAG nodes for HIG computation"
-
-        val requirements = nodes.map { node ->
-            ExtractedRequirement(
-                canonicalWording = node.requirementId,
-                implementationState = if (node.state.name == COMPLETED_STATE) {
-                    ImplementationState.IMPLEMENTED
-                } else {
-                    ImplementationState.ABSENT
-                }
-            )
-        }
-
-        val hig = ingestion.computeHIG(requirements)
-        return "${hig.higFormatted} (${hig.absent} absent, ${hig.partial} partial, " +
-            "${hig.implemented} implemented, ${hig.verified} verified / ${hig.total} total)"
+        val hig = dagService.hig() ?: return "unknown: no document was read yet"
+        return "${hig.higFormatted} (${hig.absent} absent, ${hig.implemented} found in the repository / ${hig.total} total)"
     }
 
     private fun snapshot(): String {
         val snapshot = dagService.dagSnapshot()
         return "DAG snapshot: ${snapshot.nodes.size} nodes, " +
             "${snapshot.sourceDocumentIds.size} documents, version ${snapshot.version}"
-    }
-
-    private companion object {
-        const val COMPLETED_STATE = "COMPLETED"
     }
 }

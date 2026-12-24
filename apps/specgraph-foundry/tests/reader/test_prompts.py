@@ -14,6 +14,7 @@ PROMPTS = {
     "settle": prompts.settle("", ""),
     "sort": prompts.sort("", sorting.KINDS, sorting.CHECKS),
     "link": prompts.link("", ""),
+    "which stands": prompts.which_stands("", ""),
 }
 
 

@@ -32,11 +32,16 @@ data class DocumentReading(
     val sourceSha256: String,
     val atoms: List<ReadAtom>,
     val questions: List<String>,
+    /** Atoms that contradict each other while the text does not say which one stands. Only its author can. */
+    val disputed: Set<Int> = emptySet(),
     /** Whether somebody other than the reader checked the reading. */
     val independent: Boolean,
     val readers: List<String>,
     val witnesses: List<String>
 ) {
+    /** What can be worked on now. */
+    val workable: List<ReadAtom> get() = atoms.filterNot { it.number in disputed }
+
     companion object {
         fun of(result: JSONObject): DocumentReading {
             val needs = result.objects("links").filter { it.getString("kind") == "NEEDS" }
@@ -58,6 +63,7 @@ data class DocumentReading(
                     )
                 },
                 questions = result.objects("questions").map { "lines ${it.getString("lines")}: ${it.getString("question")}" },
+                disputed = result.getJSONArray("disputed").let { all -> (0 until all.length()).map(all::getInt).toSet() },
                 independent = result.getBoolean("independent"),
                 readers = result.texts("readers"),
                 witnesses = result.texts("witnesses")

@@ -78,7 +78,7 @@ object FactoryPlanHelper {
             FactoryStep(FactoryStepKind.PLAN, "local_classifier -> provider suggestions optional", true, "bounded local plan before optional provider proposals"),
             FactoryStep(FactoryStepKind.RESEARCH, "short_term -> long_term -> dLoI/lakehouse -> bounded fetch", true, "ordered, scoped research with soft-fail markers"),
             FactoryStep(FactoryStepKind.MEMORY, "local_memory", true, "record decision locally"),
-            FactoryStep(FactoryStepKind.ATOMIZE, "SpecGraph detect -> internal DAG fallback", true, "prompt-linked requirements and atoms"),
+            FactoryStep(FactoryStepKind.ATOMIZE, "SpecGraph reader", true, "prompt-linked requirements and atoms"),
             FactoryStep(FactoryStepKind.CODE, "local_template -> provider proposals optional -> queue", true, "local generation; providers propose only")
         )
 

@@ -13,6 +13,8 @@ import atropos.core.factory.FactoryClarificationRequired
 import atropos.core.factory.FactoryDelivery
 import atropos.core.factory.GeneratedTree
 import atropos.core.provider.ProviderCascadeRouter
+import atropos.core.specgraph.DocumentReader
+import atropos.core.specgraph.FoundrySteps
 import atropos.core.verification.charter.Charter
 import atropos.core.worktree.BoundedGitWorktreeCommandRunner
 import atropos.core.worktree.GitWorktreeOperation
@@ -39,6 +41,7 @@ class FactoryRunTest {
     private val project: Path = root.resolve(".atropos/generated-projects/tool-r1")
     private val request = waveRequest("a command line tool in Python that adds two numbers", project)
     private val repairs = mutableListOf<String>()
+    private val nobodyReads = DocumentReader(root, FoundrySteps({ _, _, _ -> WaveAnswer.Unavailable("no reader in this test") }))
 
     private val wrong = "def add(a, b):\n    return a - b\n"
     private val right = "def add(a, b):\n    return a + b\n"
@@ -132,7 +135,7 @@ class FactoryRunTest {
         val prompt = "Write a Python tool that adds two numbers.\nKeep the sum in its own file.\nMy uncle asked for it."
         val plan = "FILE | adding.py | adds | needs: | for: 2\nFILE | main.py | the tool | needs: adding.py | for: 1\n" +
             "FILE | tests/test_main.py | tests adding | needs: main.py | for: 1-2\nNONE | 3 | says who asked"
-        val router = AppFactoryRouter(repoRoot = root, orchestrator = orchestrator { question ->
+        val router = AppFactoryRouter(repoRoot = root, reader = nobodyReads, orchestrator = orchestrator { question ->
             when {
                 "Plan the files of a program" in question -> plan
                 "file: adding.py" in question -> right
@@ -140,7 +143,9 @@ class FactoryRunTest {
                 else -> test
             }
         })
-        val delivered = assertNotNull(router.runLocal(prompt).generatedProject)
+        val plan = router.runLocal(prompt)
+        assertContains(plan.terminationReason.orEmpty(), "not held against the request")
+        val delivered = assertNotNull(plan.generatedProject)
         assertTrue(delivered.files.containsAll(listOf("adding.py", "main.py", "tests/test_main.py")), "${delivered.files}")
         assertTrue(delivered.commitId.isNotEmpty())
     }
@@ -148,7 +153,7 @@ class FactoryRunTest {
     @Test
     fun `yes to every question lets the run begin`() {
         val asked = mutableListOf<String>()
-        val router = AppFactoryRouter(repoRoot = root, orchestrator = orchestrator { question ->
+        val router = AppFactoryRouter(repoRoot = root, reader = nobodyReads, orchestrator = orchestrator { question ->
             asked += question
             ""
         })

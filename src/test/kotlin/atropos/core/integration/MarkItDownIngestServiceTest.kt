@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.integration
 
+import atropos.core.dag.DocumentIngestionService
+import atropos.core.specgraph.readAtom
+import atropos.core.specgraph.readingOf
 import atropos.core.verification.charter.Charter
 import java.net.URI
 import java.nio.file.Files
@@ -9,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.json.JSONObject
 
@@ -27,7 +31,9 @@ class MarkItDownIngestServiceTest {
         val source = Files.writeString(root.resolve("my notes.txt"), "source")
         val converted = "# Übersicht\n\nMust verify\tC:\\notes \"now\""
         val asked = mutableListOf<String>()
-        val service = MarkItDownIngestService(root) { _, _, arguments, _ ->
+        val service = MarkItDownIngestService(root, ingest = DocumentIngestionService(root, read = {
+            readingOf(readAtom(3, "The notes must be verified."))
+        })) { _, _, arguments, _ ->
             asked += JSONObject(arguments).getString("uri")
             McpToolCallResult("the envelope it came in", McpEvidenceRef("evidence-hash", null, null), converted)
         }
@@ -35,7 +41,8 @@ class MarkItDownIngestServiceTest {
         assertEquals(source, Path.of(URI(asked.single())))
         assertEquals(converted, Files.readString(result.markdownPath))
         assertTrue(result.markdownSha256.length == 64)
-        assertTrue(result.requirements > 0)
+        assertEquals(1, result.requirements)
+        assertNull(result.notRead)
         assertTrue(Files.exists(root.resolve(".atropos/dag")))
     }
 

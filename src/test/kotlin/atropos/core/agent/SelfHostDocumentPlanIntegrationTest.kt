@@ -1,33 +1,24 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 package atropos.core.agent
 
-import atropos.core.thinking.Thinking
-import atropos.core.thinking.ThinkingDepth
+import atropos.core.AtroposRepoRootLocator
+import atropos.core.factory.SpecGraphAtomizer
+import atropos.core.orchestration.WaveAnswer
+import atropos.core.policy.BoundedProcessRunner
+import atropos.core.specgraph.DocumentNotRead
+import atropos.core.specgraph.DocumentReader
+import atropos.core.specgraph.FoundrySteps
 import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/**
- * The real atomizer, on the real document, through the real code path.
- *
- * Every other test here supplies the atoms, which is right for asserting how a
- * graph is shaped and useless for asserting that a graph is produced at all. An
- * end-to-end run through the jar found two defects that the substituted-atom
- * tests could not: the CLI expands `@spec.md` into the file's contents before a
- * goal exists, so path lookup never fired; and the atomizer's own availability
- * depends on where the process was started from. Both produced the same
- * outcome -- a four-hundred-atom specification silently planned as the
- * three-node cradle graph -- and both looked like success.
- *
- * Skipped rather than failed when SpecGraph is not reachable: it needs python3
- * and the checkout, and a machine without them has not broken anything. The
- * skip is loud, because a permanently skipped integration test is worse than
- * none.
- */
+/** The real Foundry, started and asked the way a goal does it. Only the model is replaced. */
 @Charter(
     id = "CH-selfhost-document-02",
     guards = ["SD12-AF-02"],
@@ -37,40 +28,42 @@ import kotlin.test.assertTrue
     reviewBy = "2027-06-23"
 )
 class SelfHostDocumentPlanIntegrationTest {
+    private val foundry: Path = AtroposRepoRootLocator.resolve().resolve("apps/specgraph-foundry")
+    private val workspace: Path = Files.createTempDirectory("atropos-e2e")
 
-    private val repoRoot: Path = Paths.get("").toAbsolutePath()
-    private val document: Path = repoRoot.resolve("docs/incoming/HOE_Obligation_DAG_v1.2.docx.md")
+    /** Longer than any instruction, and what it asks for stands at the very end as well. */
+    private val document = "Notes of the garden shop.\n" + (1..60).joinToString("") { "Shelf $it stands by the wall and holds small pots.\n" } +
+        "The till must print a receipt.\nThe last line of all must be read too.\n"
+
+    private fun plan(answer: (String) -> WaveAnswer): SelfHostDocumentPlan.Atomized? {
+        val reader = DocumentReader(workspace, FoundrySteps({ _, prompt, _ -> answer(prompt) }, { foundry }))
+        return SelfHostDocumentPlan(repoRoot = workspace, atomize = { root, source, fingerprint ->
+            SpecGraphAtomizer { _, text -> reader.read(text) }.atomizeToRecords(root, source, fingerprint)
+        }).atomize("shg-e2e", document)
+    }
+
+    /** Answers in the right form and understands nothing: "must" makes a demand. */
+    private fun standIn(prompt: String): WaveAnswer {
+        val said = BoundedProcessRunner().run(
+            command = listOf("python3", "-S", "-B", "tests/stand_in.py"), directory = foundry, timeoutMillis = 60_000,
+            maxOutputBytes = 1_000_000, maxOutputLines = 20_000,
+            environment = mapOf("PYTHONPATH" to "${foundry.resolve("src")}"), standardInput = prompt.toByteArray()
+        )
+        return if (said.exitCode == 0) WaveAnswer.Text("somebody", said.stdout) else WaveAnswer.Unavailable(said.stderr)
+    }
 
     @Test
-    fun the_real_document_becomes_hundreds_of_atoms_and_not_three() {
-        if (!Files.isRegularFile(document)) {
-            println("SKIPPED: ${document.fileName} is not in this checkout")
-            return
-        }
-
-        Thinking.stream.clear()
-        val workspace = Files.createTempDirectory("atropos-e2e")
-        val text = Files.readString(document)
-
-        // The task as the goal actually receives it: the document's contents,
-        // not a path. This is what an end-to-end run showed the CLI producing.
-        val plan = SelfHostDocumentPlan(repoRoot = workspace).atomize("shg-e2e", "implement $text")
-
-        val trace = Thinking.stream.replay(ThinkingDepth.L3).joinToString("\n") { "${it.category}: ${it.text}" }
-        if (plan == null) {
-            // Not a pass. Print what the pipeline said so the reason is in the
-            // failure output rather than needing a second run to discover.
-            println("SpecGraph unavailable, skipping:\n$trace")
-            return
-        }
-
-        assertTrue(
-            plan.atoms.size > 100,
-            "the document yielded ${plan.atoms.size} atoms, which is the cradle graph wearing a hat:\n$trace"
-        )
-        assertNotNull(plan.evidenceLine)
+    fun a_document_in_the_prompt_is_read_to_its_last_line() {
+        val plan = assertNotNull(plan(::standIn))
+        assertEquals(listOf("The till must print a receipt.", "The last line of all must be read too."), plan.atoms.map { it.statement })
+        assertEquals(listOf("L62-L62", "L63-L63"), plan.atoms.map { it.sourceCoordinates })
         assertTrue(plan.evidenceLine.startsWith("PASS:"), plan.evidenceLine)
-        // The narration an operator was promised at `/thinking 3`.
-        assertTrue("atomize" in trace, "the atomizer said nothing:\n${trace.take(2_000)}")
+        assertContains(plan.evidenceLine, "independent=false")
+    }
+
+    @Test
+    fun answers_that_do_not_hold_up_give_no_steps() {
+        val refused = assertFailsWith<DocumentNotRead> { plan { WaveAnswer.Text("somebody", "Sure! It asks for a nice shop.") } }
+        assertContains(refused.message.orEmpty(), "not read")
     }
 }

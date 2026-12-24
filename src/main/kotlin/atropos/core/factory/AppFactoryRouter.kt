@@ -6,7 +6,9 @@ import atropos.core.AtroposRepoRootLocator
 import atropos.core.AtroposConfig
 import atropos.core.memory.LocalMemoryStore
 import atropos.core.orchestration.AutonomousWaveOrchestrator
+import atropos.core.orchestration.ProviderWaveModel
 import atropos.core.orchestration.WaveExecutionRequest
+import atropos.core.orchestration.WaveModel
 import atropos.core.paid.EmergencyPaidGate
 import atropos.core.project.ProjectRegistry
 import atropos.core.planning.InternalPlanningGraphService
@@ -14,6 +16,9 @@ import atropos.core.dag.DagStore
 import atropos.core.journal.EventJournalService
 import atropos.core.factory.FactoryLiveRepairAction
 import atropos.core.provider.ProviderOnboardingService
+import atropos.core.specgraph.DocumentReader
+import atropos.core.specgraph.FoundrySteps
+import atropos.core.specgraph.ProviderReaderSeats
 import java.nio.file.Path
 
 /**
@@ -32,6 +37,9 @@ class AppFactoryRouter(
     private val paidGate: EmergencyPaidGate = EmergencyPaidGate(),
     private val projectRegistry: ProjectRegistry = ProjectRegistry(repoRoot),
     private val projectSpecParser: AppProjectSpecParser = AppProjectSpecParser(),
+    private val reader: DocumentReader = DocumentReader(repoRoot, FoundrySteps(ProviderReaderSeats(
+        onboarding = ProviderOnboardingService()
+    ))),
     private val planningGraph: InternalPlanningGraphService = InternalPlanningGraphService(
         repoRoot = repoRoot,
         executionDagSynthesizer = atropos.core.planning.InternalExecutionDagSynthesizer(
@@ -39,12 +47,13 @@ class AppFactoryRouter(
         ),
         canonicalAtoms = SpecGraphCanonicalAtomProvider(
             repoRoot = repoRoot,
-            onboarding = ProviderOnboardingService()
+            atomizer = SpecGraphAtomizer { _, text -> reader.read(text) }
         )
     ),
     private val journal: EventJournalService = EventJournalService(repoRoot),
     private val liveRepairAction: FactoryLiveRepairAction = FactoryLiveRepairAction(repoRoot),
-    private val orchestrator: AutonomousWaveOrchestrator = AutonomousWaveOrchestrator.createDefault(repoRoot)
+    private val orchestrator: AutonomousWaveOrchestrator = AutonomousWaveOrchestrator.createDefault(repoRoot),
+    private val repairs: WaveModel = WaveModel { prompt, context -> ProviderWaveModel().ask(prompt, context) }
 ) {
     private val runtimeConfig: AtroposConfig = AtroposConfig.load()
 
@@ -73,6 +82,11 @@ class AppFactoryRouter(
     private val mutationGate = AppProjectMutationGate(repoRoot)
     private val hierarchyGate = FactoryHierarchyGate()
     private val delivery = FactoryDelivery(AppVerificationHelper(repoRoot, AppProjectMutationGate.localAgency(repoRoot)))
+    private val completion = FactoryCompletion(
+        deliver = delivery::deliver,
+        hold = { request, project -> reader.complete(mapOf("the request" to request), project) },
+        model = repairs
+    )
 
     fun planWave(prompt: String, clarificationAnswers: List<Boolean> = emptyList()): WaveExecutionRequest {
         atropos.core.provider.ModelDiscoveryEngine.ensureDiscovered()
@@ -137,16 +151,17 @@ class AppFactoryRouter(
                 "Failed: ${result.failedAtoms.joinToString(", ")}. " +
                 "Blocked: ${result.blockedAtoms.joinToString(", ")}"
         }
+        val finished = completion.finish(request, result)
         return plan(request.prompt).copy(
             id = request.requestId,
-            generatedProject = delivery.deliver(request, result),
+            generatedProject = finished.project,
             planningDagId = result.dagId,
             plannedAtomIds = result.completedAtoms,
             promptFingerprint = request.lineage.promptFingerprint,
             promptSha256 = request.lineage.promptSha256,
             promptSpans = request.lineage.promptSpans,
             terminationReason = "wave execution completed: ${result.completedAtoms.size} atoms passed the project's own check; " +
-                "no independent audit has run"
+                "no independent audit has run; ${finished.note}"
         )
     }
 
