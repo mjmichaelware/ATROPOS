@@ -143,9 +143,9 @@ class FactoryRunTest {
                 else -> test
             }
         })
-        val plan = router.runLocal(prompt)
-        assertContains(plan.terminationReason.orEmpty(), "not held against the request")
-        val delivered = assertNotNull(plan.generatedProject)
+        val finished = router.runLocal(prompt)
+        assertContains(finished.terminationReason.orEmpty(), "not held against the request")
+        val delivered = assertNotNull(finished.generatedProject)
         assertTrue(delivered.files.containsAll(listOf("adding.py", "main.py", "tests/test_main.py")), "${delivered.files}")
         assertTrue(delivered.commitId.isNotEmpty())
     }
