@@ -2,19 +2,7 @@
   <img src="docs/assets/atropos-wordmark.svg" alt="ATROPOS" width="480"/>
 </p>
 
-<p align="center">
-  <img src="docs/assets/atropos-demo.gif" alt="ATROPOS demo" width="360"/>
-</p>
-
-<p align="center">
-  <strong>Autonomy without the drift.</strong>
-</p>
-
-<p align="center">
-  Open-source multi-agent AI coding engine for terminal, web, and Android.<br/>
-  Long-running hierarchical agents · durable projects · <strong>26 providers</strong>.<br/>
-  Agentic coding agent · BYOK multi-provider · MCP-ready · self-hosted control plane.
-</p>
+<p align="center"><strong>June 2026 – December 2026</strong></p>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -23,17 +11,79 @@
   <a href="README.fr.md">Français</a>
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin"/>
-  <img src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white" alt="Python"/>
-  <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript"/>
-  <img src="https://img.shields.io/badge/Java-ED8B00?logo=openjdk&logoColor=white" alt="Java"/>
-  <img src="https://img.shields.io/badge/CSS-1572B6?logo=css3&logoColor=white" alt="CSS"/>
-</p>
+---
+
+*In the old stories, three sisters hold the thread of every life. Clotho spins it, Lachesis measures it, and Atropos cuts it.*
+
+I stopped working on ATROPOS in December 2026. I'm leaving all of it here, open, for anyone who can use a piece of it.
+
+## What it was meant to be
+
+I wanted to make big things without spending my life on the paperwork of making them. So I set out to build a system that could take a long document about something a person wanted, and keep working for weeks until every part of it was really there.
+
+I built it mostly from a phone, with several AI agents as extra hands and a lot of arguing between them. In six months it grew to more than 4,000 source files.
+
+## Why I stopped
+
+While I was building it, the rest of the world was building it too. Work that no AI tool could do for me in June looks like a few sessions' work now. Meanwhile ATROPOS had started taking more of my time than it gave back, and a tool that does that should be put down, even by the person who made it.
+
+ATROPOS never reached the goal itself. In our own tests it did not once build a complete program alone with a real AI model. I'd rather you hear that from me than find it out.
+
+But the thing I was wishing for is arriving, and I got to spend six months learning how it works from the inside. I don't count that as a loss.
+
+## What I found
+
+**The meaning isn't in the words.** Here is one wish, said three ways:
+
+> The system must never delete a file without asking the owner.
+>
+> Nobody's files disappear unless they said so.
+>
+> Ana knows her files will still be there in the morning, because nothing gets thrown out behind her back.
+
+You heard the same wish three times. Our program, which went by lists of words, heard it once. You do something remarkable every time you understand another person, and most days you don't even notice.
+
+**One reading is not enough.** We had long documents read three separate times, each in a different way. Of the 4,266 ideas that came out, 15% were noticed by only one of the three readings. We never finished checking which of those were right, but I stopped trusting a single reading of anything, my own included.
+
+**Nobody should grade their own work.** The trouble we ran into most was software saying "done" when it wasn't. We found dozens of places like that, some of them in the very checks that were supposed to catch it. What helped was old and simple: someone else looks, and they compare it with what was asked for in the first place.
+
+**Somebody has to want something.** A model can hold more knowledge than any of us, and it still waits for a person to care about something enough to ask. I built a very large machine around that moment and never found a replacement for it.
+
+## If AI scares you
+
+I understand why. I spent six months up close, watching it get things wrong almost every day. So this isn't a sales pitch.
+
+The failures I saw were ones you'd recognize. It forgot things. It misunderstood. It said it was finished when it wasn't. People have been dealing with exactly that, in each other, for as long as there have been people, and we already know what helps: a second pair of eyes, clear limits, honest records, and someone who is allowed to say no.
+
+There are real dangers too, and I won't tell you there aren't. They need people who care about them, and being worried is a good reason to be one of those people. You don't need permission or a degree to look closely, ask hard questions and expect good answers.
+
+And here is what I'd want you to see. One person with a phone got to try something that used to take a company. Think about who else gets to try now: someone with a sick parent and a question, a kid in a town with no teacher for the thing they love, someone who has carried an idea for twenty years and never had the money.
+
+Let it carry the paperwork. Keep the parts that make you who you are: learning the language, writing the page, being wrong, trying again. A good tool leaves you able to do more on your own than you could before you picked it up.
+
+Nothing here was wasted. The thread is cut. Take whatever piece of it you can use, and go make the thing you've been wanting to make.
+
+*Michael Ware*
 
 ---
 
-## Install
+## What's in here
+
+| Where | What |
+| --- | --- |
+| [`src/`](src) | The engine and its terminal app, in Kotlin |
+| [`apps/specgraph-foundry/`](apps/specgraph-foundry) | The reader: turns a document into a list of what it asks for, then checks what was built against it. If you only look at one thing, look here. |
+| [`apps/web/`](apps/web) | The web app |
+| [`app/`](app) | The Android app |
+| [`docs/PROGRESS_LEDGER.md`](docs/PROGRESS_LEDGER.md) | The diary: what changed, why, and what was known to be broken |
+
+Many documents in this repository call something complete. They were written along the way, often by the agents doing the work. Where they disagree with the code, believe the code.
+
+## If you want to run it
+
+It installs and starts, but nobody is fixing it anymore, and that includes security problems. Programs it writes can read the files in your home folder. Try it on a machine or account that holds nothing you'd miss.
+
+It needs Java 17 or newer.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mjmichaelware/ATROPOS/main/install.sh | sh
@@ -43,31 +93,10 @@ curl -fsSL https://raw.githubusercontent.com/mjmichaelware/ATROPOS/main/install.
 npm install -g @mjmichaelware/atropos
 ```
 
-```sh
-cd your-project && atropos
-```
+It uses AI providers you already have keys for, or a local model through Ollama. The names it looks for are below, and [provider onboarding](docs/PROVIDER_ENVIRONMENT.md) has the details.
 
-**Requires Java 17+** (any terminal on phone or desktop — Termux, iSH, a-Shell, iTerm, Windows Terminal, GNOME, Alacritty, Warp, and others).
-
-```sh
-pkg install openjdk-21
-```
-
-```sh
-sudo apt install openjdk-21-jre-headless
-```
-
-```sh
-brew install openjdk@21
-```
-
-```sh
-sudo dnf install java-21-openjdk-headless
-```
-
-Drop in the API keys you already use. ATROPOS auto-discovers providers on startup — you do not configure all 26. In-app: `/help` · command palette `/` · `@path` to attach files.
-
-See [provider onboarding](docs/PROVIDER_ENVIRONMENT.md) for the supported environment aliases, local connect path, and free-first paid approval policy.
+<details>
+<summary>Provider settings</summary>
 
 <!-- BEGIN GENERATED PROVIDER ENVIRONMENT TABLE -->
 | Provider | Required environment names |
@@ -107,36 +136,12 @@ See [provider onboarding](docs/PROVIDER_ENVIRONMENT.md) for the supported enviro
 | SerpAPI | `SERPAPI_API_KEY` |
 <!-- END GENERATED PROVIDER ENVIRONMENT TABLE -->
 
-See the [open-core boundary](docs/OPEN_CORE_BOUNDARY.md) for the local-authority and optional-hosted-service contract.
-See [LEGAL.md](LEGAL.md) for the short procurement and licensing note.
-
----
-
-## What ATROPOS optimizes
-
-| Pain most coding agents still cause | What ATROPOS does |
-|-------------------------------------|-------------------|
-| Uncontrolled autonomous edits and **agent drift** | **Scoped multi-agent hierarchy** — territory assigned at dispatch, illegal paths blocked before write |
-| **Token waste**, **quota** burn, and chatty sub-agents | **Multi-agent orchestration** via policy and state — not LLM group chat |
-| **Provider lock-in** and one-vendor launch hell | **BYOK** · **26 providers** · free-first multi-provider routing from keys you already have |
-| Session dies and long work is lost | **Long-running autonomous** projects with **checkpoint**, **resume**, and restart continuity |
-| Stuffing everything into a **flat context window** | **DAG-ordered** work units — dependency-aware atoms, not one mega-prompt |
-| Parallel agents that thrash each other | Controlled **parallel agents** and swarm dispatch without circular busywork |
-| Mega-prompt guessing instead of a real plan | **Planning and verification** via SpecGraph before execution |
-| Cloud-as-brain and closed clients | **Local-first** · **self-hosted** · **open-source** engine (AGPL-3.0); cloud is optional LLM backend |
-| “Done” when the model stops talking | **Verified completion** — independent checks before promotion |
-| IDE-only or terminal-only tools | **Multi-surface**: terminal **CLI** / **TUI**, web app, Android / mobile — one engine |
-
----
-
-## SpecGraph and the DAG
-
-**SpecGraph** is the document analyzer and **DAG** builder inside ATROPOS — a full planning and verification app embedded in the engine. It turns source documents into a research-backed **directed acyclic graph** (task graph / dependency graph) of obligations so **long-horizon** autonomous coding agents and the multi-agent swarm execute ordered software-engineering work instead of dumping an entire product into one flat **context window**. Checkpoint and resume keep that graph alive across restarts. SpecGraph is how serious software blueprints enter the swarm without circular thrash or hallucinated structure.
-
-Providers need network unless you configure a local model (e.g. Ollama).
-
----
+</details>
 
 ## License
 
-[AGPL-3.0](LICENSE)
+You can use it, change it and share it. The engine and the apps are under [AGPL-3.0](LICENSE): if you pass on a changed version, or let people use one over a network, they get your source code too. SpecGraph Foundry is under [Apache-2.0](apps/specgraph-foundry/LICENSE), which asks for much less. There is no warranty.
+
+More in [LEGAL.md](LEGAL.md) and the [open-core boundary](docs/OPEN_CORE_BOUNDARY.md).
+
+Copyright 2026 Michael Alonzo Ware and contributors.

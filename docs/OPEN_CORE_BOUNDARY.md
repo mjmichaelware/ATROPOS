@@ -1,5 +1,7 @@
 # Open-core boundary
 
+> ATROPOS is no longer developed. This describes how it was built; no hosted service exists.
+
 ATROPOS keeps the planner, policy gates, provider routing, bridge, and client
 surfaces in the open repository. The local evidence store, content-addressed
 artifacts, governance journal, and source-authority checks remain authoritative

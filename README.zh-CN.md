@@ -2,19 +2,7 @@
   <img src="docs/assets/atropos-wordmark.svg" alt="ATROPOS" width="480"/>
 </p>
 
-<p align="center">
-  <img src="docs/assets/atropos-demo.gif" alt="ATROPOS demo" width="360"/>
-</p>
-
-<p align="center">
-  <strong>有自主，无漂移。</strong>
-</p>
-
-<p align="center">
-  面向终端、Web 与 Android 的开源多智能体 AI 编码引擎。<br/>
-  长时间运行的分层智能体 · 持久项目 · <strong>26 个提供商</strong>。<br/>
-  Agentic 编码代理 · BYOK 多提供商 · MCP 就绪 · 自托管控制面。
-</p>
+<p align="center"><strong>June 2026 – December 2026</strong></p>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -23,77 +11,64 @@
   <a href="README.fr.md">Français</a>
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin"/>
-  <img src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white" alt="Python"/>
-  <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript"/>
-  <img src="https://img.shields.io/badge/Java-ED8B00?logo=openjdk&logoColor=white" alt="Java"/>
-  <img src="https://img.shields.io/badge/CSS-1572B6?logo=css3&logoColor=white" alt="CSS"/>
-</p>
+---
+
+*在古老的故事里，三姐妹掌管着每个生命的线。克洛托纺线，拉刻西斯量线，阿特洛波斯（Atropos）剪断它。*
+
+2026 年 12 月，我停止了 ATROPOS 的开发。我把全部内容留在这里，保持开放，谁能用上其中哪一部分，就拿去用。
+
+## 它原本想成为什么
+
+我想做大事，又不想把一生耗在做这些事的琐碎手续上。于是我着手打造一个系统：拿到一份长文档，了解一个人想要什么，然后连续工作几个星期，直到每一部分都真正做出来。
+
+我主要是用一部手机完成它的，几个 AI 智能体做我的帮手，它们之间也争论不休。六个月里，它长到了四千多个源代码文件。
+
+## 我为什么停下
+
+我在造它的时候，全世界也在造它。六月时没有哪个 AI 工具能替我完成的工作，如今看来几次会话就能做完。与此同时，ATROPOS 占用我的时间已经多过它还给我的时间。这样的工具应该放下，哪怕它是你亲手做的。
+
+ATROPOS 自己从未到达终点。在我们自己的测试里，它没有一次能用真实的 AI 模型独立做出一个完整的程序。这件事我宁愿亲口告诉你。
+
+但我当初盼望的东西正在到来，而我用六个月从内部学会了它是怎么运作的。我不觉得这是损失。
+
+## 我发现了什么
+
+**意思不在字面上。** 同一个愿望，三种说法：
+
+> 系统绝不能在没有询问所有者的情况下删除文件。
+>
+> 只要本人没说，谁的文件都不会消失。
+>
+> 安娜知道明天早上她的文件还在，因为没有人会背着她扔东西。
+
+你听到了三次同样的愿望。我们的程序靠词表判断，只听出了一次（测试用的是英文）。每当你理解另一个人，你都在做一件了不起的事，只是平时没有察觉。
+
+**只读一遍是不够的。** 我们让长文档分别被读了三遍，每遍方式不同。在得到的 4,266 个想法中，有 15% 只被其中一遍注意到。我们没能查完哪些是对的，但从此我不再相信任何单独一次的解读，包括我自己的。
+
+**谁都不该给自己的工作打分。** 我们最常遇到的麻烦，是软件没做完却说“完成了”。这样的地方我们找到了几十处，有些就出现在本该发现它们的检查里。真正有用的办法古老而简单：让别人来看，并且对照最初的要求。
+
+**总得有人想要些什么。** 模型装得下比我们任何人都多的知识，却仍然要等一个人足够在乎某件事，开口去问。我围绕那一刻造了一台很大的机器，始终没有找到能代替它的东西。
+
+## 如果 AI 让你害怕
+
+我理解。六个月里，我近距离看着它几乎天天出错，所以这不是推销。
+
+我见到的那些失败，你不会陌生。它会忘事，会误解，没做完却说做完了。自古以来，人与人之间一直在应付同样的问题，我们也早就知道什么管用：另一双眼睛、清楚的界限、诚实的记录，以及一个有权说“不”的人。
+
+真正的危险也是有的，我不会说没有。它们需要有人在乎，而担心正是成为这种人的好理由。仔细看、提出尖锐的问题、要求像样的回答，这些不需要谁批准，也不需要学位。
+
+我更希望你看到的是：一个只有一部手机的人，得以尝试过去要一家公司才能做的事。想一想现在还有谁可以试：家里有病人、心里有疑问的人；小镇上找不到老师教自己所爱的孩子；一个想法揣了二十年却一直没有钱的人。
+
+让它去处理琐事。把让你成为你自己的部分留下：学那门语言，写那一页，犯错，再试一次。好的工具用过之后，你自己能做到的事会比从前更多。
+
+这里没有什么是白费的。线已剪断。拿走你用得上的那一段，去做你一直想做的事吧。
+
+*Michael Ware*
 
 ---
 
-## 安装
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/mjmichaelware/ATROPOS/main/install.sh | sh
-```
-
-```sh
-npm install -g @mjmichaelware/atropos
-```
-
-```sh
-cd 你的项目 && atropos
-```
-
-**需要 Java 17+**（手机或桌面上的任意终端 — Termux、iSH、a-Shell、iTerm、Windows Terminal、GNOME、Alacritty、Warp 等）。
-
-```sh
-pkg install openjdk-21
-```
-
-```sh
-sudo apt install openjdk-21-jre-headless
-```
-
-```sh
-brew install openjdk@21
-```
-
-```sh
-sudo dnf install java-21-openjdk-headless
-```
-
-放入你已有的 API 密钥即可。ATROPOS 启动时自动发现提供商——不必配置全部 26 个。应用内：`/help` · 命令面板 `/` · `@路径` 附加文件。
-
----
-
-## ATROPOS 优化什么
-
-| 多数编码代理仍带来的痛点 | ATROPOS 的做法 |
-|--------------------------|---------------|
-| 失控的自主编辑与 **agent drift（智能体漂移）** | **有范围的多智能体层级** — 调度时分配领地，非法路径写入前拦截 |
-| **Token 浪费**、**配额**烧尽与话痨子智能体 | 通过策略与状态做 **多智能体编排** — 不是 LLM 群聊 |
-| **提供商锁定** 与单一厂商启动地狱 | **BYOK** · **26 个提供商** · 优先免费的多提供商路由 |
-| 会话结束，长任务丢失 | **长时间自主** 项目，支持 **checkpoint**、**resume** 与重启延续 |
-| 把一切塞进 **平坦上下文窗口** | **DAG 有序** 工作单元 — 有依赖的原子，不是一个巨型提示 |
-| 并行智能体互相踩踏 | 受控的 **并行智能体** 与 swarm 调度，无循环空转 |
-| 用巨型提示猜，而不是真正的计划 | 执行前用 SpecGraph 做 **规划与验证** |
-| 云当大脑、闭源客户端 | **本地优先** · **自托管** · **开源** 引擎（AGPL-3.0）；云只是可选 LLM 后端 |
-| 模型停嘴就算“完成” | **经验证的完成** — 独立检查后再提升 |
-| 只做 IDE 或只做终端 | **多界面**：终端 **CLI** / **TUI**、Web、Android / 移动端 — 同一引擎 |
-
----
-
-## SpecGraph 与 DAG
-
-**SpecGraph** 是 ATROPOS 内的文档分析器与 **DAG** 构建器 — 嵌在引擎里的完整规划与验证应用。它把源文档变成有研究支撑的 **有向无环图**（任务图 / 依赖图），让 **长周期** 自主编码代理与多智能体 swarm 按序执行软件工程工作，而不是把整个产品倒进一个平坦的 **上下文窗口**。Checkpoint 与 resume 让该图在重启后仍然存活。SpecGraph 是严肃软件蓝图进入 swarm、避免循环 thrash 与幻觉结构的方式。
-
-除非配置本地模型（如 Ollama），提供商需要网络。
-
----
+仓库内容、安装方法与风险说明见[英文版](README.md#whats-in-here)。项目已无人修复问题，安全问题也不例外。
 
 ## 许可证
 
-[AGPL-3.0](LICENSE)
+你可以使用、修改和分享它。引擎和各应用采用 [AGPL-3.0](LICENSE)，SpecGraph Foundry 采用 [Apache-2.0](apps/specgraph-foundry/LICENSE)。不提供任何担保。

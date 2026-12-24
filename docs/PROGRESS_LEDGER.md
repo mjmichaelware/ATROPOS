@@ -1008,3 +1008,13 @@ After every coherent batch:
 - Known and not fixed here: found means that the words stand there, not that they work; how well a given model reads strangers' texts is not measured; the reading of a remote model sends it the text, except lines that hold a key; SD7-R-074 stays open; data/lakehouse/AtomKeywordExtractor.kt still picks words and is the owner's decision; the factory still has no independent audit.
 - New overall estimate: unchanged
 - Fingerprints: 8adbb7e7, 1686034e, 8705c983
+
+### 2026-12-24T04:43:22Z · Agent: Claude Code · Batch: The project is laid to rest
+- Paths touched: README.md and its Spanish, French and Chinese versions, LEGAL.md, SECURITY.md (new), CONTRIBUTING.md, docs/OPEN_CORE_BOUNDARY.md, npm/README.md, apps/specgraph-foundry/{README,CONTRIBUTING}.md, apps/kryptonstore/LICENSE
+- Atoms / phases affected: none
+- Predicate moved: the public texts say that development stopped, why, what was learned and what never worked. Claims that were not proven are gone from them. Which part is under which license is written down in one place; the licenses themselves are the same, and the MIT text of apps/kryptonstore is complete, where it broke off after one line before.
+- % delta: % unchanged
+- Why the delta is justified: texts only.
+- Known and not fixed here: the older documents in docs/ still call things complete; the README says to believe the code instead. All 11 finished runs with a real model failed.
+- New overall estimate: unchanged. The owner stopped the work here.
+- Fingerprints: 3a8fd92b

@@ -1,5 +1,7 @@
 # ATROPOS
 
+> **No longer developed.** Work stopped in December 2026, and nothing gets fixed anymore, security problems included. What became of it: https://github.com/mjmichaelware/ATROPOS
+
 A deterministic engine that turns a research document into a verified
 execution DAG, and builds against it.
 

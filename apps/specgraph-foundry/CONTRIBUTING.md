@@ -1,5 +1,7 @@
 # Contributing
 
+SpecGraph Foundry is no longer developed. You are welcome to copy it and carry on. These were the rules:
+
 - One file has one narrow responsibility.
 - Every behavior requires a testable contract.
 - No placeholder or fake-success implementations.
