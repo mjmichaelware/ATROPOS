@@ -998,3 +998,13 @@ After every coherent batch:
 - Known and not fixed here: web lint still fails, only in files that no page loads (143 files, about 15,600 lines) and in one test of them; whether they are removed is the owner's decision. The browser terminal is left out: it never started, and whether a web page may type into a shell is the owner's decision. The factory's real run with the 3b model still fails.
 - New overall estimate: unchanged
 - Fingerprints: ea52e6f1, f3aa2a2f, c40ffeaf
+
+### 2026-12-24T03:10:00Z · Agent: Claude Code · Batch: The model reads, the engine asks, checks and holds the result against the text
+- Paths touched: apps/specgraph-foundry reader/** and compiler/** (word lists removed, contradictions in reader/disputes.py), core/specgraph/** (DocumentReader, FoundrySteps, ReaderSeats, WithoutKeys, CompletionReport), core/factory/{AppFactoryRouter,FactoryCompletion,SpecGraphAtomizer,SpecGraphCanonicalAtomProvider}.kt, core/agent/SelfHost{DocumentPlan,IntentCheck,GoalService}.kt, core/dag/{DocumentIngestionService,DocumentCompletionCheck,OrderWithoutCircles,DagService,DagStore}.kt, core/planning/**, core/autonomous/AutonomousOrchestrator.kt, core/integration/MarkItDownIngestService.kt, core/provider/ProviderCircuitBreaker.kt, with tests; InternalAtomExtractor.kt and InternalIngestionService.kt deleted
+- Atoms / phases affected: SD12-AF-02, SD12-AF-07; Phase 6, Phase 11, Phase 19
+- Predicate moved: what a text asks for is understood by a model whose every answer is checked, where lists of words decided before. A factory run reads the request, builds, holds the program against the request, builds what is missing and names what stays missing. A self-build goal that came from a document is complete only when its demands were found in the repository. Without a model all of them refuse with the reason. Demands that contradict each other are settled by the author's own text, and otherwise asked and held back. A provider that failed is asked again after a pause instead of never.
+- % delta: % unchanged
+- Why the delta is justified: 541 Foundry tests and the changed engine tests pass, among them the real Foundry driven by the engine with a stand-in for the model. No run with a real model has gone through the new path yet, so no phase moves.
+- Known and not fixed here: found means that the words stand there, not that they work; how well a given model reads strangers' texts is not measured; the reading of a remote model sends it the text, except lines that hold a key; SD7-R-074 stays open; data/lakehouse/AtomKeywordExtractor.kt still picks words and is the owner's decision; the factory still has no independent audit.
+- New overall estimate: unchanged
+- Fingerprints: 8adbb7e7, 1686034e, 8705c983
