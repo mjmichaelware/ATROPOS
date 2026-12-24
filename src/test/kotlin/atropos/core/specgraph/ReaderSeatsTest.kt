@@ -5,7 +5,10 @@ import atropos.core.AIProvider
 import atropos.core.ProviderFactory
 import atropos.core.orchestration.WaveAnswer
 import atropos.core.provider.ProviderCascadeRouter
+import atropos.core.provider.ProviderCircuitBreaker
 import atropos.core.verification.charter.Charter
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -22,6 +25,11 @@ import kotlin.test.assertNotEquals
 class ReaderSeatsTest {
 
     private val heard = mutableListOf<Pair<String, String>>()
+
+    /** A provider that failed is passed over from then on, in every test of this program. */
+    @BeforeTest
+    @AfterTest
+    fun everybodyIsWell() = ProviderCircuitBreaker.reset()
 
     private fun seats(answers: (String) -> Boolean) = ProviderReaderSeats(
         cascade = {

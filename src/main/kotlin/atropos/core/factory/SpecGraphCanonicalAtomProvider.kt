@@ -45,7 +45,8 @@ class SpecGraphCanonicalAtomProvider(
                     promptFingerprint = promptFingerprint,
                     promptSpans = promptSpans,
                     sourceDocumentSha256 = atomization.sourceSha256
-                )
+                    // Line 3 of one text has nothing to do with line 3 of another.
+                ).copy(sectionId = "$sourcePath:${record.sectionId}", sourceCoordinates = "$sourcePath:${record.sourceCoordinates}")
             }
         )
         return CanonicalAtomSet(

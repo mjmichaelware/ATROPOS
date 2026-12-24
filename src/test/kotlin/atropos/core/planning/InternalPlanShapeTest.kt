@@ -39,7 +39,7 @@ class InternalPlanShapeTest {
         ).mapIndexed { index, (section, dimension, statement) ->
             InternalAtom(
                 id = "$document-$index", projectId = "proj-1", documentId = document, sectionId = section,
-                dimension = dimension, statement = statement, sourceCoordinates = "L$index-L$index"
+                dimension = dimension, statement = statement, sourceCoordinates = "$document:L$index-L$index"
             )
         }
     )

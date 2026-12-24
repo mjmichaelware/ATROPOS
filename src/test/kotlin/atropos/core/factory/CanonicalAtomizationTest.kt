@@ -80,6 +80,8 @@ class CanonicalAtomizationTest {
         val atom = set.atoms.single()
         assertEquals("It has a door.", atom.statement)
         assertEquals("p", atom.projectId)
+        assertEquals("nl-prompt:L1-L1", atom.sourceCoordinates)
+        assertEquals("nl-prompt:L1-L1", atom.sectionId)
         assertEquals("a".repeat(64), atom.sourceDocumentSha256)
         assertTrue(evidence.any { "source=nl-prompt PASS:" in it }, "$evidence")
 
