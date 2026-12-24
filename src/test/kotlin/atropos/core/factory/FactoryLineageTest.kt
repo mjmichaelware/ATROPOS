@@ -3,12 +3,21 @@ package atropos.core.factory
 import atropos.core.provider.ContextEnvelopeFactory
 import atropos.core.memory.LocalMemoryStore
 import atropos.core.memory.MemoryKind
+import atropos.core.verification.charter.Charter
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
+@Charter(
+    id = "CH-lineage-01",
+    guards = ["SD12-AF-02"],
+    statement = "If a factory run is prepared, then its record says for every source whether it was used, and a request nobody could read is recorded as not read.",
+    hit = "The record names each source with its state and carries the fingerprint of the request.",
+    miss = "A source that was skipped looks used, or the record promises a substitute for reading that does not exist.",
+    reviewBy = "2027-06-23"
+)
 class FactoryLineageTest {
     @Test
     fun prompt_is_hashed_dated_fingerprinted_and_spanned_before_requirements() {
