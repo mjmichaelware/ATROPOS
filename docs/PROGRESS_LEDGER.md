@@ -1027,3 +1027,12 @@ After every coherent batch:
 - Why the delta is justified: the separate phone package passed five on-disk integration tests in source and ZIP form, including forced restart, competing writes, malformed input, corrupt database, access checks and export separation. View checks and Worker validation passed. The model adapter used a test double. No physical Android, live model or ATROPOS engine result is claimed.
 - New overall estimate: unchanged
 - Fingerprints: parent 554a5a4f, README 9f96a39d44, phone 38c26fdbf3, tests fbcf2fccab, parallels 6006e8ad65.
+
+### 2026-12-26T21:55:00Z · Agent: Claude Code · Batch: the right names
+- Paths touched: README.md, README.es.md, README.zh-CN.md, README.fr.md (a section on what came after; Meridian named as its own project), .github/CODEOWNERS (the account that owns the repository). On main, in a commit of its own: the same four front pages with the farewell, CONTRIBUTING.md, SECURITY.md, npm/README.md, .github/CODEOWNERS and a notice in apps/specgraph-foundry
+- Atoms / phases affected: none. The ATROPOS engine remains retired.
+- Predicate moved: the front page of main says that ATROPOS is retired, and the page no longer presents Meridian as its successor.
+- % delta: unchanged
+- Why the delta is justified: text only. The backend atom contract and the provider table contract pass on both branches.
+- New overall estimate: unchanged
+- Fingerprints: main 69f0f687, parent 083f4748

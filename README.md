@@ -67,6 +67,10 @@ Nothing here was wasted. The thread is cut. Take whatever piece of it you can us
 
 ---
 
+## What came after
+
+ATROPOS is the name of this project, and this project is over. What I'm making now is called The Threshold. It's a private page for one person's days, and none of its code is here.
+
 ## What's in here
 
 | Where | What |
@@ -78,7 +82,9 @@ Nothing here was wasted. The thread is cut. Take whatever piece of it you can us
 | [`app/`](app) | The Android app |
 | [`docs/PROGRESS_LEDGER.md`](docs/PROGRESS_LEDGER.md) | The diary: what changed, why, and what was known to be broken |
 
-### What carried over
+### Meridian
+
+Meridian is its own project. It is not ATROPOS under a new name, and it is not The Threshold.
 
 [Meridian](apps/meridian) takes up one question from ATROPOS. When you return to unfinished work, can you recover what mattered, what actually happened and the next step you would choose now? The same question applies to learning a language, practicing a piece of music or revisiting a decision. A parallel is useful when you can also say where it ends.
 

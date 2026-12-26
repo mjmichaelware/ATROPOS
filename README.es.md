@@ -67,6 +67,12 @@ Nada de esto fue en vano. El hilo está cortado. Llévate el trozo que te sirva 
 
 ---
 
+## Lo que vino después
+
+ATROPOS es el nombre de este proyecto, y este proyecto ha llegado a su fin. Lo que hago ahora se llama The Threshold. Es una página privada para los días de una sola persona, y nada de su código está aquí.
+
+---
+
 Qué hay en el repositorio, cómo instalarlo y sus riesgos: [en inglés](README.md#whats-in-here). Ya nadie corrige errores, tampoco los de seguridad.
 
 ## Licencia

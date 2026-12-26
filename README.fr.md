@@ -67,6 +67,12 @@ Rien ici n'a été perdu. Le fil est coupé. Prenez le morceau qui vous sert, et
 
 ---
 
+## Ce qui est venu après
+
+ATROPOS est le nom de ce projet, et ce projet est clos. Ce que je fais maintenant s'appelle The Threshold. C'est une page privée, faite pour les journées d'une seule personne, et rien de son code ne se trouve ici.
+
+---
+
 Le contenu du dépôt, l'installation et ses risques : [en anglais](README.md#whats-in-here). Plus personne ne corrige les erreurs, failles de sécurité comprises.
 
 ## Licence
