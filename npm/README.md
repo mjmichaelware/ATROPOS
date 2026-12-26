@@ -1,12 +1,14 @@
 # ATROPOS
 
+> **No longer developed.** Work stopped in December 2026, and nothing gets fixed anymore, security problems included. What became of it: https://github.com/mjmichaelware/ATROPOS
+
 A deterministic engine that turns a research document into a verified
 execution DAG, and builds against it.
 
 ## Install
 
 ```
-npm install -g @MichaelAPWare/atropos
+npm install -g @mjmichaelware/atropos
 atropos
 ```
 
@@ -27,7 +29,7 @@ brew install openjdk@21
 If you would rather not use npm:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/MichaelAPWare/ATROPOS/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/mjmichaelware/ATROPOS/main/install.sh | sh
 ```
 
 ## Why the jar is downloaded rather than bundled
@@ -74,4 +76,4 @@ once `termux-setup-storage` has been run.
 
 ## Licence
 
-AGPL-3.0-only. Source: https://github.com/MichaelAPWare/ATROPOS
+AGPL-3.0-only. Source: https://github.com/mjmichaelware/ATROPOS

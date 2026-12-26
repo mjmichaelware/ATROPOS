@@ -1,5 +1,7 @@
 # SpecGraph Foundry 🔥
 
+> **No longer developed.** Work stopped in December 2026 together with [ATROPOS](../../README.md). Nothing gets fixed anymore, security problems included.
+
 > **Source documents are not prompts. They are compilable authority.**
 
 **Byte-complete provenance • Research-enriched plans • Independently verifiable handoffs • Mathematically superior architecture**
